@@ -1,0 +1,23 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Vehicle {
+  id          String   @id @default(cuid())
+  vin         String   @unique @db.VarChar(17)
+  manufacturer String  @db.VarChar(100)
+  model       String   @db.VarChar(100)
+  modelYear   Int      @map("model_year")
+  exteriorColor String? @map("exterior_color") @db.VarChar(60)
+  notes       String?  @db.Text
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([manufacturer, model])
+  @@map("vehicles")
+}

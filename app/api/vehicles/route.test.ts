@@ -1,0 +1,26 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/vehicles/service", () => ({ vehicleService: { create: vi.fn(), search: vi.fn() } }));
+import { vehicleService } from "@/lib/vehicles/service";
+import { GET, POST } from "./route";
+
+describe("vehicle API", () => {
+  beforeEach(() => vi.resetAllMocks());
+  it("returns search results", async () => {
+    vi.mocked(vehicleService.search).mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 10, totalPages: 0 } as never);
+    const response = await GET(new Request("http://local/api/vehicles?q=honda"));
+    expect(response.status).toBe(200);
+    expect(vehicleService.search).toHaveBeenCalledWith("honda", 1, 10);
+  });
+  it("rejects invalid VINs before creating", async () => {
+    const response = await POST(new Request("http://local/api/vehicles", { method: "POST", body: JSON.stringify({ vin: "bad", manufacturer: "Honda", model: "Accord", modelYear: 2020 }) }));
+    expect(response.status).toBe(400);
+    expect(vehicleService.create).not.toHaveBeenCalled();
+  });
+  it("returns not found when a valid vehicle is absent", async () => {
+    vi.mocked(vehicleService.get).mockResolvedValue(null as never);
+    const { GET: getDetail } = await import("./[id]/route");
+    const response = await getDetail(new Request("http://local/api/vehicles/absent"), { params: Promise.resolve({ id: "absent" }) });
+    expect(response.status).toBe(404);
+  });
+});
