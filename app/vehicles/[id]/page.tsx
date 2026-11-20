@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { vehicleService } from "@/lib/vehicles/service";
+import { requireAuth } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function VehicleDetailsPage({ params }: PageProps<"/vehicles/[id]">) {
+  await requireAuth();
   const { id } = await params;
   if (!/^[a-zA-Z0-9_-]{1,40}$/.test(id)) notFound();
   let vehicle;

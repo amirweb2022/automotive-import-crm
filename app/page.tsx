@@ -1,7 +1,9 @@
 import { ArrowUpLeft, CarFront, CircleHelp, Clock3, PackageCheck, Ship } from "lucide-react";
 import Link from "next/link";
+import { requireAuth } from "@/lib/auth";
 
-export default function DashboardPage() {
+export default async function DashboardPage() {
+  await requireAuth();
   return (
     <div className="dashboard" dir="rtl">
       <div className="page-heading">

@@ -1,0 +1,6 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { Menu, X } from "lucide-react";
+import { useEffect, useState } from "react";
+export function ShellControls() { const router = useRouter(); return <button className="logout-button" onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); router.replace("/login"); router.refresh(); }}>خروج</button>; }
+export function MobileMenu() { const [open, setOpen] = useState(false); useEffect(() => { if (!open) return; const closeOnNavigation = (event: MouseEvent) => { if ((event.target as Element).closest(".sidebar a")) { setOpen(false); document.querySelector(".sidebar")?.classList.remove("sidebar-open"); } }; document.addEventListener("click", closeOnNavigation); return () => document.removeEventListener("click", closeOnNavigation); }, [open]); return <><button className="icon-button mobile-menu" aria-label={open ? "بستن منو" : "باز کردن منو"} onClick={() => { setOpen(!open); document.querySelector(".sidebar")?.classList.toggle("sidebar-open", !open); }}>{open ? <X size={20}/> : <Menu size={20}/>}</button>{open && <button className="scrim" aria-label="بستن منو" onClick={() => { setOpen(false); document.querySelector(".sidebar")?.classList.remove("sidebar-open"); }}/>}</>; }

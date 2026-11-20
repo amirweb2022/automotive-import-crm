@@ -2,10 +2,12 @@ import Link from "next/link";
 import { vehicleService } from "@/lib/vehicles/service";
 import { vehicleSearchSchema } from "@/lib/vehicles/validation";
 import { VehicleList } from "@/components/vehicles/vehicle-list";
+import { requireAuth } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function VehiclesPage({ searchParams }: PageProps<"/vehicles">) {
+  await requireAuth();
   const params = await searchParams;
   const parsed = vehicleSearchSchema.safeParse({ q: params.q ?? "", page: params.page ?? 1, pageSize: 10 });
   const search = parsed.success ? parsed.data : { q: "", page: 1, pageSize: 10 };

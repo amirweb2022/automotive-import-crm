@@ -1,8 +1,10 @@
 import { vehicleService } from "@/lib/vehicles/service";
 import { errorResponse } from "@/lib/vehicles/http";
 import { vehicleInputSchema, vehicleSearchSchema } from "@/lib/vehicles/validation";
+import { getCurrentEmployee } from "@/lib/auth";
 
 export async function GET(request: Request) {
+  if (!(await getCurrentEmployee())) return Response.json({ error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
   try {
     const params = new URL(request.url).searchParams;
     const search = vehicleSearchSchema.parse({ q: params.get("q") ?? "", page: params.get("page") ?? 1, pageSize: params.get("pageSize") ?? 10 });
@@ -13,6 +15,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (!(await getCurrentEmployee())) return Response.json({ error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
   try {
     const input = vehicleInputSchema.parse(await request.json());
     return Response.json({ data: await vehicleService.create(input) }, { status: 201 });

@@ -1,7 +1,9 @@
 import { vehicleService } from "@/lib/vehicles/service";
 import { errorResponse } from "@/lib/vehicles/http";
+import { getCurrentEmployee } from "@/lib/auth";
 
 export async function GET(_request: Request, context: RouteContext<"/api/vehicles/[id]">) {
+  if (!(await getCurrentEmployee())) return Response.json({ error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
   try {
     const { id } = await context.params;
     if (!/^[a-zA-Z0-9_-]{1,40}$/.test(id)) return Response.json({ error: { code: "INVALID_ID", message: "شناسه خودرو معتبر نیست." } }, { status: 400 });
