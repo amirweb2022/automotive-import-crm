@@ -156,11 +156,11 @@ Phase exit gate: Exit: staff can sign in; schema and audit integration tests pas
 | P2-02 | Vehicle create/edit and VIN duplicate checks |
 | P2-03 | Customer assignment and reassignment history |
 | P2-04 | Vehicle search/filter and details view |
-| P2-05 | Define and generate Excel template |
-| P2-06 | Excel parser and per-row validation tests |
-| P2-07 | Import preview and duplicate resolution UI |
-| P2-08 | Transactional import, results and error report |
-| P2-09 | E2E: manual intake and bulk intake |
+| P2-05 | Define and generate Excel template — Implementation present; verification pending |
+| P2-06 | Excel parser and per-row validation tests — Implementation present; verification pending |
+| P2-07 | Import preview and duplicate resolution UI — Implementation present; verification pending |
+| P2-08 | Transactional import, results and error report — Blocker fixes implemented; verification pending |
+| P2-09 | E2E: manual intake and bulk intake — Coverage added; not executed |
 
 Phase exit gate: Exit: staff can register vehicles individually and in bulk, with reliable validation.
 

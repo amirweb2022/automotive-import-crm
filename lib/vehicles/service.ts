@@ -15,6 +15,16 @@ export const vehicleService = {
       throw error;
     }
   },
+  async createWithin(tx: Prisma.TransactionClient, input: VehicleInput) {
+    try {
+      return await tx.vehicle.create({ data: input });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new DuplicateVinError("A vehicle with this VIN already exists");
+      }
+      throw error;
+    }
+  },
   get(id: string) {
     return vehicleRepository.findById(id);
   },

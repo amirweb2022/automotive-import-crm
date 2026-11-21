@@ -35,6 +35,7 @@ model Employee {
   etaChanges ShipmentEtaHistory[]
   parkingChanges ShipmentParkingHistory[]
   closedShipmentCases ShipmentCase[] @relation("ShipmentCaseCloser")
+  vehicleImportBatches VehicleImportBatch[]
 
   @@map("employees")
 }
@@ -76,9 +77,66 @@ model Vehicle {
   voyageAssignments SeaVoyageVehicle[]
   tripAssignments CarrierTripVehicle[]
   customerRelationships VehicleCustomerRelationship[]
+  importRows VehicleImportRow[]
 
   @@index([manufacturer, model])
   @@map("vehicles")
+}
+
+enum VehicleImportBatchStatus {
+  PREVIEWED
+  PROCESSING
+  COMPLETED
+}
+
+enum VehicleImportClassification {
+  VALID
+  INVALID
+  DUPLICATE_IN_FILE
+  DUPLICATE_IN_DATABASE
+}
+
+enum VehicleImportOutcome {
+  PENDING
+  PROCESSING
+  IMPORTED
+  REJECTED
+}
+
+model VehicleImportBatch {
+  id             String @id @default(cuid())
+  filename       String @db.VarChar(255)
+  uploadedById   String @map("uploaded_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  confirmedAt    DateTime? @map("confirmed_at") @db.Timestamptz(3)
+  processingStartedAt DateTime? @map("processing_started_at") @db.Timestamptz(3)
+  totalRows      Int @map("total_rows")
+  importedRows   Int @default(0) @map("imported_rows")
+  rejectedRows   Int @default(0) @map("rejected_rows")
+  status         VehicleImportBatchStatus @default(PREVIEWED)
+  previewTokenHash String? @unique @map("preview_token_hash") @db.Char(64)
+  uploadedBy     Employee @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  rows           VehicleImportRow[]
+  @@index([createdAt])
+  @@map("vehicle_import_batches")
+}
+
+model VehicleImportRow {
+  id             String @id @default(cuid())
+  batchId        String @map("batch_id")
+  excelRowNumber Int @map("excel_row_number")
+  vin            String? @db.VarChar(17)
+  vehicleData    Json? @map("vehicle_data")
+  classification VehicleImportClassification
+  outcome        VehicleImportOutcome @default(PENDING)
+  errors         Json?
+  vehicleId      String? @map("vehicle_id")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  batch          VehicleImportBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  vehicle        Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  @@unique([batchId, excelRowNumber])
+  @@index([batchId, classification])
+  @@map("vehicle_import_rows")
 }
 
 enum ShipmentLifecycle {
