@@ -1,0 +1,2 @@
+import Link from "next/link";import { requireAuth } from "@/lib/auth";import { CustomerForm } from "@/components/customers/customer-form";
+export default async function NewCustomerPage(){await requireAuth();return <section className="vehicle-page" dir="rtl"><div className="page-heading"><div><p className="eyebrow"><Link href="/customers">مشتریان</Link> / ثبت</p><h1>ثبت مشتری جدید</h1></div></div><CustomerForm/></section>}

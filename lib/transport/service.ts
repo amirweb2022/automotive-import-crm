@@ -28,7 +28,7 @@ export const transportService = {
     const where: Prisma.ShipmentCaseWhereInput = q ? { OR: [{ id: { contains: q, mode: "insensitive" } }, { vehicle: { vin: { contains: q, mode: "insensitive" } } }] } : {};
     const [items, total] = await Promise.all([prisma.shipmentCase.findMany({ where, include: { vehicle: true }, orderBy: { updatedAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize }), prisma.shipmentCase.count({ where })]); return list(items, total, page, pageSize);
   },
-  getCase(id: string) { return prisma.shipmentCase.findUnique({ where: { id }, include: { vehicle: true, statusHistory: { include: { actor: { select: { fullName: true } } }, orderBy: { occurredAt: "asc" } }, transportLegs: { include: { seaAssignment: { include: { voyage: true } }, roadAssignment: { include: { trip: { include: { carrier: true } } } } }, orderBy: { sequence: "asc" } } } }); },
+  getCase(id: string) { return prisma.shipmentCase.findUnique({ where: { id }, include: { vehicle: { include: { customerRelationships: { where: { endedAt: null }, include: { customer: true }, take: 1 } } }, statusHistory: { include: { actor: { select: { fullName: true } } }, orderBy: { occurredAt: "asc" } }, transportLegs: { include: { seaAssignment: { include: { voyage: true } }, roadAssignment: { include: { trip: { include: { carrier: true } } } } }, orderBy: { sequence: "asc" } } } }); },
   async transition(id: string, toStatus: ShipmentStatus, actorId: string, reason?: string) {
     return prisma.$transaction((tx) => this.transitionInTransaction(tx, id, toStatus, actorId, reason));
   },

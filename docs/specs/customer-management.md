@@ -1,0 +1,37 @@
+# Customer Management and Vehicle Relationships
+
+Issue: Phase 3 — Customer Management and Vehicle Ownership (requested scope; no GitHub issue ID supplied).
+
+## Requirements
+
+- Customers are individuals or companies with common contact fields and optional type-specific identifiers.
+- Phone values are normalized to E.164-like digits with a leading plus; Persian and Arabic numerals are converted to ASCII. National identifiers are optional and unique only when provided within a customer type.
+- Duplicate prevention uses normalized phone, and type plus national identifier when supplied. A matching identity rejects creation rather than merging customer records.
+- Vehicle customer assignment is independent of legal ownership and ShipmentCase lifecycle. Vehicles can be unassigned. A vehicle retains all prior customer relationships and has at most one current relationship.
+- Relationship changes are attributed to the authenticated employee, serialized per vehicle, and persisted atomically. Repeating assignment to the same current customer is idempotent.
+- Customer records with relationships cannot be deleted. This phase exposes no delete operation.
+- Authenticated staff can create, read, search, paginate, and edit customers. Related vehicle lists show links and current ShipmentCase status when present.
+- ShipmentCase details show the vehicle's current customer as a live relation; customer data is not copied onto the case.
+
+## Acceptance criteria
+
+1. Individual and company payloads validate; unsupported type-specific fields are rejected and optional identifiers are accepted.
+2. Phone normalization is consistent for Persian/Arabic digits and common separators. Duplicate phone/identity values return a conflict.
+3. Customer APIs require the existing session, return consistent JSON errors, and paginate/search results.
+4. A vehicle has at most one active customer relationship enforced by PostgreSQL partial unique index; its history is retained.
+5. Assignment/change locks the vehicle row, validates both records, closes the current relationship, and inserts the new relationship in one Prisma transaction.
+6. Repeating assignment to the current customer creates no duplicate record; vehicles may remain unassigned.
+7. Customer list/create/detail/edit pages support Persian RTL; detail includes related vehicles and status links.
+8. Vehicle detail supports searchable assignment, displays contact and full relationship history. ShipmentCase detail shows current customer link.
+9. Existing VIN uniqueness and ShipmentCase lifecycle behavior are unchanged.
+
+## Checks
+
+- Relevant tests: customer validation/service/API and ownership transaction tests; UI tests for customer CRUD and vehicle assignment; regression tests for vehicle and ShipmentCase details.
+- Runtime checks are not run as requested. Manual schema execution command: `npx prisma migrate deploy` after reviewing this migration and configuring `DATABASE_URL`.
+
+## OPEN DECISIONS
+
+- No linked GitHub Issue ID was supplied; use the requested Phase 3 scope as the implementation authority for this turn.
+- Customer national identifiers are scoped by customer type because individual and company identifiers are different namespaces; phone uniqueness is global.
+- Phone normalization accepts international numbers and Iranian domestic `0...` values (converted to `+98...`); other country-specific rules may need refinement.

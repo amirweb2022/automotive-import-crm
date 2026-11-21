@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAuth } from "@/lib/auth";
 import { vehicleService } from "@/lib/vehicles/service";
+import { CustomerRelationshipControl } from "@/components/customers/customer-relationship-control";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,7 @@ export default async function VehicleDetailsPage({ params }: PageProps<"/vehicle
   }
   if (!vehicle) notFound();
   const currentCase = vehicle.shipmentCases.find(item => item.lifecycle === "OPEN");
+  const currentRelationship = vehicle.customerRelationships.find(item => !item.endedAt);
 
   return <section className="vehicle-page" dir="rtl">
     <div className="page-heading"><div><p className="eyebrow"><Link href="/vehicles">خودروها</Link> / جزئیات</p><h1>{vehicle.manufacturer} {vehicle.model}</h1><p className="subtitle" dir="ltr">{vehicle.vin}</p></div><Link className="secondary-button" href="/vehicles">بازگشت به فهرست</Link></div>
@@ -33,6 +35,7 @@ export default async function VehicleDetailsPage({ params }: PageProps<"/vehicle
       <Detail label="سال ساخت" value={vehicle.modelYear.toLocaleString("fa-IR")}/><Detail label="رنگ بدنه" value={vehicle.exteriorColor || "ثبت نشده"}/>
       <Detail label="تاریخ ثبت" value={date(vehicle.createdAt)}/><Detail label="آخرین به‌روزرسانی" value={date(vehicle.updatedAt)}/>
     </dl><div className="notes-block"><h3>یادداشت</h3><p>{vehicle.notes || "یادداشتی ثبت نشده است."}</p></div></article>
+    <article className="details-card"><CustomerRelationshipControl vehicleId={vehicle.id} current={currentRelationship?.customer ?? null}/><h3>تاریخچه ارتباط با مشتری</h3>{vehicle.customerRelationships.length ? <ol className="timeline">{vehicle.customerRelationships.map(item=><li key={item.id}><p><Link className="text-link" href={`/customers/${item.customer.id}`}>{item.customer.displayName}</Link> · <span dir="ltr">{item.customer.phone}</span></p><p>{item.endedAt ? `پایان: ${date(item.endedAt)}` : "ارتباط فعلی"} · شروع: {date(item.startedAt)} · ثبت‌کننده: {item.createdBy.fullName}</p>{item.changeReason&&<p>دلیل تغییر: {item.changeReason}</p>}</li>)}</ol>:<p>سابقه‌ای ثبت نشده است.</p>}</article>
     <article className="details-card"><h2>پرونده‌های حمل</h2>
       {currentCase ? <><p>وضعیت فعلی حمل: <strong>{statusFa[currentCase.status] || currentCase.status}</strong> · <Link className="text-link" href={`/shipments/${currentCase.id}`}>مشاهده پرونده فعال و تاریخچه حمل</Link></p>
         {currentCase.transportLegs.map(leg => <p key={leg.id}>حمل {leg.endedAt ? "پایان‌یافته" : "فعلی"}: <Link className="text-link" href={leg.seaAssignment ? `/voyages/${leg.seaAssignment.voyage.id}` : leg.roadAssignment ? `/carrier-trips/${leg.roadAssignment.trip.id}` : `/shipments/${currentCase.id}`}>{leg.seaAssignment?.voyage.identifier || leg.roadAssignment?.trip.destination || "مشاهده سابقه حمل"}</Link></p>)}

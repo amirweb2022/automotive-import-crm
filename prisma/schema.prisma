@@ -26,6 +26,7 @@ model Employee {
   statusChanges ShipmentStatusHistory[]
   voyageAssignments SeaVoyageVehicle[]
   tripAssignments CarrierTripVehicle[]
+  createdCustomerRelationships VehicleCustomerRelationship[] @relation("CustomerRelationshipCreator")
 
   @@map("employees")
 }
@@ -66,6 +67,7 @@ model Vehicle {
   shipmentCases ShipmentCase[]
   voyageAssignments SeaVoyageVehicle[]
   tripAssignments CarrierTripVehicle[]
+  customerRelationships VehicleCustomerRelationship[]
 
   @@index([manufacturer, model])
   @@map("vehicles")
@@ -107,6 +109,46 @@ model ShipmentCase {
   roadAssignments CarrierTripVehicle[]
   @@index([vehicleId, lifecycle])
   @@map("shipment_cases")
+}
+
+enum CustomerType {
+  INDIVIDUAL
+  COMPANY
+}
+
+model Customer {
+  id String @id @default(cuid())
+  type CustomerType
+  displayName String @map("display_name") @db.VarChar(200)
+  phone String @db.VarChar(30)
+  alternatePhone String? @map("alternate_phone") @db.VarChar(30)
+  nationalId String? @map("national_id") @db.VarChar(40)
+  registrationNumber String? @map("registration_number") @db.VarChar(40)
+  contactPerson String? @map("contact_person") @db.VarChar(160)
+  notes String? @db.Text
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  relationships VehicleCustomerRelationship[]
+  @@index([displayName])
+  @@index([phone])
+  @@map("customers")
+}
+
+model VehicleCustomerRelationship {
+  id String @id @default(cuid())
+  vehicleId String @map("vehicle_id")
+  customerId String @map("customer_id")
+  startedAt DateTime @default(now()) @map("started_at") @db.Timestamptz(3)
+  endedAt DateTime? @map("ended_at") @db.Timestamptz(3)
+  changeReason String? @map("change_reason") @db.VarChar(1000)
+  createdById String @map("created_by_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  createdBy Employee @relation("CustomerRelationshipCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  @@index([vehicleId, startedAt])
+  @@index([customerId, endedAt])
+  @@map("vehicle_customer_relationships")
 }
 
 model ShipmentStatusHistory {

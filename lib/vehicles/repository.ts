@@ -7,7 +7,7 @@ export const vehicleRepository = {
     return prisma.vehicle.create({ data });
   },
   findById(id: string) {
-    return prisma.vehicle.findUnique({ where: { id }, include: { shipmentCases: { include: { statusHistory: { orderBy: { occurredAt: "desc" }, take: 1 }, transportLegs: { where: { endedAt: null }, include: { seaAssignment: { include: { voyage: true } }, roadAssignment: { include: { trip: { include: { carrier: true } } } } } } }, orderBy: { createdAt: "desc" } } } });
+    return prisma.vehicle.findUnique({ where: { id }, include: { customerRelationships: { include: { customer: true, createdBy: { select: { fullName: true } } }, orderBy: { startedAt: "desc" } }, shipmentCases: { include: { statusHistory: { orderBy: { occurredAt: "desc" }, take: 1 }, transportLegs: { where: { endedAt: null }, include: { seaAssignment: { include: { voyage: true } }, roadAssignment: { include: { trip: { include: { carrier: true } } } } } } }, orderBy: { createdAt: "desc" } } } });
   },
   async search(query: string, page: number, pageSize: number) {
     const where: Prisma.VehicleWhereInput = query

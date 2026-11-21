@@ -483,6 +483,7 @@ function CaseDetails({ data, busy, onTransition }: CaseDetailsProps) {
         <h2>وضعیت و عملیات پرونده</h2>
         <p>وضعیت فعلی: <strong>{labels[data.status] ?? data.status}</strong> · چرخه: {labels[data.lifecycle] ?? data.lifecycle}</p>
         <p>خودرو: {data.vehicle.manufacturer} {data.vehicle.model} · <span dir="ltr">{data.vehicle.vin}</span></p>
+        {data.vehicle.customerRelationships?.[0] && <p>مشتری فعلی: <Link className="text-link" href={`/customers/${data.vehicle.customerRelationships[0].customer.id}`}>{data.vehicle.customerRelationships[0].customer.displayName}</Link> · <span dir="ltr">{data.vehicle.customerRelationships[0].customer.phone}</span></p>}
         {(allowed[data.status] ?? []).map((status) => (
           <button key={status} disabled={busy} className="primary-button" onClick={() => onTransition(status, "تغییر وضعیت دستی")}>
             ثبت «{labels[status]}»
