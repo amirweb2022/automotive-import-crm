@@ -11,7 +11,24 @@ This specification follows the accepted boundaries in [ADR-P0-01](../decisions/A
 
 ## PRD-supported status milestones and branch
 
-The PRD identifies these operational milestones but does not approve their exact canonical labels/granularity: vessel loading, sea transit/departure (explicitly a customer status event), Bandar Lengeh arrival/unloading, onward carrier movement, and behind-fence destination arrival. Do not treat assignment, location, ETA, or metadata updates as status transitions unless an approved catalog defines them as such.
+The Phase 2 scope approves these canonical operational statuses:
+
+`RECEIVED_IN_DUBAI`, `LOADED_ON_VESSEL`, `AT_SEA`, `UNLOADED_AT_LENGEH`, `WAITING_FOR_CARRIER`, `IN_TRANSIT_TO_DESTINATION`, `ARRIVED_BEHIND_FENCE`, `IN_CLEARANCE`, and `CLEARED`.
+
+For Phase 2, `IN_CLEARANCE` and `CLEARED` are defined for future use only; clearance operations are not implemented. Do not treat assignment, location, ETA, or metadata updates as status transitions.
+
+The explicit Phase 2 transition policy is linear and rejects skipping milestones:
+
+| Current | Next | Trigger |
+| --- | --- | --- |
+| `RECEIVED_IN_DUBAI` | `LOADED_ON_VESSEL` | Vessel assignment/loading confirmation |
+| `LOADED_ON_VESSEL` | `AT_SEA` | Recorded voyage departure |
+| `AT_SEA` | `UNLOADED_AT_LENGEH` | Recorded voyage arrival and unloading |
+| `UNLOADED_AT_LENGEH` | `WAITING_FOR_CARRIER` | Explicit staff status transition |
+| `WAITING_FOR_CARRIER` | `IN_TRANSIT_TO_DESTINATION` | Recorded carrier trip departure |
+| `IN_TRANSIT_TO_DESTINATION` | `ARRIVED_BEHIND_FENCE` | Authenticated employee confirms arrival |
+
+Each transition records prior/next status, employee actor, timestamp, and optional reason. SMS is not sent in Phase 2.
 
 The only named operational status values in the PRD are `In Clearance` and `Cleared`, on the company-clearance branch:
 
@@ -41,7 +58,7 @@ The PRD calls out holds, destination changes, reassignment, cancellation and cor
 - Cancellation: eligibility, resulting case lifecycle state, assignment effect and SMS handling are `OPEN DECISION`.
 - Correction: reason and auditability are required; whether a correction creates/reverses status and SMS behavior are `OPEN DECISION`.
 - Transport legs: Kish/Qeshm may include road and additional sea legs; leg-level status names and transfer events are `OPEN DECISION`.
-- Canonical status labels/granularity for the operational milestones above remain `OPEN DECISION`.
+- **OPEN DECISION:** policy for optional additional/repeated route legs beyond the common Dubai-to-Lengeh-to-destination route, including which statuses represent transfers. Phase 2 records ordered legs but does not provide a route planner or clearance operations.
 
 ## Status SMS coupling
 

@@ -1,0 +1,4 @@
+import { transportService } from "@/lib/transport/service"; import { authorized, transportErrorResponse } from "@/lib/transport/http"; import { pageSchema, tripSchema } from "@/lib/transport/validation";
+export async function GET(request:Request){const a=await authorized(request);if(a.response)return a.response;try{const p=new URL(request.url).searchParams;const x=pageSchema.parse({q:p.get("q")??"",page:p.get("page")??1,pageSize:p.get("pageSize")??10});return Response.json({data:await transportService.listTrips(x.q,x.page,x.pageSize)});}catch(e){return transportErrorResponse(e);}}
+export async function POST(request:Request){const a=await authorized(request);if(a.response)return a.response;try{return Response.json({data:await transportService.createTrip(tripSchema.parse(await request.json()))},{status:201});}catch(e){return transportErrorResponse(e);}}
+

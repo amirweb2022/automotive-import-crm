@@ -1,0 +1,3 @@
+import { z } from "zod"; import { transportService } from "@/lib/transport/service"; import { authorized, transportErrorResponse } from "@/lib/transport/http";
+const schema=z.object({actualDepartureAt:z.coerce.date().nullable().optional(),actualArrivalAt:z.coerce.date().nullable().optional()});
+export async function PATCH(request:Request,context:{ params: Promise<{ id: string }> }){const a=await authorized(request);if(a.response)return a.response;try{const x=schema.parse(await request.json());const {id}=await context.params;return Response.json({data:await transportService.updateVoyageMilestones(id,x.actualDepartureAt,x.actualArrivalAt,a.employee!.id)});}catch(e){return transportErrorResponse(e);}}

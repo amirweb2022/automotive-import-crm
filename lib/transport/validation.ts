@@ -1,0 +1,21 @@
+import { z } from "zod";
+
+const date = z.coerce.date();
+const notes = z.string().trim().max(5000).optional().transform((v) => v || null);
+export const destinations = ["Jolfa", "Amirabad", "Bandar Anzali", "Khorramshahr", "Kish", "Qeshm"] as const;
+export const statusValues = ["RECEIVED_IN_DUBAI", "LOADED_ON_VESSEL", "AT_SEA", "UNLOADED_AT_LENGEH", "WAITING_FOR_CARRIER", "IN_TRANSIT_TO_DESTINATION", "ARRIVED_BEHIND_FENCE", "IN_CLEARANCE", "CLEARED"] as const;
+export const pageSchema = z.object({ q: z.string().trim().max(100).default(""), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(10) });
+export const caseSchema = z.object({ vehicleId: z.string().min(1).max(40), estimatedArrivalAt: date.optional().nullable(), notes });
+export const transitionSchema = z.object({ status: z.enum(statusValues), reason: z.string().trim().max(1000).optional() });
+export const voyageSchema = z.object({ identifier: z.string().trim().min(1).max(80), vesselName: z.string().trim().min(1).max(160), estimatedDepartureAt: date, actualDepartureAt: date.optional().nullable(), estimatedArrivalAt: date, actualArrivalAt: date.optional().nullable(), notes });
+export const assignmentSchema = z.object({ shipmentCaseIds: z.array(z.string().min(1).max(40)).min(1).max(100) });
+export const carrierSchema = z.object({ identifier: z.string().trim().min(1).max(80), registrationPlate: z.string().trim().min(1).max(40), driverName: z.string().trim().min(1).max(160), driverPhone: z.string().trim().max(40).optional().transform((v) => v || null), capacity: z.coerce.number().int().min(1).max(100), isActive: z.boolean().default(true), notes });
+export const carrierUpdateSchema = carrierSchema.partial();
+export const tripUpdateSchema = z.object({ destination: z.enum(destinations).optional(), plannedDepartureAt: date.optional(), estimatedArrivalAt: date.optional(), notes });
+export const removeAssignmentSchema = z.object({ assignmentId: z.string().min(1).max(40) });
+export const tripSchema = z.object({ carrierId: z.string().min(1).max(40), destination: z.enum(destinations), plannedDepartureAt: date, estimatedArrivalAt: date, notes });
+export const arrivalSchema = z.object({ actualArrivalAt: date, parkingLocation: z.string().trim().max(500).optional().transform((v) => v || null) });
+export type CaseInput = z.infer<typeof caseSchema>;
+export type VoyageInput = z.infer<typeof voyageSchema>;
+export type CarrierInput = z.infer<typeof carrierSchema>;
+export type TripInput = z.infer<typeof tripSchema>;

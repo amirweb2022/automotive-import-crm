@@ -593,3 +593,19 @@ tr:last-child td { border-bottom: 0; }
     transition-duration: 0.01ms !important;
   }
 }
+.status-badge { display:inline-flex; padding:5px 10px; border:1px solid #b2ddff; border-radius:999px; color:#1849a9; background:#eff8ff; font-size:12px; font-weight:600; }.transport-form { display:grid; gap:18px; }.transport-form input,.transport-form select,.transport-form textarea { display:block; width:100%; min-height:42px; margin-top:6px; padding:9px 12px; border:1px solid #d0d5dd; border-radius:8px; font:inherit; }.transport-form textarea { resize:vertical; }
+.transport-details .details-card { display:grid; gap:14px; margin-block:18px; }
+.transport-details .details-card > button { justify-self:start; }
+.assignment-search { border-block:1px solid #eaecf0; padding-block:14px; }
+.assignment-search ul { list-style:none; padding:0; max-height:280px; overflow:auto; }
+.assignment-search li { padding:8px 4px; border-bottom:1px solid #f2f4f7; }
+.assignment-search li label { display:flex; align-items:center; gap:10px; cursor:pointer; }
+.assignment-search input[type="checkbox"] { width:18px; height:18px; accent-color:#175cd3; }
+.transport-details input:not([type="checkbox"]) { min-height:42px; padding:9px 12px; border:1px solid #d0d5dd; border-radius:8px; font:inherit; }
+.transport-details button:disabled { opacity:.55; cursor:not-allowed; }
+.transport-details button:focus-visible,.transport-details a:focus-visible,.transport-details input:focus-visible { outline:3px solid #84caff; outline-offset:2px; }
+.timeline { border-right:2px solid #d0d5dd; margin:16px 8px; padding:0 20px 0 0; }
+.timeline li { padding:0 0 16px 0; }
+.timeline p { color:#475467; margin-block:5px; }
+.success-message { color:#067647; background:#ecfdf3; padding:10px 14px; border-radius:8px; }
+@media(max-width:640px) { .transport-details .page-heading { flex-direction:column; } .transport-details .table-wrap { overflow-x:auto; } .transport-details .table-wrap table { min-width:620px; } .transport-details .details-card > button { width:100%; } }

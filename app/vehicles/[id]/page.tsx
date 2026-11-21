@@ -1,19 +1,47 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { vehicleService } from "@/lib/vehicles/service";
 import { requireAuth } from "@/lib/auth";
+import { vehicleService } from "@/lib/vehicles/service";
 
 export const dynamic = "force-dynamic";
+
+const statusFa: Record<string, string> = {
+  RECEIVED_IN_DUBAI: "دریافت‌شده در دبی", LOADED_ON_VESSEL: "بارگیری روی شناور", AT_SEA: "در مسیر دریایی",
+  UNLOADED_AT_LENGEH: "تخلیه‌شده در بندر لنگه", WAITING_FOR_CARRIER: "در انتظار حمل زمینی",
+  IN_TRANSIT_TO_DESTINATION: "در مسیر مقصد", ARRIVED_BEHIND_FENCE: "رسیده پشت گمرک",
+  IN_CLEARANCE: "در حال ترخیص", CLEARED: "ترخیص‌شده",
+};
+const date = (value: Date) => new Intl.DateTimeFormat("fa-IR", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Tehran" }).format(value);
 
 export default async function VehicleDetailsPage({ params }: PageProps<"/vehicles/[id]">) {
   await requireAuth();
   const { id } = await params;
   if (!/^[a-zA-Z0-9_-]{1,40}$/.test(id)) notFound();
   let vehicle;
-  try { vehicle = await vehicleService.get(id); } catch { return <section className="vehicle-page"><div className="state-panel" role="alert"><h1>دریافت اطلاعات ناموفق بود</h1><p>اتصال پایگاه داده را بررسی کنید.</p></div></section>; }
+  try {
+    vehicle = await vehicleService.get(id);
+  } catch {
+    return <section className="vehicle-page" dir="rtl"><div className="state-panel" role="alert"><h1>دریافت اطلاعات ناموفق بود</h1><p>اتصال پایگاه داده را بررسی کنید.</p></div></section>;
+  }
   if (!vehicle) notFound();
-  const date = (value: Date) => new Intl.DateTimeFormat("fa-IR", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Tehran" }).format(value);
-  return <section className="vehicle-page" dir="rtl"><div className="page-heading"><div><p className="eyebrow"><Link href="/vehicles">خودروها</Link> / جزئیات</p><h1>{vehicle.manufacturer} {vehicle.model}</h1><p className="subtitle" dir="ltr">{vehicle.vin}</p></div><Link className="secondary-button" href="/vehicles">بازگشت به فهرست</Link></div><article className="details-card"><h2>مشخصات خودرو</h2><dl className="details-grid"><Detail label="شماره شاسی (VIN)" value={vehicle.vin} ltr/><Detail label="سازنده / برند" value={vehicle.manufacturer}/><Detail label="مدل" value={vehicle.model}/><Detail label="سال ساخت" value={vehicle.modelYear.toLocaleString("fa-IR")}/><Detail label="رنگ بدنه" value={vehicle.exteriorColor || "ثبت نشده"}/><Detail label="تاریخ ثبت" value={date(vehicle.createdAt)}/><Detail label="آخرین به‌روزرسانی" value={date(vehicle.updatedAt)}/></dl><div className="notes-block"><h3>یادداشت</h3><p>{vehicle.notes || "یادداشتی ثبت نشده است."}</p></div></article></section>;
+  const currentCase = vehicle.shipmentCases.find(item => item.lifecycle === "OPEN");
+
+  return <section className="vehicle-page" dir="rtl">
+    <div className="page-heading"><div><p className="eyebrow"><Link href="/vehicles">خودروها</Link> / جزئیات</p><h1>{vehicle.manufacturer} {vehicle.model}</h1><p className="subtitle" dir="ltr">{vehicle.vin}</p></div><Link className="secondary-button" href="/vehicles">بازگشت به فهرست</Link></div>
+    <article className="details-card"><h2>مشخصات خودرو</h2><dl className="details-grid">
+      <Detail label="شماره شاسی (VIN)" value={vehicle.vin} ltr/><Detail label="سازنده / برند" value={vehicle.manufacturer}/><Detail label="مدل" value={vehicle.model}/>
+      <Detail label="سال ساخت" value={vehicle.modelYear.toLocaleString("fa-IR")}/><Detail label="رنگ بدنه" value={vehicle.exteriorColor || "ثبت نشده"}/>
+      <Detail label="تاریخ ثبت" value={date(vehicle.createdAt)}/><Detail label="آخرین به‌روزرسانی" value={date(vehicle.updatedAt)}/>
+    </dl><div className="notes-block"><h3>یادداشت</h3><p>{vehicle.notes || "یادداشتی ثبت نشده است."}</p></div></article>
+    <article className="details-card"><h2>پرونده‌های حمل</h2>
+      {currentCase ? <><p>وضعیت فعلی حمل: <strong>{statusFa[currentCase.status] || currentCase.status}</strong> · <Link className="text-link" href={`/shipments/${currentCase.id}`}>مشاهده پرونده فعال و تاریخچه حمل</Link></p>
+        {currentCase.transportLegs.map(leg => <p key={leg.id}>حمل {leg.endedAt ? "پایان‌یافته" : "فعلی"}: <Link className="text-link" href={leg.seaAssignment ? `/voyages/${leg.seaAssignment.voyage.id}` : leg.roadAssignment ? `/carrier-trips/${leg.roadAssignment.trip.id}` : `/shipments/${currentCase.id}`}>{leg.seaAssignment?.voyage.identifier || leg.roadAssignment?.trip.destination || "مشاهده سابقه حمل"}</Link></p>)}
+      </> : <p>پرونده فعالی ثبت نشده است.</p>}
+      {vehicle.shipmentCases.map(item => <p key={item.id}><Link className="text-link" href={`/shipments/${item.id}`}>پرونده {item.id}</Link> · {statusFa[item.status] || item.status} · {item.lifecycle === "OPEN" ? "باز" : "بسته"}</p>)}
+    </article>
+  </section>;
 }
 
-function Detail({ label, value, ltr }: { label: string; value: string; ltr?: boolean }) { return <div><dt>{label}</dt><dd dir={ltr ? "ltr" : undefined}>{value}</dd></div>; }
+function Detail({ label, value, ltr }: { label: string; value: string; ltr?: boolean }) {
+  return <div><dt>{label}</dt><dd dir={ltr ? "ltr" : undefined}>{value}</dd></div>;
+}
