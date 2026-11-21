@@ -5,7 +5,7 @@ import type { CaseInput, CarrierInput, TripInput, VoyageInput } from "./validati
 export class TransportError extends Error { constructor(public code: string, message: string, public status = 409) { super(message); } }
 const transitions: Partial<Record<ShipmentStatus, ShipmentStatus[]>> = {
   RECEIVED_IN_DUBAI: ["LOADED_ON_VESSEL"], LOADED_ON_VESSEL: ["AT_SEA"], AT_SEA: ["UNLOADED_AT_LENGEH"],
-  UNLOADED_AT_LENGEH: ["WAITING_FOR_CARRIER"], WAITING_FOR_CARRIER: ["IN_TRANSIT_TO_DESTINATION"], IN_TRANSIT_TO_DESTINATION: ["ARRIVED_BEHIND_FENCE"],
+  UNLOADED_AT_LENGEH: ["WAITING_FOR_CARRIER"], WAITING_FOR_CARRIER: ["IN_TRANSIT_TO_DESTINATION"], IN_TRANSIT_TO_DESTINATION: ["ARRIVED_BEHIND_FENCE"], ARRIVED_BEHIND_FENCE: ["IN_CLEARANCE"], IN_CLEARANCE: ["CLEARED"],
 };
 const list = <T,>(items: T[], total: number, page: number, pageSize: number) => ({ items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) });
 
@@ -28,7 +28,7 @@ export const transportService = {
     const where: Prisma.ShipmentCaseWhereInput = q ? { OR: [{ id: { contains: q, mode: "insensitive" } }, { vehicle: { vin: { contains: q, mode: "insensitive" } } }] } : {};
     const [items, total] = await Promise.all([prisma.shipmentCase.findMany({ where, include: { vehicle: true }, orderBy: { updatedAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize }), prisma.shipmentCase.count({ where })]); return list(items, total, page, pageSize);
   },
-  getCase(id: string) { return prisma.shipmentCase.findUnique({ where: { id }, include: { vehicle: { include: { customerRelationships: { where: { endedAt: null }, include: { customer: true }, take: 1 } } }, statusHistory: { include: { actor: { select: { fullName: true } } }, orderBy: { occurredAt: "asc" } }, transportLegs: { include: { seaAssignment: { include: { voyage: true } }, roadAssignment: { include: { trip: { include: { carrier: true } } } } }, orderBy: { sequence: "asc" } } } }); },
+  getCase(id: string) { return prisma.shipmentCase.findUnique({ where: { id }, include: { clearanceProcess: { select: { id: true, completedAt: true, steps: { select: { completedAt: true, isRequired: true } } } }, vehicle: { include: { customerRelationships: { where: { endedAt: null }, include: { customer: true }, take: 1 } } }, statusHistory: { include: { actor: { select: { fullName: true } } }, orderBy: { occurredAt: "asc" } }, transportLegs: { include: { seaAssignment: { include: { voyage: true } }, roadAssignment: { include: { trip: { include: { carrier: true } } } } }, orderBy: { sequence: "asc" } } } }); },
   async transition(id: string, toStatus: ShipmentStatus, actorId: string, reason?: string) {
     return prisma.$transaction((tx) => this.transitionInTransaction(tx, id, toStatus, actorId, reason));
   },

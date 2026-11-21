@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { StartClearanceButton } from "@/components/clearance/actions";
 
 type Kind = "cases" | "voyages" | "trips";
 type AnyRecord = Record<string, any>;
@@ -197,6 +198,8 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: AnyRe
 
       {error && <p role="alert" className="form-alert">{error}</p>}
       {notice && <p role="status" className="success-message">{notice}</p>}
+
+      {kind === "cases" && <article className="details-card"><h2>ترخیص</h2>{data.clearanceProcess ? <p>{data.clearanceProcess.completedAt ? "ترخیص تکمیل‌شده" : "ترخیص در حال انجام"} · <Link className="text-link" href={`/clearance/${data.clearanceProcess.id}`}>مشاهده مراحل و سابقه</Link></p> : data.lifecycle === "OPEN" && data.status === "ARRIVED_BEHIND_FENCE" ? <StartClearanceButton shipmentCaseId={data.id}/> : <p>شروع ترخیص پس از رسیدن پشت فنس امکان‌پذیر است.</p>}</article>}
 
       {isVoyage && (
         <>

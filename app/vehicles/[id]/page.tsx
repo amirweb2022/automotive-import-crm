@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireAuth } from "@/lib/auth";
 import { vehicleService } from "@/lib/vehicles/service";
 import { CustomerRelationshipControl } from "@/components/customers/customer-relationship-control";
+import { StartClearanceButton } from "@/components/clearance/actions";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +41,7 @@ export default async function VehicleDetailsPage({ params }: PageProps<"/vehicle
       {currentCase ? <><p>وضعیت فعلی حمل: <strong>{statusFa[currentCase.status] || currentCase.status}</strong> · <Link className="text-link" href={`/shipments/${currentCase.id}`}>مشاهده پرونده فعال و تاریخچه حمل</Link></p>
         {currentCase.transportLegs.map(leg => <p key={leg.id}>حمل {leg.endedAt ? "پایان‌یافته" : "فعلی"}: <Link className="text-link" href={leg.seaAssignment ? `/voyages/${leg.seaAssignment.voyage.id}` : leg.roadAssignment ? `/carrier-trips/${leg.roadAssignment.trip.id}` : `/shipments/${currentCase.id}`}>{leg.seaAssignment?.voyage.identifier || leg.roadAssignment?.trip.destination || "مشاهده سابقه حمل"}</Link></p>)}
       </> : <p>پرونده فعالی ثبت نشده است.</p>}
-      {vehicle.shipmentCases.map(item => <p key={item.id}><Link className="text-link" href={`/shipments/${item.id}`}>پرونده {item.id}</Link> · {statusFa[item.status] || item.status} · {item.lifecycle === "OPEN" ? "باز" : "بسته"}</p>)}
+      {vehicle.shipmentCases.map(item => <p key={item.id}><Link className="text-link" href={`/shipments/${item.id}`}>پرونده {item.id}</Link> · {statusFa[item.status] || item.status} · {item.lifecycle === "OPEN" ? "باز" : "بسته"}{item.clearanceProcess && <> · <Link className="text-link" href={`/clearance/${item.clearanceProcess.id}`}>پیشرفت ترخیص ({item.clearanceProcess.steps.filter(step=>step.completedAt).length.toLocaleString("fa-IR")} از {item.clearanceProcess.steps.length.toLocaleString("fa-IR")})</Link></>}{item.status === "ARRIVED_BEHIND_FENCE" && item.lifecycle === "OPEN" && !item.clearanceProcess && <span> · <StartClearanceButton shipmentCaseId={item.id}/></span>}</p>)}
     </article>
   </section>;
 }

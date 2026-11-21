@@ -27,6 +27,9 @@ model Employee {
   voyageAssignments SeaVoyageVehicle[]
   tripAssignments CarrierTripVehicle[]
   createdCustomerRelationships VehicleCustomerRelationship[] @relation("CustomerRelationshipCreator")
+  assignedClearanceProcesses ClearanceProcess[] @relation("ClearanceAssignee")
+  clearanceStepCompletions ClearanceStepProgress[] @relation("ClearanceStepCompleter")
+  clearanceHistory ClearanceHistory[]
 
   @@map("employees")
 }
@@ -107,6 +110,7 @@ model ShipmentCase {
   statusHistory ShipmentStatusHistory[]
   seaAssignments SeaVoyageVehicle[]
   roadAssignments CarrierTripVehicle[]
+  clearanceProcess ClearanceProcess?
   @@index([vehicleId, lifecycle])
   @@map("shipment_cases")
 }
@@ -163,6 +167,71 @@ model ShipmentStatusHistory {
   actor Employee @relation(fields: [actorId], references: [id], onDelete: Restrict)
   @@index([shipmentCaseId, occurredAt])
   @@map("shipment_status_history")
+}
+
+model ClearanceStepDefinition {
+  id          String   @id @default(cuid())
+  name        String   @db.VarChar(160)
+  description String?  @db.Text
+  sortOrder   Int      @map("sort_order")
+  isRequired  Boolean  @default(true) @map("is_required")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  progress    ClearanceStepProgress[]
+  @@index([isActive, sortOrder])
+  @@map("clearance_step_definitions")
+}
+
+model ClearanceProcess {
+  id                 String    @id @default(cuid())
+  shipmentCaseId     String    @unique @map("shipment_case_id")
+  assignedEmployeeId String?   @map("assigned_employee_id") @db.Uuid
+  startedAt          DateTime  @default(now()) @map("started_at") @db.Timestamptz(3)
+  completedAt        DateTime? @map("completed_at") @db.Timestamptz(3)
+  notes              String?   @db.Text
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  shipmentCase       ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
+  assignedEmployee  Employee? @relation("ClearanceAssignee", fields: [assignedEmployeeId], references: [id], onDelete: Restrict)
+  steps              ClearanceStepProgress[]
+  history            ClearanceHistory[]
+  @@index([assignedEmployeeId, completedAt])
+  @@map("clearance_processes")
+}
+
+model ClearanceStepProgress {
+  id                 String    @id @default(cuid())
+  clearanceProcessId String    @map("clearance_process_id")
+  stepDefinitionId   String    @map("step_definition_id")
+  name               String   @db.VarChar(160)
+  description        String?  @db.Text
+  sortOrder          Int      @map("sort_order")
+  isRequired         Boolean  @map("is_required")
+  startedAt          DateTime? @map("started_at") @db.Timestamptz(3)
+  completedAt        DateTime? @map("completed_at") @db.Timestamptz(3)
+  completedById      String?   @map("completed_by_id") @db.Uuid
+  notes              String?   @db.Text
+  process            ClearanceProcess @relation(fields: [clearanceProcessId], references: [id], onDelete: Restrict)
+  definition         ClearanceStepDefinition @relation(fields: [stepDefinitionId], references: [id], onDelete: Restrict)
+  completedBy        Employee? @relation("ClearanceStepCompleter", fields: [completedById], references: [id], onDelete: Restrict)
+  @@unique([clearanceProcessId, stepDefinitionId])
+  @@index([clearanceProcessId, sortOrder])
+  @@map("clearance_step_progress")
+}
+
+model ClearanceHistory {
+  id                 String   @id @default(cuid())
+  clearanceProcessId String   @map("clearance_process_id")
+  actorId            String   @map("actor_id") @db.Uuid
+  action             String   @db.VarChar(60)
+  stepProgressId     String?  @map("step_progress_id")
+  details            Json?
+  occurredAt         DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  process            ClearanceProcess @relation(fields: [clearanceProcessId], references: [id], onDelete: Restrict)
+  actor              Employee @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  @@index([clearanceProcessId, occurredAt])
+  @@map("clearance_history")
 }
 
 model SeaVoyage {

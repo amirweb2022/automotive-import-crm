@@ -1,0 +1,13 @@
+import Link from "next/link";
+import { requireAuth } from "@/lib/auth";
+import { clearanceService } from "@/lib/clearance/service";
+import { StartClearanceButton } from "@/components/clearance/actions";
+export const dynamic = "force-dynamic";
+export default async function ClearancePage({ searchParams }: PageProps<"/clearance">) {
+  await requireAuth(); const params = await searchParams; const q = params.q ?? ""; const progress = params.progress === "active" || params.progress === "completed" ? params.progress : "all";
+  const [processes, eligible] = await Promise.all([clearanceService.list(q, progress), clearanceService.eligibleCases(q)]);
+  return <section className="vehicle-page" dir="rtl"><div className="page-heading"><div><p className="eyebrow">عملیات</p><h1>مدیریت ترخیص</h1><p className="subtitle">پیگیری مراحل ترخیص خودروها</p></div><Link className="secondary-button" href="/clearance/settings">تنظیم مراحل</Link></div>
+    <article className="details-card"><form className="search-form"><label>جستجو<input name="q" defaultValue={q} placeholder="شماره پرونده، شاسی یا مدل"/></label><label>وضعیت<select name="progress" defaultValue={progress}><option value="all">همه</option><option value="active">در حال انجام</option><option value="completed">تکمیل‌شده</option></select></label><button className="primary-button">جستجو</button></form></article>
+    <article className="details-card"><h2>فرآیندهای ترخیص</h2>{processes.length ? <div className="table-wrap"><table><thead><tr><th>پرونده</th><th>خودرو</th><th>مسئول</th><th>پیشرفت</th><th>وضعیت</th></tr></thead><tbody>{processes.map(p=>{const done=p.steps.filter(s=>s.completedAt).length;return <tr key={p.id}><td><Link className="text-link" href={`/clearance/${p.id}`}>{p.shipmentCaseId}</Link></td><td>{p.shipmentCase.vehicle.manufacturer} {p.shipmentCase.vehicle.model} · <span dir="ltr">{p.shipmentCase.vehicle.vin}</span></td><td>{p.assignedEmployee?.fullName ?? "تعیین نشده"}</td><td>{done.toLocaleString("fa-IR")} از {p.steps.length.toLocaleString("fa-IR")}</td><td>{p.completedAt ? "تکمیل‌شده" : "در حال انجام"}</td></tr>})}</tbody></table></div>:<p>فرآیندی برای نمایش وجود ندارد.</p>}</article>
+    <article className="details-card"><h2>پرونده‌های آماده شروع ترخیص</h2>{eligible.length ? <div className="table-wrap"><table><thead><tr><th>پرونده</th><th>خودرو</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>{eligible.map(c=><tr key={c.id}><td>{c.id}</td><td>{c.vehicle.manufacturer} {c.vehicle.model} · <span dir="ltr">{c.vehicle.vin}</span></td><td>رسیده پشت گمرک</td><td><StartClearanceButton shipmentCaseId={c.id}/></td></tr>)}</tbody></table></div>:<p>پرونده آماده‌ای وجود ندارد.</p>}</article></section>;
+}

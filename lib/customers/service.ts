@@ -138,6 +138,7 @@ export const customerService = {
               include: {
                 shipmentCases: {
                   where: { lifecycle: "OPEN" },
+                  include: { clearanceProcess: { select: { id: true, completedAt: true } } },
                   take: 1,
                   orderBy: { createdAt: "desc" },
                 },
