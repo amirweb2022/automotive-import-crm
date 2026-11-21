@@ -409,6 +409,7 @@ export function CreateForm({ kind }: { kind: Kind }) {
       fields: [
         ["vehicleId", "شناسه خودروی موردنظر"],
         ["estimatedArrivalAt", "تاریخ تخمینی رسیدن", "datetime-local"],
+        ["clearanceResponsibility", "مسئول ترخیص (اختیاری)", "responsibility"],
         ["notes", "توضیحات", "textarea"],
       ],
     },

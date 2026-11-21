@@ -474,12 +474,39 @@ type CaseDetailsProps = {
 };
 
 function CaseDetails({ data, busy, onTransition }: CaseDetailsProps) {
+  const [responsibility, setResponsibility] = useState(data.clearanceResponsibility ?? "");
+  const [recipientName, setRecipientName] = useState("");
+  const [handoverAt, setHandoverAt] = useState("");
+  const [eta, setEta] = useState("");
+  const [etaReason, setEtaReason] = useState("");
+  const [parkingValue, setParkingValue] = useState("");
+  const [parkingReason, setParkingReason] = useState("");
+  const [closureReason, setClosureReason] = useState("");
+  const [caseBusy, setCaseBusy] = useState(false);
+  const [caseError, setCaseError] = useState("");
+  const [caseNotice, setCaseNotice] = useState("");
   const allowed: Record<string, string[]> = {
     UNLOADED_AT_LENGEH: ["WAITING_FOR_CARRIER"],
   };
   const legs: AnyRecord[] = data.transportLegs ?? [];
   const history: AnyRecord[] = data.statusHistory ?? [];
   const active = legs.find((leg) => !leg.endedAt);
+  const closed = data.lifecycle === "CLOSED";
+  const responsibilityLabel = data.clearanceResponsibility === "CUSTOMER" ? "مشتری" : data.clearanceResponsibility === "COMPANY" ? "شرکت" : "تعیین نشده";
+  const handover = data.handovers?.[0];
+  const latestParking = data.parkingHistory?.at(-1)?.newValue;
+  const canClose = data.status === "ARRIVED_BEHIND_FENCE" && data.clearanceResponsibility === "CUSTOMER" && Boolean(handover)
+    || data.status === "CLEARED" && data.clearanceResponsibility === "COMPANY" && Boolean(data.clearanceProcess?.completedAt) && Boolean(handover);
+  async function caseAction(path: string, body: AnyRecord) {
+    setCaseBusy(true); setCaseError(""); setCaseNotice("");
+    try {
+      const response = await fetch(`/api/shipment-cases/${data.id}/${path}`, { method: path === "handover" || path === "close" ? "POST" : "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error?.message ?? "ثبت تغییر انجام نشد.");
+      window.location.reload();
+    } catch (error) { setCaseError(error instanceof Error ? error.message : "ثبت تغییر انجام نشد."); }
+    finally { setCaseBusy(false); }
+  }
   return (
     <>
       <article className="details-card">
@@ -492,7 +519,32 @@ function CaseDetails({ data, busy, onTransition }: CaseDetailsProps) {
             ثبت «{labels[status]}»
           </button>
         ))}
-        {data.estimatedArrivalAt && <p>برآورد رسیدن: {date(data.estimatedArrivalAt)}</p>}
+        <p>مسئول ترخیص: {responsibilityLabel}</p>
+        {data.estimatedArrivalAt && <p>زمان تخمینی رسیدن (برآورد دستی، نه رهگیری زنده): {date(data.estimatedArrivalAt)}</p>}
+        {latestParking && <p>آخرین محل پارک ثبت‌شده: {latestParking}</p>}
+        {handover && <p>تحویل مدارک به {handover.recipientName} در {date(handover.handedOverAt)} · ثبت‌کننده: {handover.createdBy?.fullName}</p>}
+        {closed && <p role="status">پرونده در {date(data.closedAt)} توسط {data.closedBy?.fullName} بسته شد{data.closureReason ? ` · دلیل: ${data.closureReason}` : ""}</p>}
+        {caseError && <p role="alert" className="form-alert">{caseError}</p>}{caseNotice && <p role="status">{caseNotice}</p>}
+        {!closed && <>
+          <label className="form-field">مسئول ترخیص<select value={responsibility} disabled={caseBusy} onChange={event => setResponsibility(event.target.value)}><option value="">انتخاب مسئول</option><option value="CUSTOMER">مشتری</option><option value="COMPANY">شرکت</option></select></label>
+          <label className="form-field">دلیل تعیین یا تغییر مسئول ترخیص<input value={etaReason} maxLength={1000} onChange={event => setEtaReason(event.target.value)} /></label>
+          <button className="secondary-button" disabled={caseBusy || !responsibility || !etaReason.trim() || responsibility === data.clearanceResponsibility} onClick={() => void caseAction("clearance-responsibility", { responsibility, reason: etaReason })}>ثبت مسئول ترخیص</button>
+          <label className="form-field">زمان تخمینی رسیدن (دستی)<input type="datetime-local" value={eta} onChange={event => setEta(event.target.value)} /></label>
+          <label className="form-field">دلیل اصلاح زمان تخمینی (اختیاری)<input value={etaReason} maxLength={1000} onChange={event => setEtaReason(event.target.value)} /></label>
+          <button className="secondary-button" disabled={caseBusy || !eta} onClick={() => void caseAction("eta", { estimatedArrivalAt: new Date(eta).toISOString(), reason: etaReason })}>ثبت زمان تخمینی</button>
+          {["ARRIVED_BEHIND_FENCE", "IN_CLEARANCE", "CLEARED"].includes(data.status) && <>
+            <label className="form-field">محل پارک<textarea value={parkingValue} maxLength={500} onChange={event => setParkingValue(event.target.value)} /></label>
+            <label className="form-field">دلیل ثبت یا اصلاح محل پارک<input value={parkingReason} maxLength={1000} onChange={event => setParkingReason(event.target.value)} /></label>
+            <button className="secondary-button" disabled={caseBusy || !parkingValue.trim() || (Boolean(latestParking) && !parkingReason.trim())} onClick={() => void caseAction("parking", { parkingLocation: parkingValue, reason: parkingReason })}>ثبت محل پارک</button>
+          </>}
+          {!handover && <><h3>ثبت تحویل مدارک</h3><label className="form-field">نام تحویل‌گیرنده<input value={recipientName} maxLength={160} onChange={event => setRecipientName(event.target.value)} /></label><label className="form-field">تاریخ تحویل<input type="datetime-local" value={handoverAt} onChange={event => setHandoverAt(event.target.value)} /></label><button className="secondary-button" disabled={caseBusy || !recipientName.trim() || !handoverAt} onClick={() => void caseAction("handover", { recipientName, handedOverAt: new Date(handoverAt).toISOString() })}>ثبت تحویل مدارک</button></>}
+          <label className="form-field">دلیل بستن پرونده (اختیاری)<input value={closureReason} maxLength={1000} onChange={event => setClosureReason(event.target.value)} /></label>
+          <p>{canClose ? "شرایط بستن پرونده برقرار است." : data.status !== "ARRIVED_BEHIND_FENCE" && data.status !== "CLEARED" ? "ابتدا رسیدن پشت گمرک را ثبت کنید." : !data.clearanceResponsibility ? "ابتدا مسئول ترخیص را مشخص کنید." : !handover ? "ثبت تحویل مدارک برای بستن پرونده لازم است." : data.clearanceResponsibility === "COMPANY" ? "تکمیل ترخیص شرکت و وضعیت ترخیص‌شده لازم است." : ""}</p>
+          <button className="primary-button" disabled={caseBusy || !canClose} onClick={() => { if (window.confirm("پس از بستن، پرونده فقط‌خواندنی می‌شود. ادامه می‌دهید؟")) void caseAction("close", { reason: closureReason }); }}>بستن پرونده</button>
+        </>}
+      </article>
+      <article className="details-card"><h2>سوابق مسئولیت، زمان تخمینی، محل پارک و تحویل مدارک</h2>
+        {[...(data.clearanceResponsibilityHistory ?? []).map((h: AnyRecord) => ({ ...h, kind: "مسئولیت ترخیص", at: h.occurredAt, detail: `${h.previousValue ?? "تعیین‌نشده"} ← ${h.newValue} · ${h.reason}` })), ...(data.etaHistory ?? []).map((h: AnyRecord) => ({ ...h, kind: "اصلاح زمان تخمینی", at: h.occurredAt, detail: `${date(h.previousValue)} ← ${date(h.newValue)}${h.reason ? ` · ${h.reason}` : ""}` })), ...(data.parkingHistory ?? []).map((h: AnyRecord) => ({ ...h, kind: "محل پارک", at: h.occurredAt, detail: `${h.previousValue ?? "ثبت اولیه"} ← ${h.newValue}${h.reason ? ` · ${h.reason}` : ""}` })), ...(data.handovers ?? []).map((h: AnyRecord) => ({ ...h, kind: "تحویل مدارک", at: h.createdAt, detail: `${h.recipientName} · ${date(h.handedOverAt)}` }))].map((h: AnyRecord) => <p key={`${h.kind}-${h.id}`}>{h.kind}: {h.detail} · {date(h.at)} · {h.actor?.fullName ?? h.createdBy?.fullName}</p>)}
       </article>
       <article className="details-card">
         <h2>تاریخچه وضعیت</h2>

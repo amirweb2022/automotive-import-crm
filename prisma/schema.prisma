@@ -30,6 +30,11 @@ model Employee {
   assignedClearanceProcesses ClearanceProcess[] @relation("ClearanceAssignee")
   clearanceStepCompletions ClearanceStepProgress[] @relation("ClearanceStepCompleter")
   clearanceHistory ClearanceHistory[]
+  createdHandovers DocumentHandover[]
+  responsibilityChanges ClearanceResponsibilityHistory[]
+  etaChanges ShipmentEtaHistory[]
+  parkingChanges ShipmentParkingHistory[]
+  closedShipmentCases ShipmentCase[] @relation("ShipmentCaseCloser")
 
   @@map("employees")
 }
@@ -80,6 +85,10 @@ enum ShipmentLifecycle {
   OPEN
   CLOSED
 }
+enum ClearanceResponsibility {
+  CUSTOMER
+  COMPANY
+}
 enum ShipmentStatus {
   RECEIVED_IN_DUBAI
   LOADED_ON_VESSEL
@@ -102,6 +111,10 @@ model ShipmentCase {
   lifecycle ShipmentLifecycle @default(OPEN)
   status ShipmentStatus @default(RECEIVED_IN_DUBAI)
   estimatedArrivalAt DateTime? @map("estimated_arrival_at") @db.Timestamptz(3)
+  clearanceResponsibility ClearanceResponsibility? @map("clearance_responsibility")
+  closedAt DateTime? @map("closed_at") @db.Timestamptz(3)
+  closedById String? @map("closed_by_id") @db.Uuid
+  closureReason String? @map("closure_reason") @db.VarChar(1000)
   notes String? @db.Text
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -111,8 +124,70 @@ model ShipmentCase {
   seaAssignments SeaVoyageVehicle[]
   roadAssignments CarrierTripVehicle[]
   clearanceProcess ClearanceProcess?
+  closedBy Employee? @relation("ShipmentCaseCloser", fields: [closedById], references: [id], onDelete: Restrict)
+  handovers DocumentHandover[]
+  clearanceResponsibilityHistory ClearanceResponsibilityHistory[]
+  etaHistory ShipmentEtaHistory[]
+  parkingHistory ShipmentParkingHistory[]
   @@index([vehicleId, lifecycle])
   @@map("shipment_cases")
+}
+
+model DocumentHandover {
+  id String @id @default(cuid())
+  shipmentCaseId String @map("shipment_case_id")
+  recipientName String @map("recipient_name") @db.VarChar(160)
+  handedOverAt DateTime @map("handed_over_at") @db.Timestamptz(3)
+  notes String? @db.VarChar(1000)
+  createdById String @map("created_by_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  shipmentCase ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
+  createdBy Employee @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  @@unique([shipmentCaseId])
+  @@index([handedOverAt])
+  @@map("document_handovers")
+}
+
+model ClearanceResponsibilityHistory {
+  id String @id @default(cuid())
+  shipmentCaseId String @map("shipment_case_id")
+  previousValue ClearanceResponsibility? @map("previous_value")
+  newValue ClearanceResponsibility @map("new_value")
+  reason String @db.VarChar(1000)
+  actorId String @map("actor_id") @db.Uuid
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  shipmentCase ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
+  actor Employee @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  @@index([shipmentCaseId, occurredAt])
+  @@map("clearance_responsibility_history")
+}
+
+model ShipmentEtaHistory {
+  id String @id @default(cuid())
+  shipmentCaseId String @map("shipment_case_id")
+  previousValue DateTime? @map("previous_value") @db.Timestamptz(3)
+  newValue DateTime @map("new_value") @db.Timestamptz(3)
+  reason String? @db.VarChar(1000)
+  actorId String @map("actor_id") @db.Uuid
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  shipmentCase ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
+  actor Employee @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  @@index([shipmentCaseId, occurredAt])
+  @@map("shipment_eta_history")
+}
+
+model ShipmentParkingHistory {
+  id String @id @default(cuid())
+  shipmentCaseId String @map("shipment_case_id")
+  previousValue String? @map("previous_value") @db.VarChar(500)
+  newValue String @map("new_value") @db.VarChar(500)
+  reason String? @db.VarChar(1000)
+  actorId String @map("actor_id") @db.Uuid
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  shipmentCase ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
+  actor Employee @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  @@index([shipmentCaseId, occurredAt])
+  @@map("shipment_parking_history")
 }
 
 enum CustomerType {

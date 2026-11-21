@@ -3,9 +3,16 @@ import { TransportError } from "./service";
 
 export function transportErrorResponse(error: unknown) {
   if (error instanceof ZodError) return Response.json({ error: { code: "VALIDATION_ERROR", message: "اطلاعات واردشده معتبر نیست.", details: error.flatten().fieldErrors } }, { status: 400 });
-  if (error instanceof TransportError) return Response.json({ error: { code: error.code, message: error.message } }, { status: error.status });
+  if (error instanceof TransportError) return Response.json({ error: { code: error.code, message: transportMessages[error.code] ?? "این عملیات برای پرونده در وضعیت فعلی مجاز نیست." } }, { status: error.status });
   return Response.json({ error: { code: "INTERNAL_ERROR", message: "در پردازش درخواست خطایی رخ داد." } }, { status: 500 });
 }
+
+const transportMessages: Record<string, string> = {
+  NOT_FOUND: "پرونده پیدا نشد.", CASE_CLOSED: "پرونده بسته است و قابل ویرایش نیست.", DUPLICATE_CLOSURE: "این پرونده قبلاً بسته شده است.",
+  NOT_ARRIVED: "ثبت این مورد پس از رسیدن پشت گمرک امکان‌پذیر است.", RESPONSIBILITY_REQUIRED: "ابتدا مسئول ترخیص را مشخص کنید.", HANDOVER_REQUIRED: "ثبت تحویل مدارک برای بستن پرونده لازم است.",
+  DUPLICATE_HANDOVER: "تحویل مدارک قبلاً ثبت شده است.", CLEARANCE_INCOMPLETE: "تکمیل ترخیص شرکت و وضعیت ترخیص‌شده لازم است.", CLEARANCE_STARTED: "پس از شروع ترخیص شرکت، مسئولیت را نمی‌توان به مشتری تغییر داد.",
+  HANDOVER_EXISTS: "پس از تحویل مدارک، مسئولیت را نمی‌توان به شرکت تغییر داد.", COMPANY_CLEARANCE_REQUIRED: "این عملیات به مسئولیت ترخیص شرکت نیاز دارد.",
+};
 
 export async function authorized(request: Request) {
   const { getCurrentEmployee } = await import("@/lib/auth");
