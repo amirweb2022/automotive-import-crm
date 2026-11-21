@@ -4,6 +4,7 @@ import { requireAuth } from "@/lib/auth";
 import { vehicleService } from "@/lib/vehicles/service";
 import { CustomerRelationshipControl } from "@/components/customers/customer-relationship-control";
 import { StartClearanceButton } from "@/components/clearance/actions";
+import { VehicleCosts } from "@/components/vehicles/vehicle-costs";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +44,7 @@ export default async function VehicleDetailsPage({ params }: PageProps<"/vehicle
       </> : <p>پرونده فعالی ثبت نشده است.</p>}
       {vehicle.shipmentCases.map(item => <p key={item.id}><Link className="text-link" href={`/shipments/${item.id}`}>پرونده {item.id}</Link> · {statusFa[item.status] || item.status} · {item.lifecycle === "OPEN" ? "باز" : `بسته در ${item.closedAt ? date(item.closedAt) : ""}`} · مسئول ترخیص: {item.clearanceResponsibility === "COMPANY" ? "شرکت" : item.clearanceResponsibility === "CUSTOMER" ? "مشتری" : "تعیین‌نشده"} · زمان تخمینی: {item.estimatedArrivalAt ? date(item.estimatedArrivalAt) : "ثبت‌نشده"} · محل پارک: {item.parkingHistory[0]?.newValue ?? "ثبت‌نشده"} · تحویل مدارک: {item.handovers.length ? item.handovers[0].recipientName : "ثبت‌نشده"}{item.clearanceProcess && <> · <Link className="text-link" href={`/clearance/${item.clearanceProcess.id}`}>پیشرفت ترخیص ({item.clearanceProcess.steps.filter(step=>step.completedAt).length.toLocaleString("fa-IR")} از {item.clearanceProcess.steps.length.toLocaleString("fa-IR")})</Link></>}{item.status === "ARRIVED_BEHIND_FENCE" && item.lifecycle === "OPEN" && item.clearanceResponsibility === "COMPANY" && !item.clearanceProcess && <span> · <StartClearanceButton shipmentCaseId={item.id}/></span>}</p>)}
     </article>
+    <VehicleCosts vehicleId={vehicle.id}/>
   </section>;
 }
 

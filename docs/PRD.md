@@ -198,6 +198,8 @@ Phase exit gate: Exit: complete vehicle journey is usable without spreadsheets.
 
 ### P5 — Costs, SMS and reporting
 
+Implementation status (22 November 2026): P5-01 through P5-03 cost ledger schema, APIs, vehicle screen, categories, and CSV export implemented; blocker fixes and automated coverage added, runtime verification pending. Phase 7 is not complete. See [vehicle cost ledger specification](specs/vehicle-cost-ledger.md). P5-04 through P5-10 remain as originally scoped.
+
 | Issue | Small deliverable |
 | --- | --- |
 | P5-01 | Per-vehicle cost categories and schema |

@@ -1,0 +1,40 @@
+# Vehicle Cost Ledger Specification
+
+Scope: PRD P5-01 through P5-03 and FR-08. The user-provided Phase 7 request supplies acceptance scope; no linked GitHub Issue or separately approved Phase 7 issue was present. Relevant tests: `lib/costs/service.test.ts` and `e2e/vehicle-costs.spec.ts`.
+
+## Data model and precision
+
+`CostCategory` can be deactivated without deleting historical references. `VehicleCost` records a vehicle line item, three-letter uppercase currency, exact `Decimal(20,4)` amount, incurred date, creator, and details. `CostPayment` records immutable positive payments in the parent's currency, actor, date, optional reference/notes, idempotency key scoped uniquely to the cost, and SHA-256 hash of canonical payment fields. `CostHistory` records actor-attributed creation/edits with before/after snapshots and required edit reason. Restrictive foreign keys preserve history.
+
+Input monetary values are decimal strings. Arithmetic, comparison, aggregation, and display grouping avoid JavaScript floating point. `UNPAID`, `PARTIALLY_PAID`, and `PAID` derive from payment sums. Vehicle balances are grouped per currency. No exchange conversion or online payment processing exists.
+
+## Editing, payment, and concurrency rules
+
+Cost, payment, and category APIs require authentication. Category management is ADMIN-only; cost/payment operations are available to authenticated staff. New costs require an active category; a disabled current category remains valid when editing that historical cost. Cost edits require an audit reason and cannot reduce amount below recorded payments. Payments are immutable. Payment writes lock the parent cost row and run atomically; a composite database uniqueness constraint backs idempotency.
+
+For a payment operation, the client creates one key and retains it with the form data across network failures/timeouts. The server hashes canonical amount/date/reference/notes. Repeating the same key and identical payload returns the original payment; reusing it with different data returns 409. A new intentional operation gets a new key. Parent row locking serializes overpayment checks; uniqueness handles concurrent identical requests safely.
+
+Currency values currently accept any three-letter uppercase code with up to four fractional places for every currency. Currency-specific minor units are not enforced pending approval.
+
+## API contracts
+
+- `GET/POST /api/vehicles/{id}/costs`: list derived balances/totals or create cost.
+- `PATCH /api/costs/{id}`: edit supported cost fields; required `reason`.
+- `GET /api/costs/{id}`: cost audit history.
+- `GET/POST /api/costs/{id}/payments`: list/create immutable payments; POST requires `idempotencyKey`.
+- `GET /api/cost-categories`: active categories for staff, all categories for ADMIN. ADMIN `POST` and `PATCH /api/cost-categories/{id}` maintain category records.
+- `GET /api/vehicles/{id}/costs/export`: authenticated UTF-8 CSV; formula-leading cells are prefixed to prevent spreadsheet execution; decimals are exported as exact strings.
+
+Bodies use Zod validation. Expected statuses: 401 unauthenticated, 403 forbidden category mutation, 400 invalid fields/business amount violation, 404 missing record, 409 conflicts.
+
+## Acceptance scenarios
+
+Create costs; edit with audit reason and preserve history; reject edits below paid total; record multiple partial payments then settle fully; verify exact arithmetic, independent currency totals, and derived statuses; reject concurrent overpayment; replay identical idempotency requests, reject changed payloads, and safely handle duplicate concurrent retries; preserve retry key after timeout; reject inactive category for new cost but display its historic costs; enforce staff authentication/admin boundary; verify CSV values and formula-injection protection; complete vehicle UI create/edit/payment/history E2E.
+
+## Open decisions and limitations
+
+- **OPEN DECISION:** final category names, currency allowlist, and currency-specific minor-unit/precision policy. Suggested categories were not seeded because final accounting structure is unapproved.
+- **OPEN DECISION:** GitHub Issue identifier/link for P5-01 through P5-03.
+- **OPEN DECISION:** whether payment correction/void is required later. Current payments cannot be changed/deleted and there is no void workflow.
+- Decimal storage permits four fractional digits for all currencies until currency-specific precision is approved.
+- Runtime/type integration checks, tests, migration application, and Prisma generation are pending. Phase 7 must not be marked complete until these are verified.

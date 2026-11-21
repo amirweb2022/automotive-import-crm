@@ -36,6 +36,9 @@ model Employee {
   parkingChanges ShipmentParkingHistory[]
   closedShipmentCases ShipmentCase[] @relation("ShipmentCaseCloser")
   vehicleImportBatches VehicleImportBatch[]
+  createdCosts VehicleCost[] @relation("CostCreator")
+  costPayments CostPayment[] @relation("CostPaymentCreator")
+  costHistory CostHistory[] @relation("CostHistoryActor")
 
   @@map("employees")
 }
@@ -78,6 +81,7 @@ model Vehicle {
   tripAssignments CarrierTripVehicle[]
   customerRelationships VehicleCustomerRelationship[]
   importRows VehicleImportRow[]
+  costs VehicleCost[]
 
   @@index([manufacturer, model])
   @@map("vehicles")
@@ -137,6 +141,72 @@ model VehicleImportRow {
   @@unique([batchId, excelRowNumber])
   @@index([batchId, classification])
   @@map("vehicle_import_rows")
+}
+
+model CostCategory {
+  id String @id @default(cuid())
+  name String @unique @db.VarChar(120)
+  isActive Boolean @default(true) @map("is_active")
+  sortOrder Int @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  costs VehicleCost[]
+  @@index([isActive, sortOrder])
+  @@map("cost_categories")
+}
+
+model VehicleCost {
+  id String @id @default(cuid())
+  vehicleId String @map("vehicle_id")
+  categoryId String @map("category_id")
+  description String @db.VarChar(500)
+  amount Decimal @db.Decimal(20, 4)
+  currency String @db.VarChar(3)
+  incurredAt DateTime @map("incurred_at") @db.Timestamptz(3)
+  notes String? @db.Text
+  createdById String @map("created_by_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  category CostCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  createdBy Employee @relation("CostCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  payments CostPayment[]
+  history CostHistory[]
+  @@index([vehicleId, incurredAt])
+  @@map("vehicle_costs")
+}
+
+model CostPayment {
+  id String @id @default(cuid())
+  vehicleCostId String @map("vehicle_cost_id")
+  amount Decimal @db.Decimal(20, 4)
+  paidAt DateTime @map("paid_at") @db.Timestamptz(3)
+  reference String? @db.VarChar(160)
+  notes String? @db.Text
+  idempotencyKey String @map("idempotency_key") @db.VarChar(100)
+  payloadHash String @map("payload_hash") @db.Char(64)
+  createdById String @map("created_by_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  cost VehicleCost @relation(fields: [vehicleCostId], references: [id], onDelete: Restrict)
+  createdBy Employee @relation("CostPaymentCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  @@unique([vehicleCostId, idempotencyKey])
+  @@index([vehicleCostId, paidAt])
+  @@map("cost_payments")
+}
+
+model CostHistory {
+  id String @id @default(cuid())
+  vehicleCostId String @map("vehicle_cost_id")
+  actorId String @map("actor_id") @db.Uuid
+  action String @db.VarChar(40)
+  reason String @db.VarChar(1000)
+  before Json? @map("before_data")
+  after Json? @map("after_data")
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  cost VehicleCost @relation(fields: [vehicleCostId], references: [id], onDelete: Restrict)
+  actor Employee @relation("CostHistoryActor", fields: [actorId], references: [id], onDelete: Restrict)
+  @@index([vehicleCostId, occurredAt])
+  @@map("cost_history")
 }
 
 enum ShipmentLifecycle {
