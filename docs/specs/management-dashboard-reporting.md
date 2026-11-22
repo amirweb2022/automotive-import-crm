@@ -1,10 +1,10 @@
 # Management Dashboard and Operational Reporting — Draft
 
-Status: Project-owner authorized for Phase 9 implementation; reporting acceptance scope is specified below.
+Status: Project-owner authorized for Phase 9 and Phase 10 implementation; runtime verification remains pending.
 
-Workstream: P5-09 operational dashboard and reports (PRD Phase 5).
+Workstream: P5-09 operational dashboard and P5-10 financial reporting and exports (PRD Phase 5).
 
-Scope: PRD FR-10 and operational dashboard/reporting acceptance criteria. Financial reporting and report exports remain out of scope.
+Scope: PRD FR-10, ADMIN financial reporting, and filtered CSV/XLSX exports for operational and financial reports.
 
 ## Goals
 
@@ -62,6 +62,21 @@ Destination filters use persisted destination on applicable carrier trips or per
 - Use bounded Prisma queries and aggregate in the database where semantics permit. Do not load all status history for every dashboard request. Stage statistics use the specified bounded 30-day default/365-day maximum and must be retrieved with bounded pagination without silently truncating the result set.
 - No new schema or indexes are currently known to be required. Reassess against the actual query plan during implementation; any migration must be non-destructive, justified, and separately approved.
 
+## Phase 10 financial metrics and filters
+
+- Cost totals count each `VehicleCost.amount` once; payments count each persisted `CostPayment.amount` once. Payment validity follows `costService`: all persisted payment rows are valid and immutable; there is no cancellation/invalid state in the schema. Cost updates cannot reduce amount below payments.
+- Outstanding is cost minus payments, grouped by the cost currency. Currency values are never converted or combined. Decimal strings are returned, with no JavaScript number arithmetic.
+- A cost is UNPAID when paid is zero, PAID when paid equals cost, and PARTIALLY_PAID otherwise. Ledger validation disallows overpayment, so negative balances are not expected.
+- Finance filters include vehicle ID, VIN, current customer relationship, category, currency, status, and date range. Cost list/category/vehicle summaries filter `VehicleCost.incurredAt`; payment totals use `CostPayment.paidAt`. Dates use inclusive `from` and exclusive `to`, capped at 365 days.
+- Finance result rows are server paginated. Category and per-vehicle totals aggregate cost rows before payments to prevent join multiplication.
+- ADMIN only; finance is a separate endpoint family and is not added to employee-accessible `/api/reports`.
+
+## Exports
+
+- `/api/reports/export` accepts the same operational report query and validated filters as `/api/reports`, plus `format=csv|xlsx`; the paginated shipment report is available as `report=shipments`. Finance export uses the finance query semantics and ADMIN authorization.
+- All exports use the report service's filter semantics, include generation time and applied filters, cap data at 5,000 rows with a validation error above the cap, and do not export unnecessary personal information.
+- CSV is UTF-8 BOM, quotes fields correctly, and prefixes formula-leading cells. XLSX uses ExcelJS, VIN text formatting, exact monetary text cells, and RTL worksheets.
+
 ## Acceptance criteria and tests
 
 1. Dashboard allows authenticated ADMIN and EMPLOYEE; metrics use real rows, distinguish case counts from distinct vehicle counts, label units, distinguish current state from history, and handle empty data.
@@ -93,7 +108,7 @@ Relevant existing services include `lib/transport/service.ts` and `lib/clearance
 10. RTL accessible UI includes loading, empty, and error states plus vehicle/shipment detail links.
 11. Tests cover metrics/current-vs-history/lifecycle, filters, relevant ETA and arrival matching/null/missing confirmation, delay thresholds/missing milestones, stage windows/pagination/valid observations/statistics, removed assignments, clearance responsibility, authorization, and authenticated E2E.
 
-**Documentation note:** P5-10 financial reporting and report exports are excluded from this implementation.
+**Documentation note:** P5-10 financial reporting and report exports are included in the authorized Phase 10 scope.
 
 ## Phase 9 correctness remediation
 
@@ -104,4 +119,4 @@ Relevant existing services include `lib/transport/service.ts` and `lib/clearance
 - Voyage filter applies to overview, delay, stage, and sea reports; carrier filter applies to overview, delay, stage, and land reports. Destination is unsupported on clearance; date filters are unsupported on overview. Unsupported combinations return validation errors. Customer filtering uses the active customer relationship.
 - The Persian RTL report browser exposes date instants, current status, lifecycle, destination, customer, carrier, and voyage filters. Unsupported report/filter combinations return validation errors.
 
-**Open decisions remaining:** Customer filtering is limited to the currently active customer relationship because the shipment case has no direct customer field. Phase 9 remains incomplete; P5-10 has not been started.
+**Open decisions remaining:** Customer filtering is limited to the currently active customer relationship because the shipment case has no direct customer field. The current payment schema has no cancelled/invalid state; all persisted payments are valid under existing service rules. Phase 9 and Phase 10 runtime verification remains pending.

@@ -8,6 +8,7 @@ export async function GET(request: Request) {
   try {
     const query = toReportQuery(new URL(request.url).searchParams);
     const data = query.report === "overview" ? await reportsService.getOverview(query)
+      : query.report === "shipments" ? await reportsService.getShipments(query)
       : query.report === "delays" ? await reportsService.getDelays(query)
       : query.report === "stages" ? await reportsService.getStages(query)
       : query.report === "sea" ? await reportsService.getSea(query)

@@ -5,7 +5,7 @@ import Link from "next/link";
 
 type Payload = Record<string, unknown>;
 const reports = [
-  ["overview", "نمای کلی"], ["delays", "تأخیرها"], ["stages", "تحلیل مراحل"], ["sea", "گزارش دریایی"], ["land", "گزارش زمینی"], ["clearance", "گزارش ترخیص"],
+  ["overview", "نمای کلی"], ["shipments", "پرونده‌های حمل"], ["delays", "تأخیرها"], ["stages", "تحلیل مراحل"], ["sea", "گزارش دریایی"], ["land", "گزارش زمینی"], ["clearance", "گزارش ترخیص"],
 ] as const;
 const persianNumber = (value: unknown) => typeof value === "number" ? new Intl.NumberFormat("fa-IR").format(value) : String(value ?? "—");
 const statusLabels: Record<string, string> = { RECEIVED_IN_DUBAI: "تحویل در دبی", LOADED_ON_VESSEL: "بارگیری روی کشتی", AT_SEA: "در مسیر دریایی", UNLOADED_AT_LENGEH: "تخلیه در بندر لنگه", WAITING_FOR_CARRIER: "در انتظار حمل", IN_TRANSIT_TO_DESTINATION: "در مسیر مقصد", ARRIVED_BEHIND_FENCE: "رسیده پشت گمرک", IN_CLEARANCE: "در حال ترخیص", CLEARED: "ترخیص‌شده" };
@@ -46,7 +46,9 @@ export function ReportBrowser({ initialOverview }: { initialOverview?: Payload }
   const overdue = (payload?.overdue as Array<Record<string, unknown>> | undefined) ?? [];
   const summaries = (payload?.summaries as Array<Record<string, unknown>> | undefined) ?? [];
 
+  const exportQuery = new URLSearchParams({ report, windowDays: String(windowDays), ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)) });
   return <section className="report-browser" dir="rtl">
+    <div className="report-export-actions"><a className="secondary-button" href={`/api/reports/export?format=csv&${exportQuery}`}>خروجی CSV</a><a className="secondary-button" href={`/api/reports/export?format=xlsx&${exportQuery}`}>خروجی Excel</a></div>
     <header className="page-heading"><div><p className="eyebrow">گزارش‌های عملیاتی</p><h1>داشبورد مدیریت</h1><p className="subtitle">آمار جاری پرونده‌ها و تحلیل مسیر عملیات</p></div><Link className="period-button" href="/shipments">فهرست پرونده‌ها</Link></header>
     <nav className="report-tabs" aria-label="گزارش‌ها">{reports.map(([value, label]) => <button key={value} className={report === value ? "active" : ""} aria-pressed={report === value} onClick={() => { setReport(value); setPage(1); setStageCursor(null); }}>{label}</button>)}</nav>
     <fieldset className="report-filters"><legend>فیلترهای گزارش</legend>
@@ -77,7 +79,8 @@ export function ReportBrowser({ initialOverview }: { initialOverview?: Payload }
       </section>
     </>}
     {!loading && !error && report === "stages" && <section className="report-panel"><h2>مدت حضور در مراحل</h2>{summaries.length ? <div className="report-table-wrap"><table className="report-table"><thead><tr><th>مرحله</th><th>نمونه</th><th>تعداد معتبر</th><th>میانگین</th><th>میانه</th></tr></thead><tbody>{summaries.map((item, index) => <tr key={`${item.status}-${item.kind}-${index}`}><td>{statusLabels[String(item.status)] ?? String(item.status)}</td><td>{item.kind === "ongoing" ? "جاری" : "تکمیل‌شده"}</td><td>{persianNumber(item.sampleCount)}</td><td>{item.sufficient ? `${persianNumber(Math.round(Number(item.averageMs) / 86400000))} روز` : "داده کافی نیست"}</td><td>{item.sufficient ? `${persianNumber(Math.round(Number(item.medianMs) / 86400000))} روز` : "داده کافی نیست"}</td></tr>)}</tbody></table></div> : <p className="report-empty">داده معتبری در این بازه ثبت نشده است.</p>}<p className="report-note">فقط گذارهای معتبر ثبت‌شده محاسبه می‌شوند؛ حداقل پنج نمونه برای آمار لازم است.</p></section>}
-    {!loading && !error && ["delays", "sea", "land", "clearance"].includes(report) && <section className="report-panel"><h2>{reports.find(item => item[0] === report)?.[1]}</h2>{items.length ? <div className="report-list">{items.map((item, index) => <article key={`${String(item.shipmentCaseId ?? item.id ?? index)}-${String(item.type ?? index)}`}>
+    {!loading && !error && ["shipments", "delays", "sea", "land", "clearance"].includes(report) && <section className="report-panel"><h2>{reports.find(item => item[0] === report)?.[1]}</h2>{items.length ? <div className="report-list">{items.map((item, index) => <article key={`${String(item.shipmentCaseId ?? item.id ?? index)}-${String(item.type ?? index)}`}>
+      {report === "shipments" && <><Link href={`/shipments/${item.id}`}>پرونده {String(item.id)}</Link><span>{String((item.vehicle as Record<string, unknown>)?.vin)} · {statusLabels[String(item.status)] ?? String(item.status)}</span><small>{item.lifecycle === "OPEN" ? "باز" : "بسته"} · آخرین تغییر {String(item.updatedAt)}</small></>}
       {report === "delays" && <><Link href={`/shipments/${item.shipmentCaseId}`}>پرونده {String(item.shipmentCaseId)}</Link><span>{String(item.label ?? (statusLabels[String(item.status)] ?? item.status))}</span>{item.thresholdDays ? <small>آستانه: {persianNumber(item.thresholdDays)} روز</small> : null}</>}
       {report === "sea" && <><strong>{String(item.identifier)}</strong><span>{String(item.vesselName)}</span><span>سفرهای فعال: {persianNumber((item._count as Record<string, unknown>)?.assignments)}</span><small>{String(item.destinationPort)}</small></>}
       {report === "land" && <><strong>{String((item.carrier as Record<string, unknown>)?.identifier)}</strong><span>{String((item.carrier as Record<string, unknown>)?.registrationPlate)}</span><span>{String((item.carrier as Record<string, unknown>)?.driverName)}</span><small>{String(item.origin)} ← {String(item.destination)}</small></>}

@@ -3,7 +3,7 @@ import { z } from "zod";
 const dateValue = z.string().datetime({ offset: true });
 
 export const reportQuerySchema = z.object({
-  report: z.enum(["overview", "delays", "stages", "sea", "land", "clearance"]).default("overview"),
+  report: z.enum(["overview", "shipments", "delays", "stages", "sea", "land", "clearance"]).default("overview"),
   from: dateValue.optional(),
   to: dateValue.optional(),
   windowDays: z.coerce.number().int().min(1).max(365).default(30),
@@ -28,8 +28,8 @@ export const reportQuerySchema = z.object({
     if (to <= from) context.addIssue({ code: "custom", path: ["to"], message: "The end of the interval must follow its start" });
     if (to - from > 365 * 24 * 60 * 60 * 1000) context.addIssue({ code: "custom", path: ["to"], message: "Date interval cannot exceed 365 days" });
   }
-  const voyageReports = ["overview", "delays", "stages", "sea"];
-  const carrierReports = ["overview", "delays", "stages", "land"];
+  const voyageReports = ["overview", "shipments", "delays", "stages", "sea"];
+  const carrierReports = ["overview", "shipments", "delays", "stages", "land"];
   if (value.voyageId && !voyageReports.includes(value.report)) context.addIssue({ code: "custom", path: ["voyageId"], message: "Voyage filter is not supported for this report" });
   if (value.carrierId && !carrierReports.includes(value.report)) context.addIssue({ code: "custom", path: ["carrierId"], message: "Carrier filter is not supported for this report" });
   if (value.destination && value.report === "clearance") context.addIssue({ code: "custom", path: ["destination"], message: "Destination filter is not supported for clearance reports" });

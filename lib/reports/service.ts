@@ -96,6 +96,15 @@ function groupTransitions(rows: Array<{ id: string; shipmentCaseId: string; from
 
 export const reportsService = {
 
+  async getShipments(filters: ReportQuery) {
+    const where = caseWhere(filters, new Date());
+    const [total, items] = await Promise.all([
+      prisma.shipmentCase.count({ where }),
+      prisma.shipmentCase.findMany({ where, select: { id: true, status: true, lifecycle: true, estimatedArrivalAt: true, createdAt: true, updatedAt: true, vehicle: { select: { vin: true, manufacturer: true, model: true } } }, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], skip: (filters.page - 1) * filters.pageSize, take: filters.pageSize }),
+    ]);
+    return { items, pagination: pageInfo(total, filters.page, filters.pageSize) };
+  },
+
   async getOverview(filters: ReportQuery, now = new Date()) {
 
     const { from: _from, to: _to, ...currentFilters } = filters;
