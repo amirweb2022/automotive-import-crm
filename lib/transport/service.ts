@@ -1,5 +1,8 @@
 ﻿import { ClearanceResponsibility, Prisma, ShipmentStatus } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { normalizePhone } from "@/lib/customers/validation";
+import { customerNotifiableTransitions } from "./sms-policy";
+export { customerNotifiableTransitions } from "./sms-policy";
 import type { CaseInput, CarrierInput, TripInput, VoyageInput } from "./validation";
 
 export class TransportError extends Error { constructor(public code: string, message: string, public status = 409) { super(message); } }
@@ -76,7 +79,30 @@ export const transportService = {
       if (responsibility?.clearanceResponsibility !== "COMPANY") throw new TransportError("COMPANY_CLEARANCE_REQUIRED", "Company clearance responsibility is required for this transition");
     }
     await tx.shipmentCase.update({ where: { id }, data: { status: toStatus } });
-    return tx.shipmentStatusHistory.create({ data: { shipmentCaseId: id, fromStatus: current.status, toStatus, actorId, reason } });
+    const history = await tx.shipmentStatusHistory.create({ data: { shipmentCaseId: id, fromStatus: current.status, toStatus, actorId, reason } });
+    if (!customerNotifiableTransitions.some(transition => transition.from === current.status && transition.to === toStatus)) return history;
+    const shipment = await tx.shipmentCase.findUniqueOrThrow({ where: { id }, include: { vehicle: { include: { customerRelationships: { where: { endedAt: null }, include: { customer: true }, take: 1 } } } } });
+    const relationship = shipment.vehicle.customerRelationships[0];
+    const customer = relationship?.customer;
+    const template = await tx.smsTemplate.findFirst({ where: { eventType: toStatus, isActive: true }, orderBy: { version: "desc" } });
+    let recipientPhone: string | null = null;
+    if (!customer) {
+      await tx.smsEvent.create({ data: { shipmentCaseId: id, vehicleId: shipment.vehicleId, statusHistoryId: history.id, eventType: toStatus, status: "SKIPPED", skipReason: "NO_ACTIVE_CUSTOMER", idempotencyKey: `${history.id}:${toStatus}` } });
+      return history;
+    }
+    try { recipientPhone = normalizePhone(customer.phone); } catch { recipientPhone = null; }
+    if (!/^\+[1-9]\d{7,14}$/.test(recipientPhone ?? "")) {
+      await tx.smsEvent.create({ data: { shipmentCaseId: id, vehicleId: shipment.vehicleId, customerId: customer.id, statusHistoryId: history.id, eventType: toStatus, status: "SKIPPED", skipReason: "INVALID_MOBILE_NUMBER", idempotencyKey: `${history.id}:${toStatus}` } });
+      return history;
+    }
+    if (!template) {
+      await tx.smsEvent.create({ data: { shipmentCaseId: id, vehicleId: shipment.vehicleId, customerId: customer.id, statusHistoryId: history.id, eventType: toStatus, recipientPhone, status: "SKIPPED", skipReason: "NO_ACTIVE_TEMPLATE", idempotencyKey: `${history.id}:${toStatus}` } });
+      return history;
+    }
+    const variables: Record<string, string> = { customerName: customer.displayName.replace(/[<>]/g, ""), vehicleIdentifier: shipment.vehicle.vin.replace(/[<>]/g, ""), shipmentStatus: toStatus, eventDate: history.occurredAt.toISOString() };
+    const renderedMessage = template.body.replace(/{{\s*([A-Za-z]+)\s*}}/g, (match, key: string) => Object.hasOwn(variables, key) ? variables[key] : match);
+    await tx.smsEvent.create({ data: { shipmentCaseId: id, vehicleId: shipment.vehicleId, customerId: customer.id, statusHistoryId: history.id, eventType: toStatus, recipientPhone, renderedMessage, templateVersion: template.version, status: "PENDING", idempotencyKey: `${history.id}:${toStatus}` } });
+    return history;
   },
   async createCase(data: CaseInput, actorId: string) {
     return prisma.$transaction(async (tx) => {

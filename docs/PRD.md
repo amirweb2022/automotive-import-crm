@@ -198,7 +198,7 @@ Phase exit gate: Exit: complete vehicle journey is usable without spreadsheets.
 
 ### P5 — Costs, SMS and reporting
 
-Implementation status (22 November 2026): P5-01 through P5-03 cost ledger schema, APIs, vehicle screen, categories, and CSV export implemented; blocker fixes and automated coverage added, runtime verification pending. Phase 7 is not complete. See [vehicle cost ledger specification](specs/vehicle-cost-ledger.md). P5-04 through P5-10 remain as originally scoped.
+Implementation status (22 November 2026): P5-01 through P5-03 cost ledger schema, APIs, vehicle screen, categories, and CSV export implemented; blocker fixes and automated coverage added, runtime verification pending. Phase 7 is not complete. See [vehicle cost ledger specification](specs/vehicle-cost-ledger.md). P5-04, P5-05, P5-07, and P5-08 implementation includes an explicit eight-transition customer notification allowlist, transactionally consistent outbox events, recipient/template snapshots, inactive-by-default versioned templates with explicit ADMIN activation, missing-template skip reporting, and authenticated history APIs/UI. Focused unit and isolated E2E coverage is added but not executed; migration remains unapplied and Prisma client generation/runtime verification is pending. Phase 8 is not complete. Approved Persian customer message wording remains outstanding. P5-06 provider adapter and retry worker are explicitly deferred; no SMS is sent. See [SMS event outbox specification](specs/sms-event-outbox.md). P5-09 and P5-10 remain as originally scoped.
 
 | Issue | Small deliverable |
 | --- | --- |

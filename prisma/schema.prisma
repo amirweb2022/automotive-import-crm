@@ -82,6 +82,7 @@ model Vehicle {
   customerRelationships VehicleCustomerRelationship[]
   importRows VehicleImportRow[]
   costs VehicleCost[]
+  smsEvents SmsEvent[]
 
   @@index([manufacturer, model])
   @@map("vehicles")
@@ -257,6 +258,7 @@ model ShipmentCase {
   clearanceResponsibilityHistory ClearanceResponsibilityHistory[]
   etaHistory ShipmentEtaHistory[]
   parkingHistory ShipmentParkingHistory[]
+  smsEvents SmsEvent[]
   @@index([vehicleId, lifecycle])
   @@map("shipment_cases")
 }
@@ -336,6 +338,7 @@ model Customer {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   relationships VehicleCustomerRelationship[]
+  smsEvents SmsEvent[]
   @@index([displayName])
   @@index([phone])
   @@map("customers")
@@ -368,8 +371,67 @@ model ShipmentStatusHistory {
   occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
   shipmentCase ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
   actor Employee @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  smsEvents SmsEvent[]
   @@index([shipmentCaseId, occurredAt])
   @@map("shipment_status_history")
+}
+
+enum SmsEventStatus {
+  PENDING
+  SKIPPED
+  FAILED
+  SENT
+}
+model SmsTemplate {
+  id String @id @default(cuid())
+  eventType ShipmentStatus @map("event_type")
+  name String @db.VarChar(160)
+  body String @db.VarChar(1000)
+  isActive Boolean @default(false) @map("is_active")
+  version Int @default(1)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  @@unique([eventType, version])
+  @@index([eventType, isActive])
+  @@map("sms_templates")
+}
+model SmsEvent {
+  id String @id @default(cuid())
+  shipmentCaseId String @map("shipment_case_id")
+  vehicleId String @map("vehicle_id")
+  customerId String? @map("customer_id")
+  statusHistoryId String? @map("status_history_id")
+  eventType ShipmentStatus @map("event_type")
+  recipientPhone String? @map("recipient_phone") @db.VarChar(40)
+  renderedMessage String? @map("rendered_message") @db.VarChar(1000)
+  templateVersion Int? @map("template_version")
+  status SmsEventStatus @default(PENDING)
+  skipReason String? @map("skip_reason") @db.VarChar(500)
+  failureReason String? @map("failure_reason") @db.VarChar(1000)
+  idempotencyKey String @unique @map("idempotency_key") @db.VarChar(180)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  shipmentCase ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  statusHistory ShipmentStatusHistory? @relation(fields: [statusHistoryId], references: [id], onDelete: Restrict)
+  attempts SmsAttempt[]
+  @@unique([statusHistoryId, eventType])
+  @@index([createdAt])
+  @@index([status, createdAt])
+  @@index([eventType, createdAt])
+  @@map("sms_events")
+}
+model SmsAttempt {
+  id String @id @default(cuid())
+  smsEventId String @map("sms_event_id")
+  providerName String? @map("provider_name") @db.VarChar(120)
+  status String @db.VarChar(40)
+  errorMessage String? @map("error_message") @db.VarChar(1000)
+  attemptedAt DateTime @default(now()) @map("attempted_at") @db.Timestamptz(3)
+  smsEvent SmsEvent @relation(fields: [smsEventId], references: [id], onDelete: Restrict)
+  @@index([smsEventId, attemptedAt])
+  @@map("sms_attempts")
 }
 
 model ClearanceStepDefinition {
