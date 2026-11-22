@@ -105,15 +105,14 @@ Design language: modern enterprise operations console. Persian RTL, Vazirmatn, r
 
 Every feature follows: requirement -> executable acceptance criteria -> failing test (RED) -> minimal implementation (GREEN) -> refactor -> regression checks -> review. Test pyramid: domain unit tests, repository/service integration tests against PostgreSQL, API tests, UI component tests, and Playwright critical-path E2E tests. Avoid mocking the business logic under test.
 
-Use a specification workflow with tools such as ToSpeck where supported. Exact ToSpeck package, commands, and compatibility must be verified before adoption; no assumed CLI syntax. Store canonical requirements and design decisions in the repository, independent of tool vendor. Each specification maps to one or more GitHub Issues and test cases.
+Use a specification workflow with tools such as ToSpeck where supported. Exact ToSpeck package, commands, and compatibility must be verified before adoption; no assumed CLI syntax. Store canonical requirements and design decisions in the repository, independent of tool vendor. Each specification maps to relevant test cases; GitHub Issues are optional and are not a prerequisite for implementation when project owner authorization is provided.
 
 ## 12. GitHub Workflow and Definition of Done
 
-Hierarchy: Milestone (phase) -> Epic Issue -> small implementation Issues -> linked pull requests. Use issue IDs such as P2-04. Labels: phase:0..7, type:feature/bug/test/docs, area:vehicles/shipping/transport/sms/ui, priority:P0/P1/P2, status:blocked/ready. Branch names: feat/P2-04-short-description. Protect main, require CI and review.
+Use milestones and pull requests where appropriate. Issue tracking is optional. Protect main, require CI and review.
 
-- Every Issue has scope, dependencies, acceptance criteria, explicit tests, and a measurable output.
-- One Issue should normally fit 0.5–2 focused development days; split larger items.
-- A pull request references its Issue, adds or updates tests, and documents schema migrations or UI changes.
+- Work should be scoped to a measurable output; split larger efforts where useful.
+- A pull request adds or updates tests and documents schema migrations or UI changes.
 - Definition of Done: acceptance tests pass, unit/integration/E2E coverage appropriate, lint/typecheck/build pass, no high-severity security issues, documentation updated, reviewed, deployed to staging if relevant.
 - A phase closes only after its exit checklist and demo scenarios pass.
 ## 13. Phase-by-Phase Implementation Roadmap
@@ -258,7 +257,7 @@ TDD: first add failing integration tests for each invariant; implement service; 
 
 All repository documents, specifications, GitHub Issues, pull requests, commit descriptions, and AI prompts must be written in English. User-facing UI labels and customer SMS messages must be in Persian. Maintain English source keys for translations. Suggested repository documents: docs/PRD.md, docs/architecture.md, docs/domain-model.md, docs/status-machine.md, docs/ux-guidelines.md, docs/testing-strategy.md, docs/decisions/ADR-*.md, docs/runbooks/*.md, specs/<feature>/requirements.md, design.md, tasks.md.
 
-Reusable AI task prompt (English): "Read docs/PRD.md, the relevant feature specification, and linked GitHub Issue. List assumptions and affected modules. Write failing tests for the acceptance criteria first. Implement the smallest change that passes them. Run unit, integration, typecheck, lint, and relevant E2E checks. Summarize changes, tests, risks, and any open decisions. Do not expand scope without approval."
+Reusable AI task prompt (English): "Read docs/PRD.md and the relevant feature specification. List assumptions and affected modules. Write failing tests for the acceptance criteria first. Implement the smallest change that passes them. Run unit, integration, typecheck, lint, and relevant E2E checks when authorized. Summarize changes, tests, risks, and any open decisions. Do not expand scope without approval."
 
 ## 16. Risks, Open Decisions, and Change Control
 
@@ -269,7 +268,7 @@ Reusable AI task prompt (English): "Read docs/PRD.md, the relevant feature speci
 - Confirm transport-leg details for Kish and Qeshm and how vessel transfer events are reported.
 - Confirm whether multiple distinct transport cases for the same VIN will be supported in MVP; keep schema extensible.
 - Confirm retention, hosting region, backup frequency, and expected availability before production.
-- Change requests after MVP approval require impact analysis, estimate, new Issue, and revised milestone.
+- Change requests after MVP approval require impact analysis, estimate, and revised milestone; a GitHub Issue is optional.
 ## 17. Release Acceptance Scenarios
 
 - Create a company-owned vehicle without a buyer; assign a buyer later and retain assignment history.
@@ -284,4 +283,4 @@ Reusable AI task prompt (English): "Read docs/PRD.md, the relevant feature speci
 - Verify staff permissions, audit history, secure sessions, backup restore, and complete journey E2E.
 ## 18. Execution Agreement
 
-Proceed one GitHub Issue at a time. Before implementation: approve the feature specification and acceptance criteria. During implementation: follow RED -> GREEN -> REFACTOR. After implementation: run checks, review PR, update docs, and close Issue only when Definition of Done is met. Do not start the next phase until the current phase exit gate is met.
+Proceed within the project owner-authorized scope. Before implementation, clarify the feature specification and acceptance criteria. During implementation, follow RED -> GREEN -> REFACTOR. After implementation, run authorized checks, review the change, and update docs. Do not start the next phase until the current phase exit gate is met.

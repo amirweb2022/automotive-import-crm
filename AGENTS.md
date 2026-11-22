@@ -2,18 +2,18 @@
 
 ## Source of truth and scope
 
-- Read `docs/PRD.md` and the relevant approved specification and GitHub Issue before making a change.
-- Treat the PRD and approved issue scope as authoritative. Do not invent requirements; record unresolved choices as `OPEN DECISION` in the relevant specification.
-- Work on one GitHub Issue at a time. Keep changes within its scope and do not begin another Issue without direction.
-- Write repository documentation, specifications, Issues, pull requests, commits, and AI prompts in English.
+- Read `docs/PRD.md` and the relevant specification before making a change.
+- Treat the PRD and project owner-authorized scope as authoritative. Do not invent requirements; record unresolved choices as `OPEN DECISION` in the relevant specification.
+- Keep changes within the authorized project scope.
+- Write repository documentation, specifications, pull requests, commits, and AI prompts in English.
 
 ## Development workflow
 
-- Use Spec-Driven Development: clarify requirements and executable acceptance criteria in the specification before implementation. Link each specification to its GitHub Issue and relevant test cases.
+- Use Spec-Driven Development: clarify requirements and executable acceptance criteria in the specification before implementation; link relevant test cases.
 - Use Test-Driven Development for implementation: add a failing test (RED), make the smallest change that passes (GREEN), then refactor and run appropriate regression checks.
 - Do not implement behavior that is not specified. Surface conflicts or missing decisions instead of silently choosing a rule.
 - Preserve auditability for operational changes and corrections; never erase history silently.
-- Do not add dependencies or alter architecture unless the active Issue requires it.
+- Do not add dependencies or alter architecture unless the authorized project scope requires it.
 
 ## Product and UI requirements
 
