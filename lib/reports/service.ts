@@ -3,6 +3,7 @@ import "server-only";
 import { ShipmentStatus } from "@/generated/prisma/client";
 
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 
 import { isArrivalOverdue, stageObservations, summarizeStages, windowStageObservations } from "./analytics";
 
@@ -10,15 +11,13 @@ import type { ReportQuery } from "./validation";
 
 
 
-const MAX_PAGE = 100;
-
 const statusValues = Object.values(ShipmentStatus);
 
 const dueDays: Record<string, number> = { WAITING_FOR_CARRIER: 3, ARRIVED_BEHIND_FENCE: 7 };
 
 
 
-function caseWhere(filters: ReportQuery, now: Date) {
+function caseWhere(filters: ReportQuery): Prisma.ShipmentCaseWhereInput {
 
   return {
 
@@ -74,30 +73,10 @@ export function appendAlertRows<T>(pageRows: T[], alerts: T[], totalBefore: numb
 
 
 
-function groupTransitions(rows: Array<{ id: string; shipmentCaseId: string; fromStatus: ShipmentStatus | null; toStatus: ShipmentStatus; occurredAt: Date; shipmentCase: { status: ShipmentStatus } }>) {
-
-  const groups = new Map<string, { status: ShipmentStatus; transitions: Array<{ id: string; fromStatus: ShipmentStatus | null; toStatus: ShipmentStatus; occurredAt: Date }> }>();
-
-  for (const row of rows) {
-
-    const group = groups.get(row.shipmentCaseId) ?? { status: row.shipmentCase.status, transitions: [] };
-
-    group.transitions.push({ id: row.id, fromStatus: row.fromStatus, toStatus: row.toStatus, occurredAt: row.occurredAt });
-
-    groups.set(row.shipmentCaseId, group);
-
-  }
-
-  return groups;
-
-}
-
-
-
 export const reportsService = {
 
   async getShipments(filters: ReportQuery) {
-    const where = caseWhere(filters, new Date());
+    const where = caseWhere(filters);
     const [total, items] = await Promise.all([
       prisma.shipmentCase.count({ where }),
       prisma.shipmentCase.findMany({ where, select: { id: true, status: true, lifecycle: true, estimatedArrivalAt: true, createdAt: true, updatedAt: true, vehicle: { select: { vin: true, manufacturer: true, model: true } } }, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], skip: (filters.page - 1) * filters.pageSize, take: filters.pageSize }),
@@ -107,9 +86,9 @@ export const reportsService = {
 
   async getOverview(filters: ReportQuery, now = new Date()) {
 
-    const { from: _from, to: _to, ...currentFilters } = filters;
+    const currentFilters = { ...filters, from: undefined, to: undefined };
 
-    const base = caseWhere({ ...currentFilters, from: undefined, to: undefined }, now);
+    const base = caseWhere(currentFilters);
 
     const openWhere = { ...base, lifecycle: "OPEN" as const, ...(currentFilters.lifecycle === "CLOSED" ? { AND: [{ lifecycle: "CLOSED" as const }] } : {}) };
 
@@ -133,7 +112,7 @@ export const reportsService = {
 
     ]);
 
-    const arrivalBase = caseWhere({ ...currentFilters, destination: undefined, carrierId: undefined, voyageId: undefined }, now);
+    const arrivalBase = caseWhere({ ...currentFilters, destination: undefined, carrierId: undefined, voyageId: undefined });
 
     const matchingStageAssignments = [
 
@@ -143,7 +122,7 @@ export const reportsService = {
 
     ];
 
-    const overdueWhere = { ...arrivalBase, lifecycle: "OPEN" as const, AND: [
+    const overdueWhere: Prisma.ShipmentCaseWhereInput = { ...arrivalBase, lifecycle: "OPEN", AND: [
 
       { status: { in: ["AT_SEA", "IN_TRANSIT_TO_DESTINATION"] as ShipmentStatus[] } },
 
@@ -161,7 +140,7 @@ export const reportsService = {
 
     ] };
 
-    const selectArrivalCandidates = { id: true, status: true, estimatedArrivalAt: true, seaAssignments: { where: { removedAt: null }, orderBy: { assignedAt: "desc" as const }, take: 1, select: { voyage: { select: { estimatedArrivalAt: true, actualArrivalAt: true } } } }, roadAssignments: { where: { removedAt: null }, orderBy: { assignedAt: "desc" as const }, take: 1, select: { trip: { select: { estimatedArrivalAt: true, actualArrivalAt: true } } } } };
+    const selectArrivalCandidates = { id: true, status: true, estimatedArrivalAt: true, seaAssignments: { where: { removedAt: null }, orderBy: { assignedAt: "desc" as const }, take: 1, select: { voyage: { select: { estimatedArrivalAt: true, actualArrivalAt: true } } } }, roadAssignments: { where: { removedAt: null }, orderBy: { assignedAt: "desc" as const }, take: 1, select: { trip: { select: { estimatedArrivalAt: true, actualArrivalAt: true } } } } } satisfies Prisma.ShipmentCaseSelect;
 
     const overdue: Array<Record<string, unknown>> = [];
 
@@ -243,7 +222,7 @@ export const reportsService = {
 
     if (filters.lifecycle === "CLOSED" || (filters.status && !delayStatuses.includes(filters.status as ShipmentStatus))) return { items: [], pagination: pageInfo(0, filters.page, filters.pageSize), paginationUnit: "alerts" };
 
-    const base = caseWhere(filters, now);
+    const base = caseWhere(filters);
 
     const where = { ...base, lifecycle: "OPEN" as const, status: filters.status ? filters.status as ShipmentStatus : { in: delayStatuses } };
 
@@ -330,9 +309,9 @@ export const reportsService = {
 
     const from = filters.from ? new Date(filters.from) : new Date(to.getTime() - filters.windowDays * 86400_000);
 
-    const { from: _from, to: _to, ...stageFilters } = filters;
+    const stageFilters = { ...filters, from: undefined, to: undefined };
 
-    const where = caseWhere(stageFilters, to);
+    const where = caseWhere(stageFilters);
 
     const relevantCases = { ...where, statusHistory: { some: { occurredAt: { lt: to } } } };
 

@@ -1,0 +1,5 @@
+'{labels[status]??status}' => []
+'{event.customer?.displayName??"Ã¢â‚¬â€\x9d"}' => []
+'{eventLabels[event.eventType]??event.eventType}' => []
+'{labels[event.status]??event.status}' => []
+'{event.recipientPhone??"Ã¢â‚¬â€\x9d"}' => []

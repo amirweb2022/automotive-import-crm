@@ -21,7 +21,6 @@ test("SMS outbox snapshots eligible transitions and never sends", async ({ page,
   await login(page);
   const tag = `sms-e2e-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const vin = `${tag.replace(/[^A-Z0-9]/gi, "").toUpperCase().padEnd(17, "X").slice(0, 17)}`;
-  let templateId: string | undefined;
   const vehicleIds: string[] = [];
   const customerIds: string[] = [];
   const caseIds: string[] = [];
@@ -34,7 +33,6 @@ test("SMS outbox snapshots eligible transitions and never sends", async ({ page,
     const shipment = await api<{ id: string }>(request, "/api/shipment-cases", "POST", { vehicleId: vehicle.id });
     caseIds.push(shipment.id);
     const template = await api<{ id: string; version: number }>(request, "/api/sms/templates", "POST", { eventType: "LOADED_ON_VESSEL", name: tag, body: "Test {{customerName}} {{vehicleIdentifier}} {{shipmentStatus}} {{eventDate}}", isActive: false });
-    templateId = template.id;
     await api(request, `/api/sms/templates/${template.id}`, "PATCH", { action: "activate" });
 
     const transition = await request.post(`/api/shipment-cases/${shipment.id}/status`, { data: { status: "LOADED_ON_VESSEL", reason: tag } });
@@ -57,7 +55,6 @@ test("SMS outbox snapshots eligible transitions and never sends", async ({ page,
     expect(detail.attempts).toHaveLength(0);
     const templateV2 = await api<{ version: number }>(request, "/api/sms/templates", "POST", { eventType: "LOADED_ON_VESSEL", name: `${tag}-v2`, body: "Edited {{customerName}}", isActive: false });
     expect(templateV2.version).toBeGreaterThan(template.version);
-    const versions = await api<Array<{id:string;name:string}>>(request, "/api/sms/templates", "GET");
     const historyAfterEdit = await api<{ renderedMessage: string; templateVersion: number }>(request, `/api/sms/events/${list.items[0].id}`, "GET");
     expect(historyAfterEdit).toMatchObject({ renderedMessage: detail.renderedMessage, templateVersion: template.version });
     await page.goto(`/sms?q=${vin}`);

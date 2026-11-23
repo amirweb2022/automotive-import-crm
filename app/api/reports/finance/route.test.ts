@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const { authorizeAdminApi, list } = vi.hoisted(() => ({ authorizeAdminApi: vi.fn(), list: vi.fn() }));
 vi.mock("@/lib/auth/api", () => ({ authorizeAdminApi })); vi.mock("@/lib/reports/finance-service", () => ({ financeService: { list } }));
+vi.mock("@/lib/transport/http", () => ({ transportErrorResponse: () => Response.json({ error: { code: "INTERNAL_ERROR" } }, { status: 500 }) }));
 import { GET } from "./route";
 describe("GET finance report", () => {
   beforeEach(() => { vi.clearAllMocks(); authorizeAdminApi.mockResolvedValue({ employee: { role: "ADMIN" }, response: null }); });

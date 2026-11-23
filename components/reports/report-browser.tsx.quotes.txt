@@ -1,0 +1,4 @@
+'${persianNumber(Math.round(Number(item.averageMs) / 86400000))} \xd8\xb1\xd9\u02c6\xd8\xb2' -> '${persianNumber(Math.round(Number(item.averageMs) / 86400000))} \u0631\u0648\u0632'
+'\xd8\xaf\xd8\xa7\xd8\xaf\xd9\u2021 \xda\xa9\xd8\xa7\xd9\x81\xdb\u0152 \xd9\u2020\xdb\u0152\xd8\xb3\xd8\xaa' -> NO
+'${persianNumber(Math.round(Number(item.medianMs) / 86400000))} \xd8\xb1\xd9\u02c6\xd8\xb2' -> '${persianNumber(Math.round(Number(item.medianMs) / 86400000))} \u0631\u0648\u0632'
+'\xd8\xaf\xd8\xa7\xd8\xaf\xd9\u2021 \xda\xa9\xd8\xa7\xd9\x81\xdb\u0152 \xd9\u2020\xdb\u0152\xd8\xb3\xd8\xaa' -> NO

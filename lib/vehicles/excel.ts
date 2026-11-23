@@ -34,10 +34,10 @@ function text(cell: ExcelJS.Cell): string | number | null {
   throw new Error("نوع سلول پشتیبانی‌نشده است.");
 }
 
-export async function parseWorkbook(buffer: Buffer): Promise<ImportRow[]> {
+export async function parseWorkbook(buffer: Uint8Array): Promise<ImportRow[]> {
   if (!buffer.length) throw new Error("فایل خالی است.");
   const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(buffer);
+  await workbook.xlsx.load(buffer as unknown as ExcelJS.Buffer);
   if (workbook.worksheets.length !== 1 || workbook.worksheets[0].name !== "خودروها") throw new Error("ساختار برگه فایل معتبر نیست.");
   const sheet = workbook.worksheets[0];
   if (sheet.columnCount > HEADERS.length || sheet.rowCount < 2 || sheet.rowCount > MAX_IMPORT_ROWS + 1) throw new Error("تعداد ستون‌ها یا ردیف‌های فایل مجاز نیست.");
@@ -70,7 +70,7 @@ export async function parseWorkbook(buffer: Buffer): Promise<ImportRow[]> {
 
 export async function savePreview(filename: string, employeeId: string, rows: ImportRow[]) {
   const token = randomBytes(32).toString("base64url");
-  const batch = await prisma.vehicleImportBatch.create({ data: { filename: filename.slice(0, 255), uploadedById: employeeId, totalRows: rows.length, previewTokenHash: createHash("sha256").update(token).digest("hex"), rows: { create: rows.map((row) => ({ excelRowNumber: row.excelRowNumber, vin: row.vin, vehicleData: row.vehicle as object | null, classification: row.classification, errors: row.errors })) } } });
+  const batch = await prisma.vehicleImportBatch.create({ data: { filename: filename.slice(0, 255), uploadedById: employeeId, totalRows: rows.length, previewTokenHash: createHash("sha256").update(token).digest("hex"), rows: { create: rows.map((row) => ({ excelRowNumber: row.excelRowNumber, vin: row.vin, ...(row.vehicle ? { vehicleData: { ...row.vehicle } } : {}), classification: row.classification, errors: row.errors })) } } });
   return { batchId: batch.id, previewToken: token };
 }
 

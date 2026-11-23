@@ -6,6 +6,10 @@ Scope: PRD P5-01 through P5-03 and FR-08. The user-provided Phase 7 request supp
 
 `CostCategory` can be deactivated without deleting historical references. `VehicleCost` records a vehicle line item, three-letter uppercase currency, exact `Decimal(20,4)` amount, incurred date, creator, and details. `CostPayment` records immutable positive payments in the parent's currency, actor, date, optional reference/notes, idempotency key scoped uniquely to the cost, and SHA-256 hash of canonical payment fields. `CostHistory` records actor-attributed creation/edits with before/after snapshots and required edit reason. Restrictive foreign keys preserve history.
 
+## Date input and timezone compatibility
+
+Cost incurred and payment dates are absolute timestamps, not date-only values. The UI uses the shared Jalali date-time control and interprets entered wall-clock values in `Asia/Tehran`, converting them to ISO 8601 instants. This removes the prior browser-local input conversion and UTC-sliced edit default while preserving canonical stored instants and the API payload format. See [UI redesign route checklist](ui-redesign-route-checklist.md) for the full date-time field audit. Existing timestamps retain their instant when loaded into the editor.
+
 Input monetary values are decimal strings. Arithmetic, comparison, aggregation, and display grouping avoid JavaScript floating point. `UNPAID`, `PARTIALLY_PAID`, and `PAID` derive from payment sums. Vehicle balances are grouped per currency. No exchange conversion or online payment processing exists.
 
 ## Editing, payment, and concurrency rules

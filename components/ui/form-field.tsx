@@ -1,0 +1,2 @@
+import type { ReactNode } from "react";
+export function FormField({ label, htmlFor, hint, error, children }: { label: string; htmlFor?: string; hint?: string; error?: string; children: ReactNode }) { return <div className="grid gap-2"><label className="text-[13px] font-semibold leading-5 text-slate-700" htmlFor={htmlFor}>{label}</label>{children}{hint && <p className="text-xs leading-5 text-slate-500">{hint}</p>}{error && <p className="text-sm leading-5 text-rose-700" role="alert">{error}</p>}</div>; }

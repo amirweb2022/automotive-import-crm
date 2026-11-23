@@ -1,0 +1,6 @@
+')}{!data.totals?.length && ' => []
+'{categories.length ? ' => []
+'{decimal(row.total ?? "0")}' => []
+'{new Intl.NumberFormat("fa-IR").format(row.costCount ?? 0)}' => []
+'{data.items.length ? ' => []
+'{vehicles.length ? ' => []

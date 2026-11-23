@@ -42,6 +42,20 @@ async function operationalPage(query: ReturnType<typeof reportQuerySchema.parse>
   return reportsService.getClearance(filters);
 }
 
+type OperationalPage = Awaited<ReturnType<typeof operationalPage>>;
+function nextOperationalQuery(query: ReturnType<typeof reportQuerySchema.parse>, result: OperationalPage) {
+  if (query.report === "overview") {
+    if (!("nextCursor" in result.pagination) || !result.pagination.nextCursor) return null;
+    return { ...query, cursor: result.pagination.nextCursor };
+  }
+  if (query.report === "stages") {
+    if (!("nextCursor" in result.pagination) || !result.pagination.nextCursor) return null;
+    return { ...query, stageCursor: result.pagination.nextCursor };
+  }
+  if (!("nextPage" in result.pagination) || !result.pagination.nextPage) return null;
+  return { ...query, page: result.pagination.nextPage };
+}
+
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const format = url.searchParams.get("format") ?? "csv";
@@ -66,13 +80,9 @@ export async function GET(request: Request) {
       const result = await operationalPage(query);
       items.push(...result.items as Row[]);
       if (items.length > MAX_REPORT_EXPORT_ROWS || !result.pagination.hasMore) break;
-      if (query.report === "overview") {
-        if (!result.pagination.nextCursor) break;
-        query = { ...query, cursor: result.pagination.nextCursor };
-      } else if (query.report === "stages") {
-        if (!result.pagination.nextCursor) break;
-        query = { ...query, stageCursor: result.pagination.nextCursor };
-      } else query = { ...query, page: query.page + 1 };
+      const next = nextOperationalQuery(query, result);
+      if (!next) break;
+      query = next;
     }
     const columns = operationalColumns[query.report];
     const rows = items.map(columns.values);

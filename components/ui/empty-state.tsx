@@ -1,0 +1,3 @@
+import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
+export function EmptyState({ title, description, action, className }: { title: string; description?: string; action?: ReactNode; className?: string }) { return <section className={cn("grid justify-items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center", className)}><h2 className="text-base font-semibold text-slate-900">{title}</h2>{description && <p className="max-w-prose text-sm leading-7 text-slate-500">{description}</p>}{action && <div className="mt-3">{action}</div>}</section>; }

@@ -1,0 +1,8 @@
+import type { ButtonHTMLAttributes } from "react";
+import { cn } from "@/lib/utils";
+
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "outline" | "ghost" | "danger" | "destructive"; size?: "default" | "sm" | "lg"; loading?: boolean };
+const variants = { primary: "bg-indigo-600 text-white shadow-sm hover:bg-indigo-700 active:bg-indigo-800", secondary: "border border-slate-200 bg-slate-100 text-slate-800 hover:bg-slate-200", outline: "border border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50", ghost: "text-slate-600 hover:bg-slate-100 hover:text-slate-900", danger: "bg-rose-600 text-white shadow-sm hover:bg-rose-700 active:bg-rose-800", destructive: "bg-rose-600 text-white shadow-sm hover:bg-rose-700 active:bg-rose-800" };
+export function Button({ className, variant = "primary", size = "default", loading = false, disabled, children, ...props }: ButtonProps) {
+  return <button aria-busy={loading || undefined} disabled={disabled || loading} className={cn("inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-control)] px-4 text-sm font-semibold transition-[background-color,border-color,box-shadow,color] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-200 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-55", size === "sm" && "min-h-9 px-3 text-xs", size === "lg" && "min-h-12 px-5", variants[variant], className)} {...props}>{loading && <span aria-hidden="true" className="size-4 animate-spin rounded-full border-2 border-current border-e-transparent" />}{children}</button>;
+}

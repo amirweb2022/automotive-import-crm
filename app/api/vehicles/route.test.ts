@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/vehicles/service", () => ({ vehicleService: { create: vi.fn(), search: vi.fn() } }));
+const { getCurrentEmployee } = vi.hoisted(() => ({ getCurrentEmployee: vi.fn().mockResolvedValue({ id: "test-employee", role: "ADMIN" }) }));
+vi.mock("@/lib/vehicles/service", () => ({ vehicleService: { create: vi.fn(), search: vi.fn(), get: vi.fn() } }));
+vi.mock("@/lib/auth", () => ({ getCurrentEmployee }));
 import { vehicleService } from "@/lib/vehicles/service";
 import { GET, POST } from "./route";
 
 describe("vehicle API", () => {
-  beforeEach(() => vi.resetAllMocks());
+  beforeEach(() => { vi.resetAllMocks(); getCurrentEmployee.mockResolvedValue({ id: "test-employee", role: "ADMIN" }); });
   it("returns search results", async () => {
     vi.mocked(vehicleService.search).mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 10, totalPages: 0 } as never);
     const response = await GET(new Request("http://local/api/vehicles?q=honda"));

@@ -1,0 +1,4 @@
+import type { ReactNode } from "react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+export function DataTable<T>({ columns, rows, getRowId, emptyTitle = "موردی برای نمایش نیست", emptyDescription }: { columns: { key: string; header: ReactNode; cell: (row: T) => ReactNode }[]; rows: T[]; getRowId: (row: T) => string; emptyTitle?: string; emptyDescription?: string }) { if (!rows.length) return <EmptyState title={emptyTitle} description={emptyDescription} />; return <Table><TableHeader><TableRow>{columns.map((column) => <TableHead key={column.key}>{column.header}</TableHead>)}</TableRow></TableHeader><TableBody>{rows.map((row) => <TableRow key={getRowId(row)}>{columns.map((column) => <TableCell key={column.key}>{column.cell(row)}</TableCell>)}</TableRow>)}</TableBody></Table>; }

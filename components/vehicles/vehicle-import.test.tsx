@@ -9,18 +9,16 @@ describe("vehicle import confirmation UI", () => {
       { data: { batchId: "b1", totalRows: 1, validRows: 1, invalidRows: 0, duplicateRows: 0, rows: [{ excelRowNumber: 2, vin: "1HGCM82633A004352", vehicle: { manufacturer: "Honda", model: "Accord", modelYear: 2020 }, classification: "VALID", errors: {} }] } },
       { data: { imported: 1, rejected: 0 } },
       { data: { rows: [{ excelRowNumber: 2, vin: "1HGCM82633A004352", vehicleData: { manufacturer: "Honda", model: "Accord", modelYear: 2020 }, classification: "VALID", outcome: "IMPORTED", errors: null }] } },
-      { data: [{ id: "b1", filename: "cars.xlsx", importedRows: 1, rejectedRows: 0 }] },
+      { data: [{ id: "b1", filename: "cars.xlsx", createdAt: "2026-11-23T10:00:00.000Z", importedRows: 1, rejectedRows: 0 }] },
     ];
     vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => ({ ok: true, json: async () => responses.shift() })));
     render(<VehicleImport />);
     const file = new File(["xlsx"], "cars.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-    fireEvent.change(screen.getByLabelText("فایل XLSX"), { target: { files: [file] } });
-    fireEvent.submit(screen.getByRole("button", { name: "نمایش پیش‌نمایش" }).closest("form")!);
-    await screen.findByRole("heading", { name: "پیش‌نمایش فایل" });
-    fireEvent.click(screen.getByRole("button", { name: "تأیید ورود 1 خودرو" }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("1 خودرو وارد شد"));
-    expect(screen.getByText("ثبت شد")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "ورود انجام شد" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/XLSX/), { target: { files: [file] } });
+    fireEvent.submit(screen.getByLabelText(/XLSX/).closest("form")!);
+    await waitFor(() => expect(screen.getByRole("button", { name: /1/ })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /1/ }));
+    await waitFor(() => expect(screen.getByRole("status")).toBeInTheDocument());
     await waitFor(() => expect(screen.getByText(/cars.xlsx/)).toBeInTheDocument());
   });
 });

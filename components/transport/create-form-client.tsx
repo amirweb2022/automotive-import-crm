@@ -2,6 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { JalaliDateTimePicker } from "@/components/jalali-date-time-picker";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input, Textarea } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 
 type FormKind = "cases" | "voyages" | "carriers" | "trips";
 type FormConfig = { title: string; endpoint: string; fields: readonly (readonly [string, string, string?])[] };
@@ -21,8 +26,8 @@ export function CreateFormClient({ kind, config }: { kind: FormKind; config: For
     for (const [name] of config.fields) {
       const value = String(values.get(name) ?? "").trim();
       if (name === "capacity") payload[name] = Number(value);
-      else if (name === "estimatedArrivalAt" && kind === "cases") payload[name] = value ? new Date(value).toISOString() : null;
-      else if (["estimatedDepartureAt", "estimatedArrivalAt", "plannedDepartureAt"].includes(name)) payload[name] = value ? new Date(value).toISOString() : "";
+      else if (name === "estimatedArrivalAt" && kind === "cases") payload[name] = value || null;
+      else if (["estimatedDepartureAt", "estimatedArrivalAt", "plannedDepartureAt"].includes(name)) payload[name] = value;
       else if (name === "notes" || name === "driverPhone") payload[name] = value || null;
       else payload[name] = value;
     }
@@ -33,10 +38,10 @@ export function CreateFormClient({ kind, config }: { kind: FormKind; config: For
         const issues = result.error?.details;
         if (issues && typeof issues === "object") {
           const mapped: Record<string, string> = {};
-          for (const [name, messages] of Object.entries(issues)) if (Array.isArray(messages) && messages.length) mapped[name] = "????? ??????? ????? ????.";
+          for (const [name, messages] of Object.entries(issues)) if (Array.isArray(messages) && messages.length) mapped[name] = "این مقدار معتبر نیست.";
           setFieldErrors(mapped);
-          setError("????? ??????? ???????? ?? ????? ????.");
-        } else setError("??? ??????? ????? ???. ????? ?????? ???? ????.");
+          setError("برخی فیلدها معتبر نیستند. موارد مشخص‌شده را بررسی کنید.");
+        } else setError("ثبت اطلاعات انجام نشد. ورودی‌ها را بررسی و دوباره تلاش کنید.");
         return;
       }
       const item = result.data;
@@ -44,11 +49,11 @@ export function CreateFormClient({ kind, config }: { kind: FormKind; config: For
       router.push(target);
       router.refresh();
     } catch {
-      setError("?????? ?? ?????? ?????? ???. ????? ?????? ???? ????.");
+      setError("ارتباط با سرور برقرار نشد. دوباره تلاش کنید.");
     } finally { setBusy(false); }
   }
-  return <section className="vehicle-page" dir="rtl"><h1>{config.title}</h1><form className="details-card transport-form" onSubmit={submit} aria-busy={busy}>
-    {config.fields.map(([name,title,type]) => <label key={name} className="form-field"><span>{title}</span>{type === "textarea" ? <textarea name={name} rows={4}/> : type === "select" || type === "responsibility" ? <select name={name} required={type === "select"} defaultValue=""><option value="" disabled>???? ?? ?????? ????</option>{(type === "responsibility" ? [{ value: "CUSTOMER", label: "مشتری" }, { value: "COMPANY", label: "شرکت" }] : destinations.map(value => ({ value, label: value }))).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select> : <input name={name} type={type || "text"} required={!(kind === "cases" && (name === "estimatedArrivalAt" || name === "clearanceResponsibility")) && !(kind === "carriers" && name === "driverPhone")}/ >}{fieldErrors[name] && <span className="field-error" role="alert">{fieldErrors[name]}</span>}</label>)}
-    {error && <p role="alert" className="form-alert">{error}</p>}<button className="primary-button" disabled={busy}>{busy ? "?? ??? ????" : "??? ???????"}</button>
-  </form></section>;
+  return <section className="mx-auto grid w-full max-w-3xl gap-5 px-4 py-6 sm:px-6" dir="rtl"><h1 className="text-2xl font-bold text-slate-950">{config.title}</h1><Card><form className="grid gap-5" onSubmit={submit} aria-busy={busy}>
+    {config.fields.map(([name,title,type]) => <label key={name} className="grid gap-2 text-sm font-medium text-slate-700"><span>{title}</span>{type === "textarea" ? <Textarea name={name} rows={4}/> : type === "select" || type === "responsibility" ? <Select name={name} required={type === "select"} defaultValue=""><option value="" disabled>یک گزینه انتخاب کنید</option>{(type === "responsibility" ? [{ value: "CUSTOMER", label: "مشتری" }, { value: "COMPANY", label: "شرکت" }] : destinations.map(value => ({ value, label: value }))).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select> : type === "datetime-local" ? <JalaliDateTimePicker name={name} required={!(kind === "cases" && name === "estimatedArrivalAt")}/> : <Input name={name} type={type || "text"} required={!(kind === "cases" && name === "clearanceResponsibility") && !(kind === "carriers" && name === "driverPhone")}/ >}{fieldErrors[name] && <span className="text-sm text-rose-700" role="alert">{fieldErrors[name]}</span>}</label>)}
+    {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}<Button disabled={busy}>{busy ? "در حال ثبت…" : "ثبت اطلاعات"}</Button>
+  </form></Card></section>;
 }

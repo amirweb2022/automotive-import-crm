@@ -15,6 +15,7 @@ const transportMessages: Record<string, string> = {
 };
 
 export async function authorized(request: Request) {
+  void request;
   const { getCurrentEmployee } = await import("@/lib/auth");
   const employee = await getCurrentEmployee();
   return employee ? { employee, response: null } : { employee: null, response: Response.json({ error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 }) };

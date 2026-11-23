@@ -2,10 +2,43 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { JalaliDateTimePicker } from "@/components/jalali-date-time-picker";
 import { StartClearanceButton } from "@/components/clearance/actions";
+import type { transportService } from "@/lib/transport/service";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { Table, TableBody, TableCell, TableHead, TableRow } from "@/components/ui/table";
+import { AlertDialog } from "@/components/ui/alert-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
 type Kind = "cases" | "voyages" | "trips";
-type AnyRecord = Record<string, any>;
+type Jsonified<T> = T extends Date
+  ? string
+  : T extends (infer Item)[]
+    ? Jsonified<Item>[]
+    : T extends object
+      ? { [Key in keyof T]: Jsonified<T[Key]> }
+      : T;
+type CaseData = Jsonified<NonNullable<Awaited<ReturnType<typeof transportService.getCase>>>>;
+type VoyageData = Jsonified<NonNullable<Awaited<ReturnType<typeof transportService.getVoyage>>>>;
+type TripData = Jsonified<NonNullable<Awaited<ReturnType<typeof transportService.getTrip>>>>;
+type TransportData = CaseData | VoyageData | TripData;
+type CaseSearchResult = Jsonified<Awaited<ReturnType<typeof transportService.listCases>>["items"][number]>;
+type Assignment = VoyageData["assignments"][number] | TripData["assignments"][number];
+
+function isCaseData(data: unknown): data is CaseData {
+  return typeof data === "object" && data !== null && "transportLegs" in data;
+}
+
+function isVoyageData(data: unknown): data is VoyageData {
+  return typeof data === "object" && data !== null && "identifier" in data && "vesselName" in data;
+}
+
+function isTripData(data: unknown): data is TripData {
+  return typeof data === "object" && data !== null && "carrier" in data && "destination" in data;
+}
 
 const labels: Record<string, string> = {
   RECEIVED_IN_DUBAI: "دریافت‌شده در دبی",
@@ -29,6 +62,7 @@ function date(value?: string | Date | null): string {
     dateStyle: "medium",
     timeStyle: "short",
     timeZone: "Asia/Tehran",
+    calendar: "persian",
   }).format(parsed);
 }
 
@@ -53,10 +87,10 @@ function toIso(value: string): string | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
-export function TransportDetails({ kind, initial }: { kind: Kind; initial: AnyRecord }) {
-  const [data, setData] = useState<AnyRecord>(initial);
+export function TransportDetails({ kind, initial }: { kind: Kind; initial: TransportData }) {
+  const [data, setData] = useState<TransportData>(initial);
   const [query, setQuery] = useState("");
-  const [matches, setMatches] = useState<AnyRecord[]>([]);
+  const [matches, setMatches] = useState<CaseSearchResult[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -71,19 +105,21 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: AnyRe
     : isTrip
       ? `/api/carrier-trips/${data.id}`
       : `/api/shipment-cases/${data.id}`;
-  const assignments: AnyRecord[] = (data.assignments ?? []).filter((a: AnyRecord) => !a.removedAt);
-  const limit: number = isTrip ? data.carrier.capacity : Infinity;
+  const assignments: Assignment[] = ("assignments" in data ? data.assignments : []).filter((a) => !a.removedAt);
+  const limit: number = isTripData(data) ? data.carrier.capacity : Infinity;
   const left = limit - assignments.length;
-  const departed = (isVoyage || isTrip) && Boolean(data.actualDepartureAt);
+  const departed = (isVoyageData(data) || isTripData(data)) && Boolean(data.actualDepartureAt);
 
   async function refresh() {
     const response = await fetch(endpoint, { cache: "no-store" });
-    const body = await response.json();
+    const body: { data?: unknown; error?: { message?: string } } = await response.json();
     if (!response.ok) throw new Error(body.error?.message ?? "دریافت اطلاعات ناموفق بود.");
-    setData(body.data);
+    if (body.data && typeof body.data === "object") {
+      if ((kind === "cases" && isCaseData(body.data)) || (kind === "voyages" && isVoyageData(body.data)) || (kind === "trips" && isTripData(body.data))) setData(body.data);
+    }
   }
 
-  async function call(url: string, method: string, body?: AnyRecord) {
+  async function call(url: string, method: string, body?: object) {
     setBusy(true);
     setError("");
     setNotice("");
@@ -93,10 +129,10 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: AnyRe
         headers: { "Content-Type": "application/json" },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       });
-      const result = await response.json().catch(() => ({}));
+      const result: { error?: { code?: string; message?: string } } = await response.json().catch(() => ({}));
       if (!response.ok) {
         const code = result.error?.code;
-        throw new Error(errorText[code] ?? result.error?.message ?? "عملیات با خطا مواجه شد.");
+        throw new Error((code ? errorText[code] : undefined) ?? result.error?.message ?? "عملیات با خطا مواجه شد.");
       }
       await refresh();
       setSelected([]);
@@ -124,7 +160,7 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: AnyRe
       const currentIds = new Set(assignments.map((a) => a.shipmentCaseId));
       setMatches(
         (body.data.items ?? []).filter(
-          (c: AnyRecord) => c.lifecycle === "OPEN" && c.status === eligible && !currentIds.has(c.id),
+          (c: CaseSearchResult) => c.lifecycle === "OPEN" && c.status === eligible && !currentIds.has(c.id),
         ),
       );
     } catch (e) {
@@ -134,20 +170,20 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: AnyRe
     }
   }
 
-  const heading = isVoyage
+  const heading = isVoyageData(data)
     ? `سفر دریایی ${data.identifier}`
-    : isTrip
+    : isTripData(data)
       ? `سفر زمینی به ${data.destination}`
       : `پرونده ${data.vehicle.vin}`;
 
-  function submitVoyageMilestone(url: string, body: AnyRecord, message: string) {
+  function submitVoyageMilestone(url: string, body: object, message: string) {
     const iso = toIso(moment);
     if (!iso) {
       setError("تاریخ و زمان معتبر وارد کنید.");
       return;
     }
-    const arrival = body.actualArrivalAt;
-    if (arrival && data.actualDepartureAt && new Date(iso) < new Date(data.actualDepartureAt)) {
+    const arrival = "actualArrivalAt" in body ? body.actualArrivalAt : undefined;
+    if (arrival && isVoyageData(data) && data.actualDepartureAt && new Date(iso) < new Date(data.actualDepartureAt)) {
       setError("زمان رسیدن نمی‌تواند قبل از زمان حرکت باشد.");
       return;
     }
@@ -155,6 +191,7 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: AnyRe
   }
 
   function submitTripDeparture() {
+    if (!isTripData(data)) return;
     const iso = toIso(moment);
     if (!iso) {
       setError("زمان حرکت معتبر نیست.");
@@ -166,6 +203,7 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: AnyRe
   }
 
   function submitTripArrival() {
+    if (!isTripData(data)) return;
     const iso = toIso(moment);
     if (!iso) {
       setError("زمان رسیدن معتبر نیست.");
@@ -184,28 +222,29 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: AnyRe
   }
 
   return (
-    <main className="vehicle-page transport-details" dir="rtl" aria-busy={busy}>
-      <header className="page-heading">
+    <main className="mx-auto grid w-full max-w-7xl gap-5 px-4 py-6 sm:px-6 lg:px-8" dir="rtl" aria-busy={busy}>
+      <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="eyebrow">
             <Link href={isVoyage ? "/voyages" : isTrip ? "/carrier-trips" : "/shipments"}>
               بازگشت به فهرست
             </Link>
           </p>
-          <h1>{heading}</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-950">{heading}</h1>
         </div>
       </header>
 
-      {error && <p role="alert" className="form-alert">{error}</p>}
-      {notice && <p role="status" className="success-message">{notice}</p>}
+      {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+      {busy && <p className="text-sm text-slate-500" role="status">در حال دریافت یا ثبت اطلاعات…</p>}
+      {notice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
 
-      {kind === "cases" && <article className="details-card"><h2>ترخیص</h2>{data.clearanceProcess ? <p>{data.clearanceProcess.completedAt ? "ترخیص تکمیل‌شده" : "ترخیص در حال انجام"} · <Link className="text-link" href={`/clearance/${data.clearanceProcess.id}`}>مشاهده مراحل و سابقه</Link></p> : data.lifecycle === "OPEN" && data.status === "ARRIVED_BEHIND_FENCE" ? <StartClearanceButton shipmentCaseId={data.id}/> : <p>شروع ترخیص پس از رسیدن پشت فنس امکان‌پذیر است.</p>}</article>}
+      {isCaseData(data) && <article className="details-card operational-card"><h2>ترخیص</h2>{data.clearanceProcess ? <p>{data.clearanceProcess.completedAt ? "ترخیص تکمیل‌شده" : "ترخیص در حال انجام"} · <Link className="text-link" href={`/clearance/${data.clearanceProcess.id}`}>مشاهده مراحل و سابقه</Link></p> : data.lifecycle === "OPEN" && data.status === "ARRIVED_BEHIND_FENCE" ? <StartClearanceButton shipmentCaseId={data.id}/> : <p>شروع ترخیص پس از رسیدن پشت فنس امکان‌پذیر است.</p>}</article>}
 
-      {isVoyage && (
+      {isVoyageData(data) && (
         <>
-          <article className="details-card">
+          <Card className="grid gap-5">
             <h2>اطلاعات سفر دریایی</h2>
-            <dl className="details-grid">
+            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <Detail label="شناور" value={data.vesselName} />
               <Detail label="مسیر" value={`${data.originPort} ← ${data.destinationPort}`} />
               <Detail
@@ -229,21 +268,12 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: AnyRe
 
             {!departed && (
               <>
-                <SearchBox query={query} setQuery={setQuery} search={search} busy={busy} matches={matches} selected={selected} setSelected={setSelected} />
-                <button className="primary-button" disabled={busy || !selected.length} onClick={() => void call(`/api/voyages/${data.id}/assignments`, "POST", { shipmentCaseIds: selected })}>
-                  تخصیص پرونده‌های انتخاب‌شده
-                </button>
+                <Dialog><DialogTrigger asChild><Button variant="secondary">جست‌وجو و افزودن پرونده</Button></DialogTrigger><DialogContent dir="rtl"><DialogHeader><div><DialogTitle>افزودن پرونده حمل</DialogTitle><DialogDescription>پرونده‌های واجد شرایط را جست‌وجو و انتخاب کنید.</DialogDescription></div></DialogHeader><SearchBox query={query} setQuery={setQuery} search={search} busy={busy} matches={matches} selected={selected} setSelected={setSelected}/><Button disabled={busy || !selected.length} onClick={() => void call(`/api/voyages/${data.id}/assignments`, "POST", { shipmentCaseIds: selected })}>تخصیص پرونده‌های انتخاب‌شده</Button></DialogContent></Dialog>
               </>
             )}
 
             {!departed && assignments.some((a) => a.shipmentCase.status === "RECEIVED_IN_DUBAI") && (
-              <button className="secondary-button" disabled={busy} onClick={() => {
-                if (window.confirm("بارگیری خودروهای تخصیص‌یافته روی شناور را تأیید می‌کنید؟")) {
-                  void call(`/api/voyages/${data.id}/loading`, "POST");
-                }
-              }}>
-                ثبت بارگیری روی شناور
-              </button>
+              <AlertDialog title="تأیید بارگیری" description="بارگیری خودروهای تخصیص‌یافته روی شناور ثبت شود؟" trigger={<Button variant="secondary" disabled={busy}>ثبت بارگیری روی شناور</Button>} onConfirm={() => void call(`/api/voyages/${data.id}/loading`, "POST")} />
             )}
 
             <MilestoneControls
@@ -253,23 +283,23 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: AnyRe
               busy={busy}
               onSubmit={submitVoyageMilestone}
             />
-          </article>
-          <article className="details-card">
+          </Card>
+          <Card>
             <h2>فهرست خودروها ({assignments.length.toLocaleString("fa-IR")})</h2>
             <Manifest assignments={assignments} canRemove={!departed} busy={busy} onRemove={(a) => {
               if (window.confirm("این تخصیص را حذف می‌کنید؟")) {
                 void call(`/api/voyages/${data.id}/assignments`, "DELETE", { assignmentId: a.id });
               }
             }} />
-          </article>
+          </Card>
         </>
       )}
 
-      {isTrip && (
+      {isTripData(data) && (
         <>
-          <article className="details-card">
+          <Card className="grid gap-5">
             <h2>اطلاعات سفر زمینی</h2>
-            <dl className="details-grid">
+            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <Detail label="مقصد" value={data.destination} />
               <Detail label="خودروبر" value={`${data.carrier.driverName} · ${data.carrier.registrationPlate}`} />
               <Detail label="ظرفیت خودروبر" value={limit.toLocaleString("fa-IR")} />
@@ -281,10 +311,7 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: AnyRe
 
             {!departed && left > 0 && (
               <>
-                <SearchBox query={query} setQuery={setQuery} search={search} busy={busy} matches={matches} selected={selected} setSelected={setSelected} max={left} />
-                <button className="primary-button" disabled={busy || !selected.length || selected.length > left} onClick={() => void call(`/api/carrier-trips/${data.id}/assignments`, "POST", { shipmentCaseIds: selected })}>
-                  تخصیص پرونده‌های انتخاب‌شده
-                </button>
+                <Dialog><DialogTrigger asChild><Button variant="secondary">جست‌وجو و افزودن پرونده</Button></DialogTrigger><DialogContent dir="rtl"><DialogHeader><div><DialogTitle>افزودن پرونده به سفر</DialogTitle><DialogDescription>ظرفیت باقی‌مانده: {Math.max(0, left).toLocaleString("fa-IR")}</DialogDescription></div></DialogHeader><SearchBox query={query} setQuery={setQuery} search={search} busy={busy} matches={matches} selected={selected} setSelected={setSelected} max={left}/><Button disabled={busy || !selected.length || selected.length > left} onClick={() => void call(`/api/carrier-trips/${data.id}/assignments`, "POST", { shipmentCaseIds: selected })}>تخصیص پرونده‌های انتخاب‌شده</Button></DialogContent></Dialog>
               </>
             )}
 
@@ -292,7 +319,7 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: AnyRe
               <>
                 <label className="form-field">
                   زمان حرکت
-                  <input type="datetime-local" value={moment} onChange={(e) => setMoment(e.target.value)} />
+                  <JalaliDateTimePicker value={moment} onChange={setMoment} />
                 </label>
                 <button className="primary-button" disabled={busy || !moment || !assignments.length} onClick={submitTripDeparture}>
                   ثبت حرکت
@@ -304,30 +331,30 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: AnyRe
               <>
                 <label className="form-field">
                   زمان رسیدن
-                  <input type="datetime-local" value={moment} onChange={(e) => setMoment(e.target.value)} />
+                  <JalaliDateTimePicker value={moment} onChange={setMoment} />
                 </label>
                 <label className="form-field">
                   محل پارک (اختیاری)
-                  <input value={parking} maxLength={500} onChange={(e) => setParking(e.target.value)} />
+                  <Input value={parking} maxLength={500} onChange={(e) => setParking(e.target.value)} />
                 </label>
                 <button className="primary-button" disabled={busy || !moment} onClick={submitTripArrival}>
                   ثبت رسیدن پشت فنس
                 </button>
               </>
             )}
-          </article>
-          <article className="details-card">
+          </Card>
+          <Card>
             <h2>پرونده‌های تخصیص‌یافته ({assignments.length.toLocaleString("fa-IR")})</h2>
             <Manifest assignments={assignments} canRemove={!departed} busy={busy} onRemove={(a) => {
               if (window.confirm("این تخصیص را حذف می‌کنید؟")) {
                 void call(`/api/carrier-trips/${data.id}/assignments`, "DELETE", { assignmentId: a.id });
               }
             }} />
-          </article>
+          </Card>
         </>
       )}
 
-      {kind === "cases" && (
+      {isCaseData(data) && (
         <CaseDetails data={data} busy={busy} onTransition={(status, reason) => {
           if (window.confirm(`وضعیت پرونده به «${labels[status]}» تغییر کند؟`)) {
             void call(`/api/shipment-cases/${data.id}/status`, "POST", { status, reason });
@@ -343,7 +370,7 @@ type SearchBoxProps = {
   setQuery: (value: string) => void;
   search: () => Promise<void>;
   busy: boolean;
-  matches: AnyRecord[];
+  matches: CaseSearchResult[];
   selected: string[];
   setSelected: (ids: string[]) => void;
   max?: number;
@@ -381,48 +408,46 @@ function SearchBox({ query, setQuery, search, busy, matches, selected, setSelect
 }
 
 type ManifestProps = {
-  assignments: AnyRecord[];
+  assignments: Assignment[];
   canRemove: boolean;
   busy: boolean;
-  onRemove: (assignment: AnyRecord) => void;
+  onRemove: (assignment: Assignment) => void;
 };
 
 function Manifest({ assignments, canRemove, busy, onRemove }: ManifestProps) {
   if (!assignments.length) return <p>هنوز خودرویی به این سفر تخصیص داده نشده است.</p>;
   return (
-    <div className="table-wrap">
-      <table>
+    <Table>
         <thead>
-          <tr><th>شماره شاسی</th><th>خودرو</th><th>وضعیت پرونده</th><th>عملیات</th></tr>
+          <TableRow><TableHead>شماره شاسی</TableHead><TableHead>خودرو</TableHead><TableHead>وضعیت پرونده</TableHead><TableHead>عملیات</TableHead></TableRow>
         </thead>
-        <tbody>
+        <TableBody>
           {assignments.map((a) => (
-            <tr key={a.id}>
-              <td dir="ltr">{a.vehicle.vin}</td>
-              <td>{a.vehicle.manufacturer} {a.vehicle.model}</td>
-              <td>{labels[a.shipmentCase.status] ?? a.shipmentCase.status}</td>
-              <td>
+            <TableRow key={a.id}>
+              <TableCell dir="ltr">{a.vehicle.vin}</TableCell>
+              <TableCell>{a.vehicle.manufacturer} {a.vehicle.model}</TableCell>
+              <TableCell><StatusBadge>{labels[a.shipmentCase.status] ?? a.shipmentCase.status}</StatusBadge></TableCell>
+              <TableCell>
                 {canRemove && a.shipmentCase.status !== "LOADED_ON_VESSEL" && (
-                  <button className="secondary-button" disabled={busy} onClick={() => onRemove(a)}>حذف تخصیص</button>
+                  <Button variant="secondary" size="sm" disabled={busy} onClick={() => onRemove(a)}>حذف تخصیص</Button>
                 )}
                 {a.shipmentCaseId && (
                   <Link className="text-link" href={`/shipments/${a.shipmentCaseId}`}>پرونده</Link>
                 )}
-              </td>
-            </tr>
+              </TableCell>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
-    </div>
+        </TableBody>
+    </Table>
   );
 }
 
 type MilestoneControlsProps = {
-  data: AnyRecord;
+  data: VoyageData;
   moment: string;
   setMoment: (value: string) => void;
   busy: boolean;
-  onSubmit: (url: string, body: AnyRecord, message: string) => void;
+  onSubmit: (url: string, body: object, message: string) => void;
 };
 
 function MilestoneControls({ data, moment, setMoment, busy, onSubmit }: MilestoneControlsProps) {
@@ -436,7 +461,7 @@ function MilestoneControls({ data, moment, setMoment, busy, onSubmit }: Mileston
       <>
         <label className="form-field">
           زمان واقعی رسیدن و تخلیه در بندر لنگه
-          <input type="datetime-local" value={moment} onChange={(e) => setMoment(e.target.value)} />
+          <JalaliDateTimePicker value={moment} onChange={setMoment} />
         </label>
         <button
           className="primary-button"
@@ -448,13 +473,13 @@ function MilestoneControls({ data, moment, setMoment, busy, onSubmit }: Mileston
       </>
     );
   }
-  const loaded = (data.assignments ?? []).filter((a: AnyRecord) => !a.removedAt);
-  const allLoaded = loaded.length > 0 && loaded.every((a: AnyRecord) => a.shipmentCase.status === "LOADED_ON_VESSEL");
+  const loaded = data.assignments.filter((a) => !a.removedAt);
+  const allLoaded = loaded.length > 0 && loaded.every((a) => a.shipmentCase.status === "LOADED_ON_VESSEL");
   return (
     <>
       <label className="form-field">
         زمان واقعی حرکت
-        <input type="datetime-local" value={moment} onChange={(e) => setMoment(e.target.value)} />
+        <JalaliDateTimePicker value={moment} onChange={setMoment} />
       </label>
       <button
         className="primary-button"
@@ -468,7 +493,7 @@ function MilestoneControls({ data, moment, setMoment, busy, onSubmit }: Mileston
 }
 
 type CaseDetailsProps = {
-  data: AnyRecord;
+  data: CaseData;
   busy: boolean;
   onTransition: (status: string, reason: string) => void;
 };
@@ -488,16 +513,24 @@ function CaseDetails({ data, busy, onTransition }: CaseDetailsProps) {
   const allowed: Record<string, string[]> = {
     UNLOADED_AT_LENGEH: ["WAITING_FOR_CARRIER"],
   };
-  const legs: AnyRecord[] = data.transportLegs ?? [];
-  const history: AnyRecord[] = data.statusHistory ?? [];
+  const legs = data.transportLegs;
+  const history = data.statusHistory;
   const active = legs.find((leg) => !leg.endedAt);
   const closed = data.lifecycle === "CLOSED";
   const responsibilityLabel = data.clearanceResponsibility === "CUSTOMER" ? "مشتری" : data.clearanceResponsibility === "COMPANY" ? "شرکت" : "تعیین نشده";
   const handover = data.handovers?.[0];
+  const workflowStages = [
+    ["RECEIVED_IN_DUBAI", "دریافت در دبی"], ["LOADED_ON_VESSEL", "بارگیری روی شناور"],
+    ["AT_SEA", "در مسیر دریایی"], ["UNLOADED_AT_LENGEH", "تخلیه در بندر لنگه"],
+    ["WAITING_FOR_CARRIER", "انتظار حمل زمینی"], ["IN_TRANSIT_TO_DESTINATION", "در مسیر مقصد"],
+    ["ARRIVED_BEHIND_FENCE", "رسیده پشت فنس"],
+    ...(data.clearanceResponsibility === "COMPANY" ? [["IN_CLEARANCE", "در حال ترخیص"], ["CLEARED", "ترخیص‌شده"]] : []),
+  ] as const;
+  const currentStageIndex = workflowStages.findIndex(([status]) => status === data.status);
   const latestParking = data.parkingHistory?.at(-1)?.newValue;
   const canClose = data.status === "ARRIVED_BEHIND_FENCE" && data.clearanceResponsibility === "CUSTOMER" && Boolean(handover)
     || data.status === "CLEARED" && data.clearanceResponsibility === "COMPANY" && Boolean(data.clearanceProcess?.completedAt) && Boolean(handover);
-  async function caseAction(path: string, body: AnyRecord) {
+  async function caseAction(path: string, body: object) {
     setCaseBusy(true); setCaseError(""); setCaseNotice("");
     try {
       const response = await fetch(`/api/shipment-cases/${data.id}/${path}`, { method: path === "handover" || path === "close" ? "POST" : "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -510,6 +543,12 @@ function CaseDetails({ data, busy, onTransition }: CaseDetailsProps) {
   return (
     <>
       <article className="details-card">
+        <ol className="workflow-timeline" aria-label="مراحل پیشرفت پرونده">
+          {workflowStages.map(([status, title], index) => <li key={status} className={index < currentStageIndex || closed ? "complete" : index === currentStageIndex ? "current" : "pending"} aria-current={index === currentStageIndex ? "step" : undefined}>
+            <span className="workflow-marker" aria-hidden="true">{index < currentStageIndex || closed ? "✓" : index + 1}</span>
+            <span><strong>{title}</strong><small>{index < currentStageIndex || closed ? "تکمیل‌شده" : index === currentStageIndex ? "مرحله فعلی" : "در انتظار"}</small></span>
+          </li>)}
+        </ol>
         <h2>وضعیت و عملیات پرونده</h2>
         <p>وضعیت فعلی: <strong>{labels[data.status] ?? data.status}</strong> · چرخه: {labels[data.lifecycle] ?? data.lifecycle}</p>
         <p>خودرو: {data.vehicle.manufacturer} {data.vehicle.model} · <span dir="ltr">{data.vehicle.vin}</span></p>
@@ -529,22 +568,22 @@ function CaseDetails({ data, busy, onTransition }: CaseDetailsProps) {
           <label className="form-field">مسئول ترخیص<select value={responsibility} disabled={caseBusy} onChange={event => setResponsibility(event.target.value)}><option value="">انتخاب مسئول</option><option value="CUSTOMER">مشتری</option><option value="COMPANY">شرکت</option></select></label>
           <label className="form-field">دلیل تعیین یا تغییر مسئول ترخیص<input value={etaReason} maxLength={1000} onChange={event => setEtaReason(event.target.value)} /></label>
           <button className="secondary-button" disabled={caseBusy || !responsibility || !etaReason.trim() || responsibility === data.clearanceResponsibility} onClick={() => void caseAction("clearance-responsibility", { responsibility, reason: etaReason })}>ثبت مسئول ترخیص</button>
-          <label className="form-field">زمان تخمینی رسیدن (دستی)<input type="datetime-local" value={eta} onChange={event => setEta(event.target.value)} /></label>
+          <label className="form-field">زمان تخمینی رسیدن (دستی)<JalaliDateTimePicker value={eta} onChange={setEta} /></label>
           <label className="form-field">دلیل اصلاح زمان تخمینی (اختیاری)<input value={etaReason} maxLength={1000} onChange={event => setEtaReason(event.target.value)} /></label>
-          <button className="secondary-button" disabled={caseBusy || !eta} onClick={() => void caseAction("eta", { estimatedArrivalAt: new Date(eta).toISOString(), reason: etaReason })}>ثبت زمان تخمینی</button>
+          <button className="secondary-button" disabled={caseBusy || !eta} onClick={() => void caseAction("eta", { estimatedArrivalAt: eta, reason: etaReason })}>ثبت زمان تخمینی</button>
           {["ARRIVED_BEHIND_FENCE", "IN_CLEARANCE", "CLEARED"].includes(data.status) && <>
             <label className="form-field">محل پارک<textarea value={parkingValue} maxLength={500} onChange={event => setParkingValue(event.target.value)} /></label>
             <label className="form-field">دلیل ثبت یا اصلاح محل پارک<input value={parkingReason} maxLength={1000} onChange={event => setParkingReason(event.target.value)} /></label>
             <button className="secondary-button" disabled={caseBusy || !parkingValue.trim() || (Boolean(latestParking) && !parkingReason.trim())} onClick={() => void caseAction("parking", { parkingLocation: parkingValue, reason: parkingReason })}>ثبت محل پارک</button>
           </>}
-          {!handover && <><h3>ثبت تحویل مدارک</h3><label className="form-field">نام تحویل‌گیرنده<input value={recipientName} maxLength={160} onChange={event => setRecipientName(event.target.value)} /></label><label className="form-field">تاریخ تحویل<input type="datetime-local" value={handoverAt} onChange={event => setHandoverAt(event.target.value)} /></label><button className="secondary-button" disabled={caseBusy || !recipientName.trim() || !handoverAt} onClick={() => void caseAction("handover", { recipientName, handedOverAt: new Date(handoverAt).toISOString() })}>ثبت تحویل مدارک</button></>}
+          {!handover && <><h3>ثبت تحویل مدارک</h3><label className="form-field">نام تحویل‌گیرنده<input value={recipientName} maxLength={160} onChange={event => setRecipientName(event.target.value)} /></label><label className="form-field">تاریخ تحویل<JalaliDateTimePicker value={handoverAt} onChange={setHandoverAt} /></label><button className="secondary-button" disabled={caseBusy || !recipientName.trim() || !handoverAt} onClick={() => void caseAction("handover", { recipientName, handedOverAt: handoverAt })}>ثبت تحویل مدارک</button></>}
           <label className="form-field">دلیل بستن پرونده (اختیاری)<input value={closureReason} maxLength={1000} onChange={event => setClosureReason(event.target.value)} /></label>
           <p>{canClose ? "شرایط بستن پرونده برقرار است." : data.status !== "ARRIVED_BEHIND_FENCE" && data.status !== "CLEARED" ? "ابتدا رسیدن پشت گمرک را ثبت کنید." : !data.clearanceResponsibility ? "ابتدا مسئول ترخیص را مشخص کنید." : !handover ? "ثبت تحویل مدارک برای بستن پرونده لازم است." : data.clearanceResponsibility === "COMPANY" ? "تکمیل ترخیص شرکت و وضعیت ترخیص‌شده لازم است." : ""}</p>
           <button className="primary-button" disabled={caseBusy || !canClose} onClick={() => { if (window.confirm("پس از بستن، پرونده فقط‌خواندنی می‌شود. ادامه می‌دهید؟")) void caseAction("close", { reason: closureReason }); }}>بستن پرونده</button>
         </>}
       </article>
       <article className="details-card"><h2>سوابق مسئولیت، زمان تخمینی، محل پارک و تحویل مدارک</h2>
-        {[...(data.clearanceResponsibilityHistory ?? []).map((h: AnyRecord) => ({ ...h, kind: "مسئولیت ترخیص", at: h.occurredAt, detail: `${h.previousValue ?? "تعیین‌نشده"} ← ${h.newValue} · ${h.reason}` })), ...(data.etaHistory ?? []).map((h: AnyRecord) => ({ ...h, kind: "اصلاح زمان تخمینی", at: h.occurredAt, detail: `${date(h.previousValue)} ← ${date(h.newValue)}${h.reason ? ` · ${h.reason}` : ""}` })), ...(data.parkingHistory ?? []).map((h: AnyRecord) => ({ ...h, kind: "محل پارک", at: h.occurredAt, detail: `${h.previousValue ?? "ثبت اولیه"} ← ${h.newValue}${h.reason ? ` · ${h.reason}` : ""}` })), ...(data.handovers ?? []).map((h: AnyRecord) => ({ ...h, kind: "تحویل مدارک", at: h.createdAt, detail: `${h.recipientName} · ${date(h.handedOverAt)}` }))].map((h: AnyRecord) => <p key={`${h.kind}-${h.id}`}>{h.kind}: {h.detail} · {date(h.at)} · {h.actor?.fullName ?? h.createdBy?.fullName}</p>)}
+        {[...data.clearanceResponsibilityHistory.map((h) => ({ ...h, kind: "مسئولیت ترخیص", at: h.occurredAt, detail: `${h.previousValue ?? "تعیین‌نشده"} ← ${h.newValue} · ${h.reason}` })), ...data.etaHistory.map((h) => ({ ...h, kind: "اصلاح زمان تخمینی", at: h.occurredAt, detail: `${date(h.previousValue)} ← ${date(h.newValue)}${h.reason ? ` · ${h.reason}` : ""}` })), ...data.parkingHistory.map((h) => ({ ...h, kind: "محل پارک", at: h.occurredAt, detail: `${h.previousValue ?? "ثبت اولیه"} ← ${h.newValue}${h.reason ? ` · ${h.reason}` : ""}` })), ...data.handovers.map((h) => ({ ...h, kind: "تحویل مدارک", at: h.createdAt, detail: `${h.recipientName} · ${date(h.handedOverAt)}` }))].map((h) => <p key={`${h.kind}-${h.id}`}>{h.kind}: {h.detail} · {date(h.at)} · {"actor" in h ? h.actor.fullName : h.createdBy.fullName}</p>)}
       </article>
       <article className="details-card">
         <h2>تاریخچه وضعیت</h2>

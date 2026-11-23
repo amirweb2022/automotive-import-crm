@@ -1,0 +1,2 @@
+import type { ReactNode } from "react";
+export function Toast({ children, tone = "success" }: { children: ReactNode; tone?: "success" | "error" | "info" }) { const styles = { success: "border-emerald-200 bg-emerald-50 text-emerald-900", error: "border-rose-200 bg-rose-50 text-rose-900", info: "border-indigo-200 bg-indigo-50 text-indigo-900" }; return <div role={tone === "error" ? "alert" : "status"} className={`rounded-lg border px-4 py-3 text-sm ${styles[tone]}`}>{children}</div>; }
