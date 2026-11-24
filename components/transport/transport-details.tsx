@@ -12,6 +12,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableRow } from "@/components/ui/table";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { PageHeader } from "@/components/ui/page-header";
 
 type Kind = "cases" | "voyages" | "trips";
 type Jsonified<T> = T extends Date
@@ -223,22 +224,13 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
 
   return (
     <main className="mx-auto grid w-full max-w-7xl gap-5 px-4 py-6 sm:px-6 lg:px-8" dir="rtl" aria-busy={busy}>
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="eyebrow">
-            <Link href={isVoyage ? "/voyages" : isTrip ? "/carrier-trips" : "/shipments"}>
-              بازگشت به فهرست
-            </Link>
-          </p>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-950">{heading}</h1>
-        </div>
-      </header>
+      <PageHeader title={heading} actions={<Link className="text-sm font-semibold text-indigo-700 hover:underline" href={isVoyage ? "/voyages" : isTrip ? "/carrier-trips" : "/shipments"}>بازگشت به فهرست</Link>} />
 
       {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
       {busy && <p className="text-sm text-slate-500" role="status">در حال دریافت یا ثبت اطلاعات…</p>}
       {notice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
 
-      {isCaseData(data) && <article className="details-card operational-card"><h2>ترخیص</h2>{data.clearanceProcess ? <p>{data.clearanceProcess.completedAt ? "ترخیص تکمیل‌شده" : "ترخیص در حال انجام"} · <Link className="text-link" href={`/clearance/${data.clearanceProcess.id}`}>مشاهده مراحل و سابقه</Link></p> : data.lifecycle === "OPEN" && data.status === "ARRIVED_BEHIND_FENCE" ? <StartClearanceButton shipmentCaseId={data.id}/> : <p>شروع ترخیص پس از رسیدن پشت فنس امکان‌پذیر است.</p>}</article>}
+      {isCaseData(data) && <article className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"><h2 className="font-bold text-slate-900">ترخیص</h2>{data.clearanceProcess ? <p>{data.clearanceProcess.completedAt ? "ترخیص تکمیل‌شده" : "ترخیص در حال انجام"} · <Link className="font-semibold text-indigo-700 hover:underline" href={`/clearance/${data.clearanceProcess.id}`}>مشاهده مراحل و سابقه</Link></p> : data.lifecycle === "OPEN" && data.status === "ARRIVED_BEHIND_FENCE" ? <StartClearanceButton shipmentCaseId={data.id}/> : <p>شروع ترخیص پس از رسیدن پشت گمرک امکان‌پذیر است.</p>}</article>}
 
       {isVoyageData(data) && (
         <>
@@ -317,29 +309,29 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
 
             {!departed && (
               <>
-                <label className="form-field">
+                <label className="grid gap-2 text-sm font-semibold text-slate-700">
                   زمان حرکت
                   <JalaliDateTimePicker value={moment} onChange={setMoment} />
                 </label>
-                <button className="primary-button" disabled={busy || !moment || !assignments.length} onClick={submitTripDeparture}>
+                <Button disabled={busy || !moment || !assignments.length} onClick={submitTripDeparture}>
                   ثبت حرکت
-                </button>
+                </Button>
               </>
             )}
 
             {departed && !data.actualArrivalAt && (
               <>
-                <label className="form-field">
+                <label className="grid gap-2 text-sm font-semibold text-slate-700">
                   زمان رسیدن
                   <JalaliDateTimePicker value={moment} onChange={setMoment} />
                 </label>
-                <label className="form-field">
+                <label className="grid gap-2 text-sm font-semibold text-slate-700">
                   محل پارک (اختیاری)
                   <Input value={parking} maxLength={500} onChange={(e) => setParking(e.target.value)} />
                 </label>
-                <button className="primary-button" disabled={busy || !moment} onClick={submitTripArrival}>
+                <Button disabled={busy || !moment} onClick={submitTripArrival}>
                   ثبت رسیدن پشت فنس
-                </button>
+                </Button>
               </>
             )}
           </Card>
@@ -378,15 +370,15 @@ type SearchBoxProps = {
 
 function SearchBox({ query, setQuery, search, busy, matches, selected, setSelected, max = Infinity }: SearchBoxProps) {
   return (
-    <div className="assignment-search">
-      <h3>جست‌وجو و انتخاب پرونده‌های حمل</h3>
-      <label className="form-field">
+    <div className="grid gap-3 border-y border-slate-200 py-4">
+      <h3 className="font-bold text-slate-900">جست‌وجو و انتخاب پرونده‌های حمل</h3>
+      <label className="grid gap-2 text-sm font-semibold text-slate-700">
         شماره شاسی یا نام خودرو
         <Input value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => {
           if (e.key === "Enter") { e.preventDefault(); void search(); }
         }} />
       </label>
-      <button className="secondary-button" disabled={busy} onClick={() => void search()}>جست‌وجو</button>
+      <Button variant="secondary" disabled={busy} onClick={() => void search()}>جست‌وجو</Button>
       <ul>
         {matches.map((c) => (
           <li key={c.id}>
@@ -432,7 +424,7 @@ function Manifest({ assignments, canRemove, busy, onRemove }: ManifestProps) {
                   <Button variant="secondary" size="sm" disabled={busy} onClick={() => onRemove(a)}>حذف تخصیص</Button>
                 )}
                 {a.shipmentCaseId && (
-                  <Link className="text-link" href={`/shipments/${a.shipmentCaseId}`}>پرونده</Link>
+                  <Link className="font-semibold text-indigo-700 hover:underline" href={`/shipments/${a.shipmentCaseId}`}>پرونده</Link>
                 )}
               </TableCell>
             </TableRow>
@@ -459,17 +451,16 @@ function MilestoneControls({ data, moment, setMoment, busy, onSubmit }: Mileston
     const invalidOrder = iso !== null && new Date(iso) < new Date(data.actualDepartureAt);
     return (
       <>
-        <label className="form-field">
+        <label className="grid gap-2 text-sm font-semibold text-slate-700">
           زمان واقعی رسیدن و تخلیه در بندر لنگه
           <JalaliDateTimePicker value={moment} onChange={setMoment} />
         </label>
-        <button
-          className="primary-button"
+        <Button
           disabled={busy || !iso || invalidOrder}
           onClick={() => iso && onSubmit(`/api/voyages/${data.id}/milestones`, { actualArrivalAt: iso }, "رسیدن و تخلیه در بندر لنگه تأیید شود؟")}
         >
           ثبت رسیدن و تخلیه
-        </button>
+        </Button>
       </>
     );
   }
@@ -477,17 +468,16 @@ function MilestoneControls({ data, moment, setMoment, busy, onSubmit }: Mileston
   const allLoaded = loaded.length > 0 && loaded.every((a) => a.shipmentCase.status === "LOADED_ON_VESSEL");
   return (
     <>
-      <label className="form-field">
+      <label className="grid gap-2 text-sm font-semibold text-slate-700">
         زمان واقعی حرکت
         <JalaliDateTimePicker value={moment} onChange={setMoment} />
       </label>
-      <button
-        className="primary-button"
+      <Button
         disabled={busy || !iso || !allLoaded}
         onClick={() => iso && onSubmit(`/api/voyages/${data.id}/milestones`, { actualDepartureAt: iso }, "حرکت شناور ثبت شود؟")}
       >
         ثبت حرکت
-      </button>
+      </Button>
     </>
   );
 }
@@ -542,75 +532,75 @@ function CaseDetails({ data, busy, onTransition }: CaseDetailsProps) {
   }
   return (
     <>
-      <article className="details-card">
-        <ol className="workflow-timeline" aria-label="مراحل پیشرفت پرونده">
-          {workflowStages.map(([status, title], index) => <li key={status} className={index < currentStageIndex || closed ? "complete" : index === currentStageIndex ? "current" : "pending"} aria-current={index === currentStageIndex ? "step" : undefined}>
-            <span className="workflow-marker" aria-hidden="true">{index < currentStageIndex || closed ? "✓" : index + 1}</span>
-            <span><strong>{title}</strong><small>{index < currentStageIndex || closed ? "تکمیل‌شده" : index === currentStageIndex ? "مرحله فعلی" : "در انتظار"}</small></span>
-          </li>)}
+      <article className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <ol className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4" aria-label="مراحل پیشرفت پرونده">
+          {workflowStages.map(([status, title], index) => { const complete = index < currentStageIndex || closed; const current = index === currentStageIndex; return <li key={status} className={`flex min-h-16 items-center gap-3 rounded-xl border p-3 ${complete ? "border-emerald-200 bg-emerald-50/70" : current ? "border-indigo-200 bg-indigo-50" : "border-slate-200 bg-slate-50"}`} aria-current={current ? "step" : undefined}>
+            <span className={`grid size-8 shrink-0 place-items-center rounded-full border text-xs font-bold ${complete ? "border-emerald-200 bg-white text-emerald-800" : current ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-200 bg-white text-slate-500"}`} aria-hidden="true">{complete ? "✓" : index + 1}</span>
+            <span className="grid gap-1"><strong className="text-sm text-slate-900">{title}</strong><small className="text-xs text-slate-500">{complete ? "تکمیل‌شده" : current ? "مرحله فعلی" : "در انتظار"}</small></span>
+          </li>; })}
         </ol>
-        <h2>وضعیت و عملیات پرونده</h2>
-        <p>وضعیت فعلی: <strong>{labels[data.status] ?? data.status}</strong> · چرخه: {labels[data.lifecycle] ?? data.lifecycle}</p>
+        <h2 className="text-lg font-bold text-slate-900">وضعیت و عملیات پرونده</h2>
+        <p className="text-sm leading-7 text-slate-700">وضعیت فعلی: <strong>{labels[data.status] ?? data.status}</strong> · چرخه: {labels[data.lifecycle] ?? data.lifecycle}</p>
         <p>خودرو: {data.vehicle.manufacturer} {data.vehicle.model} · <span dir="ltr">{data.vehicle.vin}</span></p>
-        {data.vehicle.customerRelationships?.[0] && <p>مشتری فعلی: <Link className="text-link" href={`/customers/${data.vehicle.customerRelationships[0].customer.id}`}>{data.vehicle.customerRelationships[0].customer.displayName}</Link> · <span dir="ltr">{data.vehicle.customerRelationships[0].customer.phone}</span></p>}
+        {data.vehicle.customerRelationships?.[0] && <p>مشتری فعلی: <Link className="font-semibold text-indigo-700 hover:underline" href={`/customers/${data.vehicle.customerRelationships[0].customer.id}`}>{data.vehicle.customerRelationships[0].customer.displayName}</Link> · <span dir="ltr">{data.vehicle.customerRelationships[0].customer.phone}</span></p>}
         {(allowed[data.status] ?? []).map((status) => (
-          <button key={status} disabled={busy} className="primary-button" onClick={() => onTransition(status, "تغییر وضعیت دستی")}>
+          <Button key={status} disabled={busy} onClick={() => onTransition(status, "تغییر وضعیت دستی")}>
             ثبت «{labels[status]}»
-          </button>
+          </Button>
         ))}
         <p>مسئول ترخیص: {responsibilityLabel}</p>
         {data.estimatedArrivalAt && <p>زمان تخمینی رسیدن (برآورد دستی، نه رهگیری زنده): {date(data.estimatedArrivalAt)}</p>}
         {latestParking && <p>آخرین محل پارک ثبت‌شده: {latestParking}</p>}
         {handover && <p>تحویل مدارک به {handover.recipientName} در {date(handover.handedOverAt)} · ثبت‌کننده: {handover.createdBy?.fullName}</p>}
         {closed && <p role="status">پرونده در {date(data.closedAt)} توسط {data.closedBy?.fullName} بسته شد{data.closureReason ? ` · دلیل: ${data.closureReason}` : ""}</p>}
-        {caseError && <p role="alert" className="form-alert">{caseError}</p>}{caseNotice && <p role="status">{caseNotice}</p>}
+        {caseError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{caseError}</p>}{caseNotice && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{caseNotice}</p>}
         {!closed && <>
-          <label className="form-field">مسئول ترخیص<select value={responsibility} disabled={caseBusy} onChange={event => setResponsibility(event.target.value)}><option value="">انتخاب مسئول</option><option value="CUSTOMER">مشتری</option><option value="COMPANY">شرکت</option></select></label>
-          <label className="form-field">دلیل تعیین یا تغییر مسئول ترخیص<Input value={etaReason} maxLength={1000} onChange={event => setEtaReason(event.target.value)} /></label>
-          <button className="secondary-button" disabled={caseBusy || !responsibility || !etaReason.trim() || responsibility === data.clearanceResponsibility} onClick={() => void caseAction("clearance-responsibility", { responsibility, reason: etaReason })}>ثبت مسئول ترخیص</button>
-          <label className="form-field">زمان تخمینی رسیدن (دستی)<JalaliDateTimePicker value={eta} onChange={setEta} /></label>
-          <label className="form-field">دلیل اصلاح زمان تخمینی (اختیاری)<Input value={etaReason} maxLength={1000} onChange={event => setEtaReason(event.target.value)} /></label>
-          <button className="secondary-button" disabled={caseBusy || !eta} onClick={() => void caseAction("eta", { estimatedArrivalAt: eta, reason: etaReason })}>ثبت زمان تخمینی</button>
+          <label className="grid gap-2 text-sm font-semibold text-slate-700">مسئول ترخیص<select className="min-h-11 rounded-xl border border-slate-300 bg-white px-3" value={responsibility} disabled={caseBusy} onChange={event => setResponsibility(event.target.value)}><option value="">انتخاب مسئول</option><option value="CUSTOMER">مشتری</option><option value="COMPANY">شرکت</option></select></label>
+          <label className="grid gap-2 text-sm font-semibold text-slate-700">دلیل تعیین یا تغییر مسئول ترخیص<Input value={etaReason} maxLength={1000} onChange={event => setEtaReason(event.target.value)} /></label>
+          <Button type="button" variant="secondary" disabled={caseBusy || !responsibility || !etaReason.trim() || responsibility === data.clearanceResponsibility} onClick={() => void caseAction("clearance-responsibility", { responsibility, reason: etaReason })}>ثبت مسئول ترخیص</Button>
+          <label className="grid gap-2 text-sm font-semibold text-slate-700">زمان تخمینی رسیدن (دستی)<JalaliDateTimePicker value={eta} onChange={setEta} /></label>
+          <label className="grid gap-2 text-sm font-semibold text-slate-700">دلیل اصلاح زمان تخمینی (اختیاری)<Input value={etaReason} maxLength={1000} onChange={event => setEtaReason(event.target.value)} /></label>
+          <Button type="button" variant="secondary" disabled={caseBusy || !eta} onClick={() => void caseAction("eta", { estimatedArrivalAt: eta, reason: etaReason })}>ثبت زمان تخمینی</Button>
           {["ARRIVED_BEHIND_FENCE", "IN_CLEARANCE", "CLEARED"].includes(data.status) && <>
-            <label className="form-field">محل پارک<textarea value={parkingValue} maxLength={500} onChange={event => setParkingValue(event.target.value)} /></label>
-            <label className="form-field">دلیل ثبت یا اصلاح محل پارک<Input value={parkingReason} maxLength={1000} onChange={event => setParkingReason(event.target.value)} /></label>
-            <button className="secondary-button" disabled={caseBusy || !parkingValue.trim() || (Boolean(latestParking) && !parkingReason.trim())} onClick={() => void caseAction("parking", { parkingLocation: parkingValue, reason: parkingReason })}>ثبت محل پارک</button>
+            <label className="grid gap-2 text-sm font-semibold text-slate-700">محل پارک<textarea className="min-h-24 rounded-xl border border-slate-300 px-3 py-2 text-sm" value={parkingValue} maxLength={500} onChange={event => setParkingValue(event.target.value)} /></label>
+            <label className="grid gap-2 text-sm font-semibold text-slate-700">دلیل ثبت یا اصلاح محل پارک<Input value={parkingReason} maxLength={1000} onChange={event => setParkingReason(event.target.value)} /></label>
+            <Button type="button" variant="secondary" disabled={caseBusy || !parkingValue.trim() || (Boolean(latestParking) && !parkingReason.trim())} onClick={() => void caseAction("parking", { parkingLocation: parkingValue, reason: parkingReason })}>ثبت محل پارک</Button>
           </>}
-          {!handover && <><h3>ثبت تحویل مدارک</h3><label className="form-field">نام تحویل‌گیرنده<Input value={recipientName} maxLength={160} onChange={event => setRecipientName(event.target.value)} /></label><label className="form-field">تاریخ تحویل<JalaliDateTimePicker value={handoverAt} onChange={setHandoverAt} /></label><button className="secondary-button" disabled={caseBusy || !recipientName.trim() || !handoverAt} onClick={() => void caseAction("handover", { recipientName, handedOverAt: handoverAt })}>ثبت تحویل مدارک</button></>}
-          <label className="form-field">دلیل بستن پرونده (اختیاری)<Input value={closureReason} maxLength={1000} onChange={event => setClosureReason(event.target.value)} /></label>
+          {!handover && <><h3 className="font-bold text-slate-900">ثبت تحویل مدارک</h3><label className="grid gap-2 text-sm font-semibold text-slate-700">نام تحویل‌گیرنده<Input value={recipientName} maxLength={160} onChange={event => setRecipientName(event.target.value)} /></label><label className="grid gap-2 text-sm font-semibold text-slate-700">تاریخ تحویل<JalaliDateTimePicker value={handoverAt} onChange={setHandoverAt} /></label><Button type="button" variant="secondary" disabled={caseBusy || !recipientName.trim() || !handoverAt} onClick={() => void caseAction("handover", { recipientName, handedOverAt: handoverAt })}>ثبت تحویل مدارک</Button></>}
+          <label className="grid gap-2 text-sm font-semibold text-slate-700">دلیل بستن پرونده (اختیاری)<Input value={closureReason} maxLength={1000} onChange={event => setClosureReason(event.target.value)} /></label>
           <p>{canClose ? "شرایط بستن پرونده برقرار است." : data.status !== "ARRIVED_BEHIND_FENCE" && data.status !== "CLEARED" ? "ابتدا رسیدن پشت گمرک را ثبت کنید." : !data.clearanceResponsibility ? "ابتدا مسئول ترخیص را مشخص کنید." : !handover ? "ثبت تحویل مدارک برای بستن پرونده لازم است." : data.clearanceResponsibility === "COMPANY" ? "تکمیل ترخیص شرکت و وضعیت ترخیص‌شده لازم است." : ""}</p>
-          <button className="primary-button" disabled={caseBusy || !canClose} onClick={() => { if (window.confirm("پس از بستن، پرونده فقط‌خواندنی می‌شود. ادامه می‌دهید؟")) void caseAction("close", { reason: closureReason }); }}>بستن پرونده</button>
+          <Button type="button" disabled={caseBusy || !canClose} onClick={() => { if (window.confirm("پس از بستن، پرونده فقط‌خواندنی می‌شود. ادامه می‌دهید؟")) void caseAction("close", { reason: closureReason }); }}>بستن پرونده</Button>
         </>}
       </article>
-      <article className="details-card"><h2>سوابق مسئولیت، زمان تخمینی، محل پارک و تحویل مدارک</h2>
+      <article className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"><h2 className="font-bold text-slate-900">سوابق مسئولیت، زمان تخمینی، محل پارک و تحویل مدارک</h2>
         {[...data.clearanceResponsibilityHistory.map((h) => ({ ...h, kind: "مسئولیت ترخیص", at: h.occurredAt, detail: `${h.previousValue ?? "تعیین‌نشده"} ← ${h.newValue} · ${h.reason}` })), ...data.etaHistory.map((h) => ({ ...h, kind: "اصلاح زمان تخمینی", at: h.occurredAt, detail: `${date(h.previousValue)} ← ${date(h.newValue)}${h.reason ? ` · ${h.reason}` : ""}` })), ...data.parkingHistory.map((h) => ({ ...h, kind: "محل پارک", at: h.occurredAt, detail: `${h.previousValue ?? "ثبت اولیه"} ← ${h.newValue}${h.reason ? ` · ${h.reason}` : ""}` })), ...data.handovers.map((h) => ({ ...h, kind: "تحویل مدارک", at: h.createdAt, detail: `${h.recipientName} · ${date(h.handedOverAt)}` }))].map((h) => <p key={`${h.kind}-${h.id}`}>{h.kind}: {h.detail} · {date(h.at)} · {"actor" in h ? h.actor.fullName : h.createdBy.fullName}</p>)}
       </article>
-      <article className="details-card">
-        <h2>تاریخچه وضعیت</h2>
+      <article className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <h2 className="font-bold text-slate-900">تاریخچه وضعیت</h2>
         {history.length ? (
-          <ol className="timeline">
+          <ol className="grid gap-3 border-r-2 border-indigo-100 py-1 pe-5">
             {history.map((h) => (
-              <li key={h.id}>
-                <strong>{h.fromStatus ? `${labels[h.fromStatus] ?? h.fromStatus} ← ` : "شروع پرونده · "}{labels[h.toStatus] ?? h.toStatus}</strong>
-                <p>{date(h.occurredAt)} · {h.actor?.fullName ?? "کارمند نامشخص"}{h.reason ? ` · ${h.reason}` : ""}</p>
+              <li className="relative grid gap-1 text-sm before:absolute before:-end-[1.55rem] before:top-1.5 before:size-2 before:rounded-full before:bg-indigo-500" key={h.id}>
+                <strong className="text-slate-900">{h.fromStatus ? `${labels[h.fromStatus] ?? h.fromStatus} ← ` : "شروع پرونده · "}{labels[h.toStatus] ?? h.toStatus}</strong>
+                <p className="text-xs leading-6 text-slate-500">{date(h.occurredAt)} · {h.actor?.fullName ?? "کارمند نامشخص"}{h.reason ? ` · ${h.reason}` : ""}</p>
               </li>
             ))}
           </ol>
         ) : <p>تاریخچه‌ای ثبت نشده است.</p>}
       </article>
-      <article className="details-card">
-        <h2>مسیرهای حمل</h2>
+      <article className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <h2 className="font-bold text-slate-900">مسیرهای حمل</h2>
         {active && (
           <p>
             حمل فعلی: {active.mode === "SEA" ? (
               active.seaAssignment?.voyage?.id ? (
-                <Link className="text-link" href={`/voyages/${active.seaAssignment.voyage.id}`}>
+                <Link className="font-semibold text-indigo-700 hover:underline" href={`/voyages/${active.seaAssignment.voyage.id}`}>
                   سفر دریایی {active.seaAssignment.voyage.identifier}
                 </Link>
               ) : "سفر دریایی"
             ) : (
               active.roadAssignment?.trip?.id ? (
-                <Link className="text-link" href={`/carrier-trips/${active.roadAssignment.trip.id}`}>
+                <Link className="font-semibold text-indigo-700 hover:underline" href={`/carrier-trips/${active.roadAssignment.trip.id}`}>
                   سفر زمینی به {active.roadAssignment.trip.destination}
                 </Link>
               ) : "سفر زمینی"
@@ -618,15 +608,15 @@ function CaseDetails({ data, busy, onTransition }: CaseDetailsProps) {
           </p>
         )}
         {legs.length ? (
-          <ol className="timeline">
+          <ol className="grid gap-3 border-r-2 border-indigo-100 py-1 pe-5">
             {legs.map((leg) => (
-              <li key={leg.id}>
-                <strong>
+              <li className="relative grid gap-1 text-sm before:absolute before:-end-[1.55rem] before:top-1.5 before:size-2 before:rounded-full before:bg-indigo-500" key={leg.id}>
+                <strong className="text-slate-900">
                   {leg.mode === "SEA"
                     ? `دریایی · ${leg.seaAssignment?.voyage?.identifier ?? "نامشخص"}`
                     : `زمینی · ${leg.roadAssignment?.trip?.destination ?? "نامشخص"}`}
                 </strong>
-                <p>شروع: {date(leg.startedAt)} · پایان: {date(leg.endedAt)}</p>
+                <p className="text-xs leading-6 text-slate-500">شروع: {date(leg.startedAt)} · پایان: {date(leg.endedAt)}</p>
               </li>
             ))}
           </ol>

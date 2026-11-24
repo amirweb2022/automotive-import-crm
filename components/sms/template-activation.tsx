@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 export function SmsTemplateActivation({ id }: { id: string }) {
   const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
   async function activate() {
@@ -11,5 +12,5 @@ export function SmsTemplateActivation({ id }: { id: string }) {
     } catch { setError("ارتباط با سرور برقرار نشد. دوباره تلاش کنید."); }
     finally { setBusy(false); }
   }
-  return <div><button type="button" className="secondary-button" disabled={busy} onClick={() => void activate()}>{busy ? "در حال فعال‌سازی…" : "فعال‌سازی نسخه"}</button>{error && <p role="alert">{error}</p>}</div>;
+  return <div className="grid justify-items-start gap-2"><Button type="button" variant="secondary" loading={busy} onClick={() => void activate()}>{busy ? "در حال فعال‌سازی…" : "فعال‌سازی نسخه"}</Button>{error && <p role="alert" className="text-sm text-rose-700">{error}</p>}</div>;
 }

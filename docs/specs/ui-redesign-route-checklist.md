@@ -236,3 +236,24 @@ Requested inventory: 33 product routes (the 34th App Router page is framework-ow
 - **Remaining defects:** unknown until browser QA runs; none confirmed in this pass.
 - **OPEN DECISIONs:** no new product decision was introduced. Existing specification decisions remain as recorded in their source specs.
 - **Phase 7 status:** not complete. Browser QA remains outstanding; passing automated checks do not substitute for the requested browser matrix and workflow verification.
+
+### Full presentation rebuild implementation criteria (24 November 2026)
+
+The project owner authorized a complete reconstruction of the presentation layer across the application. Continue the approved Premium Indigo Minimal direction: Vazirmatn, Persian RTL, slate surfaces, indigo accents, accessible local shadcn/ui-style primitives, and reduced-motion-aware transitions. This supersedes the earlier “code migration completed” statement as the acceptance target; the Phase 7 browser gate remains applicable.
+
+#### Acceptance criteria
+
+- Rebuild product-facing page composition and shared UI presentation for login, the 33 product page routes, shared navigation/layout, and framework not-found styling.
+- Replace legacy screen-specific global CSS and presentation markup with the shared design system. Keep global CSS limited to resets, tokens, typography, and accessibility/reduced-motion foundations.
+- Preserve every route, workflow step and interaction path, form field and validation, state transition, permission check, API request/response, persistence operation, and customer SMS wording. Persian staff-facing labels and helper copy may be clarified without changing action semantics.
+- Preserve the existing dependency set and local component ownership; do not change database schema, migrations, services, API contracts, or authorization.
+- Maintain responsive behavior at 375, 768, 1024, and 1440 px; ensure RTL reading/layout order, accessible labels, keyboard operation, visible focus, semantic status text, and reduced-motion support.
+- Audit each route and its applicable loading, empty, success, error, and restricted states; browser acceptance must cover core existing workflows without using production data.
+
+#### Test and acceptance mapping
+
+- Shared primitives and form-control semantics: UI component tests.
+- Existing state, validation, authorization, API, and workflow behavior: retain and run existing unit/component/API tests; add regression coverage where presentation migration changes a tested interaction.
+- Route coverage: 33 product routes plus login and framework fallback in the route checklist; do not infer coverage from shared components alone.
+- Responsive/accessibility acceptance: authenticated browser review across all four listed widths, including keyboard/focus and existing dialog/Sheet/date-picker interactions, against an isolated test database.
+- Completion checks: typecheck, lint, full unit suite, production build, route/style audit, and scoped diff review. Browser acceptance remains open until an authenticated isolated environment is available.

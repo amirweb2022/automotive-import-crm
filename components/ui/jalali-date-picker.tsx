@@ -1,80 +1,42 @@
 "use client";
 
 import { useId, useState } from "react";
-import { DayPicker, faIR } from "@daypicker/persian";
-import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
-import { controlClassName } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import DatePicker, { type DateObject } from "react-multi-date-picker";
+import persian from "react-date-object/calendars/persian";
+import persian_fa from "react-date-object/locales/persian_fa";
+import { CalendarDays } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type Props = {
-  value?: string | null;
-  defaultValue?: string | null;
-  onChange?: (value: string | null) => void;
-  name?: string;
-  id?: string;
-  disabled?: boolean;
-  required?: boolean;
-  error?: boolean | string;
-  minDate?: string | Date;
-  maxDate?: string | Date;
-  clearable?: boolean;
-  placeholder?: string;
-  className?: string;
+  value?: string | null; defaultValue?: string | null; onChange?: (value: string | null) => void;
+  name?: string; id?: string; disabled?: boolean; required?: boolean; error?: boolean | string;
+  minDate?: string | Date; maxDate?: string | Date; clearable?: boolean; placeholder?: string; className?: string;
 };
 
-const persianNumber = new Intl.NumberFormat("fa-IR", { useGrouping: false });
-const monthFormat = new Intl.DateTimeFormat("fa-IR-u-ca-persian", { month: "long", calendar: "persian", timeZone: "UTC" });
-
-function parseDate(value?: string | Date | null): Date | undefined {
-  if (!value) return undefined;
-  if (value instanceof Date) return new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate(), 12));
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  if (!match) return undefined;
-  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12));
-  return date.getUTCFullYear() === Number(match[1]) && date.getUTCMonth() === Number(match[2]) - 1 && date.getUTCDate() === Number(match[3]) ? date : undefined;
-}
-
-function serializeDate(date: Date) {
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
-}
-
-function formatJalali(date?: Date) {
-  if (!date) return "";
-  const parts = new Intl.DateTimeFormat("en-US-u-ca-persian-nu-latn", { calendar: "persian", numberingSystem: "latn", timeZone: "UTC", year: "numeric", month: "numeric", day: "numeric" }).formatToParts(date);
-  const part = (type: string) => Number(parts.find((item) => item.type === type)?.value);
-  return `${persianNumber.format(part("year"))}/${persianNumber.format(part("month")).padStart(2, "۰")}/${persianNumber.format(part("day")).padStart(2, "۰")}`;
+function isoDate(value?: string | Date | null): string {
+  if (!value) return "";
+  const date = value instanceof Date ? value : new Date(`${value.slice(0, 10)}T12:00:00Z`);
+  return Number.isNaN(date.getTime()) ? "" : `${date.getUTCFullYear()}-${String(date.getUTCMonth()+1).padStart(2,"0")}-${String(date.getUTCDate()).padStart(2,"0")}`;
 }
 
 export function JalaliDatePicker({ value, defaultValue, onChange, name, id, disabled, required, error, minDate, maxDate, clearable = false, placeholder = "انتخاب تاریخ", className }: Props) {
   const generatedId = useId();
-  const triggerId = id ?? generatedId;
-  const [internal, setInternal] = useState<string | null>(defaultValue ?? null);
-  const selectedValue = value === undefined ? internal : value;
-  const selected = parseDate(selectedValue);
-  const [open, setOpen] = useState(false);
-  const [month, setMonth] = useState<Date>(() => selected ?? parseDate(minDate) ?? new Date());
+  const [internal, setInternal] = useState(defaultValue ?? "");
+  const current = value === undefined ? internal : value ?? "";
   const invalid = Boolean(error);
-  const change = (next: string | null) => {
+  const update = (date: DateObject | null) => {
+    const next = date ? isoDate(date.toDate()) : "";
     if (value === undefined) setInternal(next);
-    onChange?.(next);
+    onChange?.(next || null);
   };
-  return <div className={cn("w-full", className)} dir="rtl">
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button id={triggerId} type="button" aria-haspopup="dialog" aria-expanded={open} aria-controls={`${triggerId}-calendar`} aria-describedby={typeof error === "string" ? `${triggerId}-error` : undefined} disabled={disabled} className={cn(controlClassName, "relative text-start cursor-pointer pe-10 disabled:cursor-not-allowed", invalid && "border-rose-500 ring-4 ring-rose-100")}>
-          {selected ? formatJalali(selected) : <span className="text-slate-400">{placeholder}</span>}
-          <CalendarDays aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent id={`${triggerId}-calendar`} aria-label="انتخاب تاریخ" className="w-auto" dir="rtl">
-      <DayPicker mode="single" selected={selected} onSelect={(date) => { if (date) { change(serializeDate(date)); setMonth(date); setOpen(false); } }} month={month} onMonthChange={setMonth} locale={faIR} dir="rtl" numerals="arabext" weekStartsOn={6} startMonth={parseDate(minDate)} endMonth={parseDate(maxDate)} disabled={[...(minDate ? [{ before: parseDate(minDate)! }] : []), ...(maxDate ? [{ after: parseDate(maxDate)! }] : [])]} className="text-sm text-slate-700" classNames={{ root: "w-full", months: "flex flex-col", month: "space-y-3", month_caption: "relative flex h-9 items-center justify-center", caption_label: "text-sm font-semibold text-slate-900", nav: "flex items-center gap-1", button_previous: "absolute start-0 inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500", button_next: "absolute end-0 inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500", month_grid: "w-full border-collapse", weekdays: "flex", week: "mt-1 flex w-full", day: "size-9 p-0 text-center", day_button: "size-9 rounded-lg text-sm hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 aria-selected:bg-indigo-600 aria-selected:text-white", today: "font-bold text-indigo-700 underline decoration-indigo-300 underline-offset-4", outside: "text-slate-300", disabled: "cursor-not-allowed text-slate-300 line-through", selected: "bg-indigo-600 text-white" }} components={{ PreviousMonthButton: () => <ChevronRight className="size-4" aria-hidden="true" />, NextMonthButton: () => <ChevronLeft className="size-4" aria-hidden="true" /> }} />
-        {clearable && !required && <div className="mt-3 flex justify-between border-t border-slate-100 pt-3"><button type="button" data-testid="jalali-date-clear" className="rounded-md px-2 py-1 text-xs text-slate-600 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" onClick={() => { change(null); setOpen(false); }}><X className="me-1 inline size-3.5"/>پاک کردن</button><span className="text-xs text-slate-500">{monthFormat.format(month)}</span></div>}
-      </PopoverContent>
-    </Popover>
-    {name && <input type="hidden" name={name} value={selectedValue ?? ""} />}
-    {required && <input className="sr-only" tabIndex={-1} aria-hidden="true" type="text" value={selectedValue ?? ""} required onInvalid={(event) => { event.preventDefault(); document.getElementById(triggerId)?.focus(); }} />}
-    {typeof error === "string" && <p id={`${triggerId}-error`} className="mt-1.5 text-xs text-rose-700" role="alert">{error}</p>}
+  const [open, setOpen] = useState(false);
+  return <div dir="rtl" className={cn("relative w-full", className)}>
+    <DatePicker id={id ?? generatedId} value={current || ""} onChange={update} calendar={persian} locale={persian_fa} format="YYYY/MM/DD" calendarPosition="bottom-right" disabled={disabled} minDate={minDate || undefined} maxDate={maxDate || undefined} inputClass={cn("h-11 w-full rounded-xl border bg-white px-3 pe-10 text-sm text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 disabled:cursor-not-allowed disabled:bg-slate-100", invalid ? "border-rose-400 focus:ring-rose-100" : "border-slate-200")} containerClassName="w-full" placeholder={placeholder} required={required} aria-invalid={invalid} onOpen={() => { setOpen(true); }} onClose={() => { setOpen(false); }} render={(displayValue, openCalendar, handleValueChange) => <div className="relative flex items-center">
+      <input id={id ?? generatedId} type="text" dir="ltr" inputMode="numeric" autoComplete="off" value={displayValue} onChange={handleValueChange} onFocus={openCalendar} placeholder={placeholder} required={required} disabled={disabled} aria-invalid={invalid} aria-describedby={typeof error === "string" ? `${id ?? name ?? generatedId}-error` : undefined} className={cn("h-11 w-full rounded-xl border bg-white px-3 pe-10 text-sm text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 disabled:cursor-not-allowed disabled:bg-slate-100", invalid ? "border-rose-400 focus:ring-rose-100" : "border-slate-200")} />
+      <button type="button" aria-label="انتخاب تاریخ" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={openCalendar} className="absolute end-1 inline-flex size-9 items-center justify-center rounded-lg text-slate-500 hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"><CalendarDays aria-hidden="true" className="size-4" /></button>
+    </div>} />
+    {name && <input type="hidden" name={name} value={current} />}
+    {typeof error === "string" && <small role="alert" id={`${id ?? name ?? generatedId}-error`} className="mt-1 block text-xs text-rose-700">{error}</small>}
+    {open && clearable && !required && current && <button type="button" data-testid="jalali-date-clear" disabled={disabled} onClick={() => update(null)} className="absolute bottom-2 start-2 z-[101] rounded-md px-2 py-1 text-xs text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">پاک کردن تاریخ</button>}
   </div>;
 }
-

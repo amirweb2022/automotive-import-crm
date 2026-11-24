@@ -16,8 +16,8 @@ describe("vehicle import confirmation UI", () => {
     const file = new File(["xlsx"], "cars.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
     fireEvent.change(screen.getByLabelText(/XLSX/), { target: { files: [file] } });
     fireEvent.submit(screen.getByLabelText(/XLSX/).closest("form")!);
-    await waitFor(() => expect(screen.getByRole("button", { name: /1/ })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: /1/ }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /تأیید ورود/ })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /تأیید ورود/ }));
     await waitFor(() => expect(screen.getByRole("status")).toBeInTheDocument());
     await waitFor(() => expect(screen.getByText(/cars.xlsx/)).toBeInTheDocument());
   });

@@ -27,11 +27,11 @@ export function JalaliDateTimePicker({ name, value, defaultValue, onChange, requ
     }
   }
   function setValue(next: string) { if (value === undefined) setInternal(next); onChange?.(next); }
-  return <span className="jalali-picker relative block">
-    <input id={id} type="text" inputMode="numeric" dir="ltr" value={draft} onChange={(event) => update(event.target.value)} placeholder="۱۴۰۵-۰۱-۰۱T۱۲:۰۰" aria-invalid={Boolean(error)} aria-describedby={error ? `${id ?? name ?? "jalali"}-error` : undefined} required={required} className="pe-10" onInvalid={(event) => { if (!current) { setError("تاریخ و زمان الزامی است."); event.preventDefault(); } }} />
+  return <span className="relative block w-full">
+    <input id={id} type="text" inputMode="numeric" dir="ltr" value={draft} onChange={(event) => update(event.target.value)} placeholder="۱۴۰۵-۰۱-۰۱T۱۲:۰۰" aria-invalid={Boolean(error)} aria-describedby={error ? `${id ?? name ?? "jalali"}-error` : undefined} required={required} className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 pe-10 text-sm text-slate-900 shadow-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 aria-invalid:border-rose-500 aria-invalid:focus:ring-rose-100" onInvalid={(event) => { if (!current) { setError("تاریخ و زمان الزامی است."); event.preventDefault(); } }} />
     <CalendarDays aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
     {name && <input type="hidden" name={name} value={current} />}
-    {error && <small role="alert" id={`${id ?? name ?? "jalali"}-error`} className="field-error">{error}</small>}
+    {error && <small role="alert" id={`${id ?? name ?? "jalali"}-error`} className="mt-1 block text-xs leading-5 text-rose-700">{error}</small>}
   </span>;
 }
 

@@ -10,6 +10,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableRow } from "@/components/ui/table";
+import { PageContainer, PageHeader } from "@/components/ui/page-header";
 
 type Kind = "cases" | "voyages" | "carriers" | "trips";
 type CaseRow = Awaited<ReturnType<typeof transportService.listCases>>["items"][number];
@@ -133,19 +134,8 @@ export async function ListPage({
   const config = configs[kind];
 
   return (
-    <section className="mx-auto grid w-full max-w-7xl gap-6 px-4 py-6 sm:px-6 lg:px-8" dir="rtl">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-950">{config.title}</h1>
-          <p className="mt-2 text-sm text-slate-600">
-            مدیریت اطلاعات و سوابق عملیات حمل
-          </p>
-        </div>
-
-        <Link className="inline-flex min-h-10 items-center justify-center rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" href={config.href}>
-          {config.new}
-        </Link>
-      </div>
+    <PageContainer>
+      <PageHeader title={config.title} description="مدیریت اطلاعات و سوابق عملیات حمل" actions={<Link className="inline-flex min-h-11 items-center justify-center rounded-xl bg-indigo-700 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-200" href={config.href}>{config.new}</Link>} />
 
       <Card>
       <form className="flex flex-col gap-3 sm:flex-row sm:items-end" method="get">
@@ -243,7 +233,7 @@ export async function ListPage({
           )}
         </div>
       </div>
-    </section>
+    </PageContainer>
   );
 }
 
@@ -269,9 +259,9 @@ export async function DetailPage({
 
   if (!data) {
     return (
-      <section className="state-panel" dir="rtl">
-        <h1>مورد پیدا نشد</h1>
-        <Link href="/shipments">بازگشت</Link>
+      <section className="mx-auto grid w-full max-w-xl gap-3 rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm" dir="rtl">
+        <h1 className="text-xl font-bold text-slate-900">مورد پیدا نشد</h1>
+        <Link className="font-semibold text-indigo-700 hover:underline" href="/shipments">بازگشت</Link>
       </section>
     );
   }
@@ -296,27 +286,17 @@ export async function DetailPage({
   if (!("trips" in data)) return null;
 
   return (
-    <section className="vehicle-page" dir="rtl">
-      <div className="page-heading">
-        <div>
-          <p className="eyebrow">
-            <Link href="/carriers">
-              بازگشت به فهرست
-            </Link>
-          </p>
+    <PageContainer>
+      <PageHeader title={`حامل ${data.identifier}`} actions={<Link className="text-sm font-semibold text-indigo-700 hover:underline" href="/carriers">بازگشت به فهرست</Link>} />
 
-          <h1>حامل {data.identifier}</h1>
-        </div>
-      </div>
-
-      <article className="details-card">
-        <h2>سفرهای ثبت‌شده</h2>
+      <article className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <h2 className="text-base font-bold text-slate-900">سفرهای ثبت‌شده</h2>
 
         {data.trips.length ? (
           data.trips.map((trip) => (
             <p key={trip.id}>
               <Link
-                className="text-link"
+                className="font-semibold text-indigo-700 hover:underline"
                 href={`/carrier-trips/${trip.id}`}
               >
                 {trip.destination}
@@ -327,7 +307,7 @@ export async function DetailPage({
           <p>سفری ثبت نشده است.</p>
         )}
       </article>
-    </section>
+    </PageContainer>
   );
 }
 

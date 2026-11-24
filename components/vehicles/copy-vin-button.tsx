@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 
 export function CopyVinButton({ vin }: { vin: string }) {
   const [copied, setCopied] = useState(false);
@@ -13,5 +14,5 @@ export function CopyVinButton({ vin }: { vin: string }) {
       setCopied(false);
     }
   }
-  return <button type="button" className="copy-vin-button" onClick={copy} aria-label="کپی شماره شاسی" title="کپی شماره شاسی">{copied ? "کپی شد" : "کپی VIN"}</button>;
+  return <Button type="button" variant="secondary" size="sm" onClick={copy} aria-label="کپی شماره شاسی" title="کپی شماره شاسی">{copied ? "کپی شد" : "کپی VIN"}</Button>;
 }
