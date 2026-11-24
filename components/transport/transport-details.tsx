@@ -382,7 +382,7 @@ function SearchBox({ query, setQuery, search, busy, matches, selected, setSelect
       <h3>جست‌وجو و انتخاب پرونده‌های حمل</h3>
       <label className="form-field">
         شماره شاسی یا نام خودرو
-        <input value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => {
+        <Input value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => {
           if (e.key === "Enter") { e.preventDefault(); void search(); }
         }} />
       </label>
@@ -566,18 +566,18 @@ function CaseDetails({ data, busy, onTransition }: CaseDetailsProps) {
         {caseError && <p role="alert" className="form-alert">{caseError}</p>}{caseNotice && <p role="status">{caseNotice}</p>}
         {!closed && <>
           <label className="form-field">مسئول ترخیص<select value={responsibility} disabled={caseBusy} onChange={event => setResponsibility(event.target.value)}><option value="">انتخاب مسئول</option><option value="CUSTOMER">مشتری</option><option value="COMPANY">شرکت</option></select></label>
-          <label className="form-field">دلیل تعیین یا تغییر مسئول ترخیص<input value={etaReason} maxLength={1000} onChange={event => setEtaReason(event.target.value)} /></label>
+          <label className="form-field">دلیل تعیین یا تغییر مسئول ترخیص<Input value={etaReason} maxLength={1000} onChange={event => setEtaReason(event.target.value)} /></label>
           <button className="secondary-button" disabled={caseBusy || !responsibility || !etaReason.trim() || responsibility === data.clearanceResponsibility} onClick={() => void caseAction("clearance-responsibility", { responsibility, reason: etaReason })}>ثبت مسئول ترخیص</button>
           <label className="form-field">زمان تخمینی رسیدن (دستی)<JalaliDateTimePicker value={eta} onChange={setEta} /></label>
-          <label className="form-field">دلیل اصلاح زمان تخمینی (اختیاری)<input value={etaReason} maxLength={1000} onChange={event => setEtaReason(event.target.value)} /></label>
+          <label className="form-field">دلیل اصلاح زمان تخمینی (اختیاری)<Input value={etaReason} maxLength={1000} onChange={event => setEtaReason(event.target.value)} /></label>
           <button className="secondary-button" disabled={caseBusy || !eta} onClick={() => void caseAction("eta", { estimatedArrivalAt: eta, reason: etaReason })}>ثبت زمان تخمینی</button>
           {["ARRIVED_BEHIND_FENCE", "IN_CLEARANCE", "CLEARED"].includes(data.status) && <>
             <label className="form-field">محل پارک<textarea value={parkingValue} maxLength={500} onChange={event => setParkingValue(event.target.value)} /></label>
-            <label className="form-field">دلیل ثبت یا اصلاح محل پارک<input value={parkingReason} maxLength={1000} onChange={event => setParkingReason(event.target.value)} /></label>
+            <label className="form-field">دلیل ثبت یا اصلاح محل پارک<Input value={parkingReason} maxLength={1000} onChange={event => setParkingReason(event.target.value)} /></label>
             <button className="secondary-button" disabled={caseBusy || !parkingValue.trim() || (Boolean(latestParking) && !parkingReason.trim())} onClick={() => void caseAction("parking", { parkingLocation: parkingValue, reason: parkingReason })}>ثبت محل پارک</button>
           </>}
-          {!handover && <><h3>ثبت تحویل مدارک</h3><label className="form-field">نام تحویل‌گیرنده<input value={recipientName} maxLength={160} onChange={event => setRecipientName(event.target.value)} /></label><label className="form-field">تاریخ تحویل<JalaliDateTimePicker value={handoverAt} onChange={setHandoverAt} /></label><button className="secondary-button" disabled={caseBusy || !recipientName.trim() || !handoverAt} onClick={() => void caseAction("handover", { recipientName, handedOverAt: handoverAt })}>ثبت تحویل مدارک</button></>}
-          <label className="form-field">دلیل بستن پرونده (اختیاری)<input value={closureReason} maxLength={1000} onChange={event => setClosureReason(event.target.value)} /></label>
+          {!handover && <><h3>ثبت تحویل مدارک</h3><label className="form-field">نام تحویل‌گیرنده<Input value={recipientName} maxLength={160} onChange={event => setRecipientName(event.target.value)} /></label><label className="form-field">تاریخ تحویل<JalaliDateTimePicker value={handoverAt} onChange={setHandoverAt} /></label><button className="secondary-button" disabled={caseBusy || !recipientName.trim() || !handoverAt} onClick={() => void caseAction("handover", { recipientName, handedOverAt: handoverAt })}>ثبت تحویل مدارک</button></>}
+          <label className="form-field">دلیل بستن پرونده (اختیاری)<Input value={closureReason} maxLength={1000} onChange={event => setClosureReason(event.target.value)} /></label>
           <p>{canClose ? "شرایط بستن پرونده برقرار است." : data.status !== "ARRIVED_BEHIND_FENCE" && data.status !== "CLEARED" ? "ابتدا رسیدن پشت گمرک را ثبت کنید." : !data.clearanceResponsibility ? "ابتدا مسئول ترخیص را مشخص کنید." : !handover ? "ثبت تحویل مدارک برای بستن پرونده لازم است." : data.clearanceResponsibility === "COMPANY" ? "تکمیل ترخیص شرکت و وضعیت ترخیص‌شده لازم است." : ""}</p>
           <button className="primary-button" disabled={caseBusy || !canClose} onClick={() => { if (window.confirm("پس از بستن، پرونده فقط‌خواندنی می‌شود. ادامه می‌دهید؟")) void caseAction("close", { reason: closureReason }); }}>بستن پرونده</button>
         </>}

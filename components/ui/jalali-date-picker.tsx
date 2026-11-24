@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { DayPicker, faIR } from "@daypicker/persian";
 import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { controlClassName } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -53,34 +54,27 @@ export function JalaliDatePicker({ value, defaultValue, onChange, name, id, disa
   const selected = parseDate(selectedValue);
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState<Date>(() => selected ?? parseDate(minDate) ?? new Date());
-  const rootRef = useRef<HTMLDivElement>(null);
   const invalid = Boolean(error);
   const change = (next: string | null) => {
     if (value === undefined) setInternal(next);
     onChange?.(next);
   };
-  useEffect(() => {
-    if (!open) return;
-    const closeOnOutsidePointer = (event: PointerEvent) => {
-      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", closeOnOutsidePointer);
-    return () => document.removeEventListener("pointerdown", closeOnOutsidePointer);
-  }, [open]);
-
-  return <div ref={rootRef} className={cn("relative w-full", className)} dir="rtl">
-    <div className="relative">
-      <button id={triggerId} type="button" role="combobox" aria-haspopup="dialog" aria-expanded={open} aria-controls={`${triggerId}-calendar`} aria-invalid={invalid || undefined} disabled={disabled} aria-required={required || undefined} onClick={() => setOpen((current) => !current)} onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); if (event.key === "ArrowDown" && !open) { event.preventDefault(); setOpen(true); } }} className={cn(controlClassName, "text-start", "cursor-pointer", "pe-10", "disabled:cursor-not-allowed")}>
-        {selected ? formatJalali(selected) : <span className="text-slate-400">{placeholder}</span>}
-      </button>
-      <CalendarDays aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-    </div>
+  return <div className={cn("w-full", className)} dir="rtl">
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button id={triggerId} type="button" aria-haspopup="dialog" aria-expanded={open} aria-controls={`${triggerId}-calendar`} aria-describedby={typeof error === "string" ? `${triggerId}-error` : undefined} disabled={disabled} className={cn(controlClassName, "relative text-start cursor-pointer pe-10 disabled:cursor-not-allowed", invalid && "border-rose-500 ring-4 ring-rose-100")}>
+          {selected ? formatJalali(selected) : <span className="text-slate-400">{placeholder}</span>}
+          <CalendarDays aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent id={`${triggerId}-calendar`} aria-label="انتخاب تاریخ" className="w-auto" dir="rtl">
+      <DayPicker mode="single" selected={selected} onSelect={(date) => { if (date) { change(serializeDate(date)); setMonth(date); setOpen(false); } }} month={month} onMonthChange={setMonth} locale={faIR} dir="rtl" numerals="arabext" weekStartsOn={6} startMonth={parseDate(minDate)} endMonth={parseDate(maxDate)} disabled={[...(minDate ? [{ before: parseDate(minDate)! }] : []), ...(maxDate ? [{ after: parseDate(maxDate)! }] : [])]} className="text-sm text-slate-700" classNames={{ root: "w-full", months: "flex flex-col", month: "space-y-3", month_caption: "relative flex h-9 items-center justify-center", caption_label: "text-sm font-semibold text-slate-900", nav: "flex items-center gap-1", button_previous: "absolute start-0 inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500", button_next: "absolute end-0 inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500", month_grid: "w-full border-collapse", weekdays: "flex", week: "mt-1 flex w-full", day: "size-9 p-0 text-center", day_button: "size-9 rounded-lg text-sm hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 aria-selected:bg-indigo-600 aria-selected:text-white", today: "font-bold text-indigo-700 underline decoration-indigo-300 underline-offset-4", outside: "text-slate-300", disabled: "cursor-not-allowed text-slate-300 line-through", selected: "bg-indigo-600 text-white" }} components={{ PreviousMonthButton: () => <ChevronRight className="size-4" aria-hidden="true" />, NextMonthButton: () => <ChevronLeft className="size-4" aria-hidden="true" /> }} />
+        {clearable && !required && <div className="mt-3 flex justify-between border-t border-slate-100 pt-3"><button type="button" data-testid="jalali-date-clear" className="rounded-md px-2 py-1 text-xs text-slate-600 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" onClick={() => { change(null); setOpen(false); }}><X className="me-1 inline size-3.5"/>پاک کردن</button><span className="text-xs text-slate-500">{monthFormat.format(month)}</span></div>}
+      </PopoverContent>
+    </Popover>
     {name && <input type="hidden" name={name} value={selectedValue ?? ""} />}
-    {typeof error === "string" && <p className="mt-1.5 text-xs text-rose-700" role="alert">{error}</p>}
-    {open && <div id={`${triggerId}-calendar`} role="dialog" aria-label="انتخاب تاریخ" className="absolute end-0 top-[calc(100%+8px)] z-[100] rounded-xl border border-slate-200 bg-white p-3 shadow-lg" onKeyDown={(event) => { if (event.key === "Escape") { setOpen(false); document.getElementById(triggerId)?.focus(); } }}>
-      <DayPicker mode="single" selected={selected} onSelect={(date) => { if (date) { change(serializeDate(date)); setMonth(date); setOpen(false); document.getElementById(triggerId)?.focus(); } }} month={month} onMonthChange={setMonth} locale={faIR} dir="rtl" numerals="arabext" weekStartsOn={6} startMonth={parseDate(minDate)} endMonth={parseDate(maxDate)} disabled={[...(minDate ? [{ before: parseDate(minDate)! }] : []), ...(maxDate ? [{ after: parseDate(maxDate)! }] : [])]} className="text-sm text-slate-700" classNames={{ root: "w-full", months: "flex flex-col", month: "space-y-3", month_caption: "relative flex h-9 items-center justify-center", caption_label: "text-sm font-semibold text-slate-900", nav: "flex items-center gap-1", button_previous: "absolute start-0 inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500", button_next: "absolute end-0 inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500", month_grid: "w-full border-collapse", weekdays: "flex", week: "mt-1 flex w-full", day: "size-9 p-0 text-center", day_button: "size-9 rounded-lg text-sm hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 aria-selected:bg-indigo-600 aria-selected:text-white", today: "font-bold text-indigo-700 underline decoration-indigo-300 underline-offset-4", outside: "text-slate-300", disabled: "cursor-not-allowed text-slate-300 line-through", selected: "bg-indigo-600 text-white" }} components={{ PreviousMonthButton: () => <ChevronRight className="size-4" aria-hidden="true" />, NextMonthButton: () => <ChevronLeft className="size-4" aria-hidden="true" /> }} />
-      {clearable && !required && <div className="mt-3 flex justify-between border-t border-slate-100 pt-3"><button type="button" className="rounded-md px-2 py-1 text-xs text-slate-600 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" onClick={() => { change(null); setOpen(false); document.getElementById(triggerId)?.focus(); }}><X className="me-1 inline size-3.5"/>پاک کردن</button><span className="text-xs text-slate-500">{monthFormat.format(month)}</span></div>}
-    </div>}
+    {required && <input className="sr-only" tabIndex={-1} aria-hidden="true" type="text" value={selectedValue ?? ""} required onInvalid={(event) => { event.preventDefault(); document.getElementById(triggerId)?.focus(); }} />}
+    {typeof error === "string" && <p id={`${triggerId}-error`} className="mt-1.5 text-xs text-rose-700" role="alert">{error}</p>}
   </div>;
 }
 

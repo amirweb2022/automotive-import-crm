@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Input } from "@/components/ui/input";
 
 type Payload = Record<string, unknown>;
 const reports = [
@@ -52,14 +53,14 @@ export function ReportBrowser({ initialOverview }: { initialOverview?: Payload }
     <header className="page-heading"><div><p className="eyebrow">گزارش‌های عملیاتی</p><h1>داشبورد مدیریت</h1><p className="subtitle">آمار جاری پرونده‌ها و تحلیل مسیر عملیات</p></div><Link className="period-button" href="/shipments">فهرست پرونده‌ها</Link></header>
     <nav className="report-tabs" aria-label="گزارش‌ها">{reports.map(([value, label]) => <button key={value} className={report === value ? "active" : ""} aria-pressed={report === value} onClick={() => { setReport(value); setPage(1); setStageCursor(null); }}>{label}</button>)}</nav>
     <fieldset className="report-filters"><legend>فیلترهای گزارش</legend>
-      <label>از تاریخ (ISO)<input value={filters.from} onChange={event => updateFilter("from", event.target.value)} placeholder="2026-11-01T00:00:00Z" /></label>
-      <label>تا تاریخ (ISO)<input value={filters.to} onChange={event => updateFilter("to", event.target.value)} placeholder="2026-12-01T00:00:00Z" /></label>
+      <label>از تاریخ و زمان (ISO)<Input dir="ltr" value={filters.from} onChange={event => updateFilter("from", event.target.value)} placeholder="2026-11-01T00:00:00Z" /></label>
+      <label>تا تاریخ و زمان (ISO)<Input dir="ltr" value={filters.to} onChange={event => updateFilter("to", event.target.value)} placeholder="2026-12-01T00:00:00Z" /></label>
       <label>وضعیت فعلی<select value={filters.status} onChange={event => updateFilter("status", event.target.value)}><option value="">همه وضعیت‌ها</option>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <label>چرخه پرونده<select value={filters.lifecycle} onChange={event => updateFilter("lifecycle", event.target.value)}><option value="">همه پرونده‌ها</option><option value="OPEN">باز</option><option value="CLOSED">بسته</option></select></label>
-      <label>مقصد<input value={filters.destination} onChange={event => updateFilter("destination", event.target.value)} /></label>
-      <label>شناسه مشتری<input value={filters.customerId} onChange={event => updateFilter("customerId", event.target.value)} /></label>
-      <label>شناسه حامل<input value={filters.carrierId} onChange={event => updateFilter("carrierId", event.target.value)} /></label>
-      <label>شناسه سفر دریایی<input value={filters.voyageId} onChange={event => updateFilter("voyageId", event.target.value)} /></label>
+      <label>مقصد<Input value={filters.destination} onChange={event => updateFilter("destination", event.target.value)} /></label>
+      <label>شناسه مشتری<Input dir="ltr" value={filters.customerId} onChange={event => updateFilter("customerId", event.target.value)} /></label>
+      <label>شناسه حامل<Input dir="ltr" value={filters.carrierId} onChange={event => updateFilter("carrierId", event.target.value)} /></label>
+      <label>شناسه سفر دریایی<Input dir="ltr" value={filters.voyageId} onChange={event => updateFilter("voyageId", event.target.value)} /></label>
     </fieldset>
     {report === "stages" && <label className="report-window">بازه تحلیل
       <select value={windowDays} onChange={event => { setWindowDays(Number(event.target.value)); setPage(1); setStageCursor(null); }}><option value={30}>۳۰ روز</option><option value={90}>۹۰ روز</option><option value={180}>۱۸۰ روز</option><option value={365}>۳۶۵ روز</option></select>
@@ -67,7 +68,7 @@ export function ReportBrowser({ initialOverview }: { initialOverview?: Payload }
     {loading && <div className="report-state" role="status" aria-live="polite">در حال دریافت اطلاعات گزارش…</div>}
     {!loading && error && <div className="report-state report-error" role="alert"><p>{error}</p><button onClick={() => setRefreshKey(value => value + 1)}>تلاش دوباره</button></div>}
     {!loading && !error && report === "overview" && <>
-      <div className="report-metrics">{[["خودروهای ثبت‌شده", metrics?.vehicleCount], ["کل پرونده‌ها", metrics?.caseCount], ["پرونده‌های باز", metrics?.openCaseCount], ["پرونده‌های بسته", metrics?.closedCaseCount], ["بسته‌شده در ۳۰ روز", metrics?.recentlyClosedCaseCount]].map(([label, value]) => <article className="report-metric" key={String(label)}><span>{label}</span><strong>{persianNumber(value)}</strong><small>واحد: {String(label).includes("خودرو") ? "خودرو" : "پرونده"}</small></article>)}</div>
+      <div className="report-metrics">{[["خودروهای ثبت‌شده", metrics?.vehicleCount], ["کل پرونده‌ها", metrics?.caseCount], ["پرونده‌های باز", metrics?.openCaseCount], ["پرونده‌های بسته", metrics?.closedCaseCount], ["بسته‌شده در ۳۰ روز", metrics?.recentlyClosedCaseCount]].map(([label, value]) => <article className="report-metric" key={String(label)}><span>{String(label)}</span><strong>{persianNumber(value)}</strong><small>واحد: {String(label).includes("خودرو") ? "خودرو" : "پرونده"}</small></article>)}</div>
       <section className="report-panel"><h2>توزیع وضعیت فعلی پرونده‌های باز</h2>{distribution.length ? <div className="distribution-list">{distribution.map(item => <div className="distribution-row" key={item.status}><span>{statusLabels[item.status] ?? item.status}</span><div className="distribution-track" aria-hidden="true"><span style={{ width: `${item.percentage}%` }} /></div><strong>{persianNumber(item.caseCount)} پرونده</strong><small>{persianNumber(Math.round(item.percentage))}٪</small></div>)}</div> : <p className="report-empty">پرونده بازی برای نمایش وجود ندارد.</p>}</section>
       <section className="report-panel"><h2>ورود پس از زمان تخمینی</h2>{overdue.length ? <div className="report-list">{overdue.map(item => <Link key={String(item.shipmentCaseId)} href={`/shipments/${item.shipmentCaseId}`}><span>{String(item.label)}</span><strong>{statusLabels[String(item.status)] ?? String(item.status)}</strong></Link>)}</div> : <p className="report-empty">موردی برای پیگیری وجود ندارد.</p>}<p className="report-note">{persianNumber(payload?.overdueCount)} پرونده با ETA گذشته؛ نبود تأیید ورود به‌تنهایی اثبات نمی‌کند خودرو وارد نشده باشد.</p>
         {(payload?.overduePagination as { nextCursor?: string | null; hasMore?: boolean } | undefined)?.hasMore && <button className="secondary-button" onClick={() => {

@@ -24,4 +24,21 @@ Status: Authorized for implementation against the current repository state.
 
 Audit all application routes and shared modules, including dashboard, vehicles, customers, shipments, voyages, transport, clearance, costs/payments, reports, SMS, and employees. Keep instant-valued controls such as incurred/paid timestamps, ETA, transport milestones, and instant report filters on the existing date-time picker.
 
-OPEN DECISION: The repository has no installed Jalali calendar UI dependency. Before adding one, verify its maintenance and compatibility with installed React 19 / Next.js 16 and use its documented conversion support; do not implement conversion mathematics locally. Preserve each existing endpoint's date wire format.
+### Application migration checklist
+
+- [x] Dashboard and filters — report text filters use the shared `Input`; ISO instant filters retain their existing instant format and control behavior.
+- [x] Vehicles — vehicle search and vehicle forms use the shared `Input`; VIN direction, validation, and form registration are preserved.
+- [x] Customers — customer forms and customer relationship search use shared controls.
+- [x] Shipment cases — shipment forms and case search use shared controls; ETA and other milestones remain date-time values.
+- [x] Sea voyages — voyage forms and manifest search use shared controls; schedule fields remain date-time values.
+- [x] Land transport — transport forms and assignment search use shared controls; milestones and ETA remain date-time values.
+- [x] Customs clearance — clearance step, notes, and configuration text fields use shared controls.
+- [x] Costs and payments — financial text/numeric fields use shared controls; incurred and paid timestamps remain date-time values.
+- [x] Financial reports — VIN and report filters use shared controls; from/to filters remain timestamp filters.
+- [x] Operational reports — report text filters use shared controls; from/to ISO filters remain timestamp filters.
+- [x] SMS management — event search and template forms use shared controls.
+- [x] Employee management — employee text fields use shared controls; checkbox and select controls retain their semantics.
+
+Date-only migration result: no applicable date-only selection fields were present in application routes or reusable forms at the time of this migration. The JalaliDatePicker remains available as the shared control for future date-only fields. Existing date-time controls, read-only date displays, file upload, checkbox, and hidden payload inputs are intentional exceptions.
+
+OPEN DECISION: Confirm whether any future operational field should be modeled as a date-only value instead of an instant. Preserve each existing endpoint's date wire format; do not convert timestamp fields to date-only values as part of this migration.
