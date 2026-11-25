@@ -3,7 +3,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { paymentInput, costInput } from "./validation";
 
 describe("cost input precision", () => {
-  const cost = { categoryId: "cat", description: "Port", amount: "12.3401", currency: "USD", incurredAt: new Date() };
+  const cost = { categoryId: "cat", description: "Port", amount: "12.3401", currency: "USD", incurredAt: "2026-11-22" };
   it("accepts exact positive decimal values and rejects zero, negative and excess precision", () => {
     expect(costInput.safeParse(cost).success).toBe(true);
     for (const amount of ["0", "0.0000", "-1", "1.00001", "1.2x"]) expect(costInput.safeParse({ ...cost, amount }).success).toBe(false);
@@ -16,9 +16,10 @@ describe("cost input precision", () => {
     expect(total.minus(first).toFixed(4)).toBe("66.7668");
   });
   it("validates payment operation keys and amount", () => {
-    const payment = { amount: "1.2500", paidAt: "2026-11-22T10:00:00Z", idempotencyKey: "payment-operation-123" };
+    const payment = { amount: "1.2500", paidAt: "2026-11-22", idempotencyKey: "payment-operation-123" };
     expect(paymentInput.safeParse(payment).success).toBe(true);
     expect(paymentInput.safeParse({ ...payment, amount: "-2" }).success).toBe(false);
+    expect(paymentInput.safeParse({ ...payment, paidAt: "2026-11-22T10:00:00Z" }).success).toBe(false);
     expect(paymentInput.safeParse({ amount: "1", paidAt: new Date() }).success).toBe(false);
   });
 });

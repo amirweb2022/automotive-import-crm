@@ -2,6 +2,7 @@ import "server-only";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { FinanceQuery } from "./finance-validation";
+import { dateOnlyToDate } from "@/lib/date-only";
 
 const zero = () => new Prisma.Decimal(0);
 const add = (map: Map<string, Prisma.Decimal>, key: string, value: Prisma.Decimal) => map.set(key, (map.get(key) ?? zero()).plus(value));
@@ -10,7 +11,7 @@ function pageInfo(total: number, page: number, pageSize: number) {
   return { page, pageSize, total, totalPages, hasMore: page < totalPages, nextPage: page < totalPages ? page + 1 : null };
 }
 function whereFor(filters: FinanceQuery) {
-  const incurredAt = { ...(filters.from ? { gte: new Date(filters.from) } : {}), ...(filters.to ? { lt: new Date(filters.to) } : {}) };
+  const incurredAt = { ...(filters.from ? { gte: dateOnlyToDate(filters.from) } : {}), ...(filters.to ? { lte: dateOnlyToDate(filters.to) } : {}) };
   return {
     ...(filters.vehicleId ? { vehicleId: filters.vehicleId } : {}),
     ...(filters.vin || filters.customerId ? { vehicle: { ...(filters.vin ? { vin: filters.vin } : {}), ...(filters.customerId ? { customerRelationships: { some: { customerId: filters.customerId, endedAt: null } } } : {}) } } : {}),
@@ -74,7 +75,7 @@ export const financeService = {
   },
   async payments(filters: FinanceQuery) {
     const ids = await this.matchingCostIds({ ...filters, from: undefined, to: undefined });
-    const paymentWhere = { cost: { ...whereFor({ ...filters, from: undefined, to: undefined }), ...(ids ? { id: { in: ids } } : {}) }, ...(filters.from || filters.to ? { paidAt: { ...(filters.from ? { gte: new Date(filters.from) } : {}), ...(filters.to ? { lt: new Date(filters.to) } : {}) } } : {}) };
+  const paymentWhere = { cost: { ...whereFor({ ...filters, from: undefined, to: undefined }), ...(ids ? { id: { in: ids } } : {}) }, ...(filters.from || filters.to ? { paidAt: { ...(filters.from ? { gte: dateOnlyToDate(filters.from) } : {}), ...(filters.to ? { lte: dateOnlyToDate(filters.to) } : {}) } } : {}) };
     const grouped = await prisma.costPayment.groupBy({ by: ["vehicleCostId"], where: paymentWhere, _sum: { amount: true } });
     const currencies = new Map<string, Prisma.Decimal>();
     if (grouped.length) {

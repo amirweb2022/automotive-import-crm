@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Input } from "@/components/ui/input";
+import { JalaliDatePicker } from "@/components/ui/jalali-date-picker";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -63,8 +64,8 @@ export function ReportBrowser({ initialOverview }: { initialOverview?: Payload }
     <PageHeader eyebrow="گزارش‌های عملیاتی" title="داشبورد مدیریت" description="آمار جاری پرونده‌ها و تحلیل مسیر عملیات" actions={<><a className="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-100" href={`/api/reports/export?format=csv&${exportQuery}`}>خروجی CSV</a><a className="inline-flex min-h-10 items-center justify-center rounded-xl bg-indigo-700 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-200" href={`/api/reports/export?format=xlsx&${exportQuery}`}>خروجی Excel</a><Link className="inline-flex min-h-10 items-center justify-center rounded-xl px-4 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-100" href="/shipments">فهرست پرونده‌ها</Link></>} />
     <nav className="flex min-w-0 gap-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-sm" aria-label="گزارش‌ها">{reports.map(([value, label]) => <Button key={value} type="button" size="sm" variant={report === value ? "primary" : "ghost"} aria-pressed={report === value} onClick={() => { setReport(value); setPage(1); setStageCursor(null); }}>{label}</Button>)}</nav>
     <fieldset className="grid min-w-0 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4 sm:p-5"><legend className="px-2 text-sm font-bold text-slate-800">فیلترهای گزارش</legend>
-      <label className={fieldClass}>از تاریخ و زمان (ISO)<Input dir="ltr" value={filters.from} onChange={event => updateFilter("from", event.target.value)} placeholder="2026-11-01T00:00:00Z" /></label>
-      <label className={fieldClass}>تا تاریخ و زمان (ISO)<Input dir="ltr" value={filters.to} onChange={event => updateFilter("to", event.target.value)} placeholder="2026-12-01T00:00:00Z" /></label>
+      <label className={fieldClass}>از تاریخ<JalaliDatePicker value={filters.from} onChange={value => updateFilter("from", value ?? "")} /></label>
+      <label className={fieldClass}>تا تاریخ (شامل این روز)<JalaliDatePicker value={filters.to} onChange={value => updateFilter("to", value ?? "")} /></label>
       <label className={fieldClass}>وضعیت فعلی<select className={selectClass} value={filters.status} onChange={event => updateFilter("status", event.target.value)}><option value="">همه وضعیت‌ها</option>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <label className={fieldClass}>چرخه پرونده<select className={selectClass} value={filters.lifecycle} onChange={event => updateFilter("lifecycle", event.target.value)}><option value="">همه پرونده‌ها</option><option value="OPEN">باز</option><option value="CLOSED">بسته</option></select></label>
       <label className={fieldClass}>مقصد<Input value={filters.destination} onChange={event => updateFilter("destination", event.target.value)} /></label>

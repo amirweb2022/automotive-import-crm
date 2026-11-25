@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { JalaliDateTimePicker } from "@/components/jalali-date-time-picker";
+import { JalaliDatePicker } from "@/components/ui/jalali-date-picker";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -53,7 +53,7 @@ export function CreateFormClient({ kind, config }: { kind: FormKind; config: For
     } finally { setBusy(false); }
   }
   return <section className="mx-auto grid w-full max-w-3xl gap-5 px-4 py-6 sm:px-6" dir="rtl"><h1 className="text-2xl font-bold text-slate-950">{config.title}</h1><Card><form className="grid gap-5" onSubmit={submit} aria-busy={busy}>
-    {config.fields.map(([name,title,type]) => <label key={name} className="grid gap-2 text-sm font-medium text-slate-700"><span>{title}</span>{type === "textarea" ? <Textarea name={name} rows={4}/> : type === "select" || type === "responsibility" ? <Select name={name} required={type === "select"} defaultValue=""><option value="" disabled>یک گزینه انتخاب کنید</option>{(type === "responsibility" ? [{ value: "CUSTOMER", label: "مشتری" }, { value: "COMPANY", label: "شرکت" }] : destinations.map(value => ({ value, label: value }))).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select> : type === "datetime-local" ? <JalaliDateTimePicker name={name} required={!(kind === "cases" && name === "estimatedArrivalAt")}/> : <Input name={name} type={type || "text"} required={!(kind === "cases" && name === "clearanceResponsibility") && !(kind === "carriers" && name === "driverPhone")}/ >}{fieldErrors[name] && <span className="text-sm text-rose-700" role="alert">{fieldErrors[name]}</span>}</label>)}
+    {config.fields.map(([name,title,type]) => <label key={name} className="grid gap-2 text-sm font-medium text-slate-700"><span>{title}</span>{type === "textarea" ? <Textarea name={name} rows={4}/> : type === "select" || type === "responsibility" ? <Select name={name} required={type === "select"} defaultValue=""><option value="" disabled>یک گزینه انتخاب کنید</option>{(type === "responsibility" ? [{ value: "CUSTOMER", label: "مشتری" }, { value: "COMPANY", label: "شرکت" }] : destinations.map(value => ({ value, label: value }))).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select> : type === "date-only" ? <JalaliDatePicker name={name} required={!(kind === "cases" && name === "estimatedArrivalAt")}/> : <Input name={name} type={type || "text"} required={!(kind === "cases" && name === "clearanceResponsibility") && !(kind === "carriers" && name === "driverPhone")}/ >}{fieldErrors[name] && <span className="text-sm text-rose-700" role="alert">{fieldErrors[name]}</span>}</label>)}
     {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}<Button disabled={busy}>{busy ? "در حال ثبت…" : "ثبت اطلاعات"}</Button>
   </form></Card></section>;
 }

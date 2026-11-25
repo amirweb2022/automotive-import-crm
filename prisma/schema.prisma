@@ -163,7 +163,7 @@ model VehicleCost {
   description String @db.VarChar(500)
   amount Decimal @db.Decimal(20, 4)
   currency String @db.VarChar(3)
-  incurredAt DateTime @map("incurred_at") @db.Timestamptz(3)
+  incurredAt DateTime @map("incurred_at") @db.Date
   notes String? @db.Text
   createdById String @map("created_by_id") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -181,7 +181,7 @@ model CostPayment {
   id String @id @default(cuid())
   vehicleCostId String @map("vehicle_cost_id")
   amount Decimal @db.Decimal(20, 4)
-  paidAt DateTime @map("paid_at") @db.Timestamptz(3)
+  paidAt DateTime @map("paid_at") @db.Date
   reference String? @db.VarChar(160)
   notes String? @db.Text
   idempotencyKey String @map("idempotency_key") @db.VarChar(100)
@@ -239,7 +239,7 @@ model ShipmentCase {
   vehicleId String @map("vehicle_id")
   lifecycle ShipmentLifecycle @default(OPEN)
   status ShipmentStatus @default(RECEIVED_IN_DUBAI)
-  estimatedArrivalAt DateTime? @map("estimated_arrival_at") @db.Timestamptz(3)
+  estimatedArrivalAt DateTime? @map("estimated_arrival_at") @db.Date
   clearanceResponsibility ClearanceResponsibility? @map("clearance_responsibility")
   closedAt DateTime? @map("closed_at") @db.Timestamptz(3)
   closedById String? @map("closed_by_id") @db.Uuid
@@ -267,7 +267,7 @@ model DocumentHandover {
   id String @id @default(cuid())
   shipmentCaseId String @map("shipment_case_id")
   recipientName String @map("recipient_name") @db.VarChar(160)
-  handedOverAt DateTime @map("handed_over_at") @db.Timestamptz(3)
+  handedOverAt DateTime @map("handed_over_at") @db.Date
   notes String? @db.VarChar(1000)
   createdById String @map("created_by_id") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -295,8 +295,8 @@ model ClearanceResponsibilityHistory {
 model ShipmentEtaHistory {
   id String @id @default(cuid())
   shipmentCaseId String @map("shipment_case_id")
-  previousValue DateTime? @map("previous_value") @db.Timestamptz(3)
-  newValue DateTime @map("new_value") @db.Timestamptz(3)
+  previousValue DateTime? @map("previous_value") @db.Date
+  newValue DateTime @map("new_value") @db.Date
   reason String? @db.VarChar(1000)
   actorId String @map("actor_id") @db.Uuid
   occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
@@ -505,10 +505,10 @@ model SeaVoyage {
   vesselName String @map("vessel_name") @db.VarChar(160)
   originPort String @default("Dubai") @map("origin_port") @db.VarChar(120)
   destinationPort String @default("Bandar Lengeh") @map("destination_port") @db.VarChar(120)
-  estimatedDepartureAt DateTime @map("estimated_departure_at") @db.Timestamptz(3)
-  actualDepartureAt DateTime? @map("actual_departure_at") @db.Timestamptz(3)
-  estimatedArrivalAt DateTime @map("estimated_arrival_at") @db.Timestamptz(3)
-  actualArrivalAt DateTime? @map("actual_arrival_at") @db.Timestamptz(3)
+  estimatedDepartureAt DateTime @map("estimated_departure_at") @db.Date
+  actualDepartureAt DateTime? @map("actual_departure_at") @db.Date
+  estimatedArrivalAt DateTime @map("estimated_arrival_at") @db.Date
+  actualArrivalAt DateTime? @map("actual_arrival_at") @db.Date
   notes String? @db.Text
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -536,10 +536,10 @@ model CarrierTrip {
   carrierId String @map("carrier_id")
   origin String @default("Bandar Lengeh") @db.VarChar(120)
   destination String @db.VarChar(120)
-  plannedDepartureAt DateTime @map("planned_departure_at") @db.Timestamptz(3)
-  actualDepartureAt DateTime? @map("actual_departure_at") @db.Timestamptz(3)
-  estimatedArrivalAt DateTime @map("estimated_arrival_at") @db.Timestamptz(3)
-  actualArrivalAt DateTime? @map("actual_arrival_at") @db.Timestamptz(3)
+  plannedDepartureAt DateTime @map("planned_departure_at") @db.Date
+  actualDepartureAt DateTime? @map("actual_departure_at") @db.Date
+  estimatedArrivalAt DateTime @map("estimated_arrival_at") @db.Date
+  actualArrivalAt DateTime? @map("actual_arrival_at") @db.Date
   parkingLocation String? @map("parking_location") @db.VarChar(500)
   notes String? @db.Text
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)

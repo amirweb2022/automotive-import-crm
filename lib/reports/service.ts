@@ -3,6 +3,7 @@ import "server-only";
 import { ShipmentStatus } from "@/generated/prisma/client";
 
 import { prisma } from "@/lib/prisma";
+import { dateOnlyToDate, tehranDateBounds, tehranDateTimeRange } from "@/lib/date-only";
 import type { Prisma } from "@/generated/prisma/client";
 
 import { isArrivalOverdue, stageObservations, summarizeStages, windowStageObservations } from "./analytics";
@@ -39,7 +40,7 @@ function caseWhere(filters: ReportQuery): Prisma.ShipmentCaseWhereInput {
 
     ] } : {}),
 
-    ...((filters.from || filters.to) ? { statusHistory: { some: { occurredAt: { ...(filters.from ? { gte: new Date(filters.from) } : {}), ...(filters.to ? { lt: new Date(filters.to) } : {}) } } } } : {}),
+    ...((filters.from || filters.to) ? { statusHistory: { some: { occurredAt: tehranDateTimeRange(filters.from, filters.to) } } } : {}),
 
   };
 
@@ -305,9 +306,9 @@ export const reportsService = {
 
   async getStages(filters: ReportQuery, now = new Date()) {
 
-    const to = filters.to ? new Date(filters.to) : now;
+    const to = filters.to ? tehranDateBounds(undefined, filters.to).toExclusive! : now;
 
-    const from = filters.from ? new Date(filters.from) : new Date(to.getTime() - filters.windowDays * 86400_000);
+    const from = filters.from ? tehranDateBounds(filters.from).from! : new Date(to.getTime() - filters.windowDays * 86400_000);
 
     const stageFilters = { ...filters, from: undefined, to: undefined };
 
@@ -355,7 +356,7 @@ export const reportsService = {
 
   async getSea(filters: ReportQuery) {
 
-    const milestone = { ...(filters.from ? { gte: new Date(filters.from) } : {}), ...(filters.to ? { lt: new Date(filters.to) } : {}) };
+    const milestone = { ...(filters.from ? { gte: dateOnlyToDate(filters.from) } : {}), ...(filters.to ? { lte: dateOnlyToDate(filters.to) } : {}) };
 
     const where = { ...(filters.voyageId ? { id: filters.voyageId } : {}), ...(filters.destination ? { destinationPort: filters.destination } : {}), ...((filters.from || filters.to) ? { OR: [{ actualDepartureAt: milestone }, { actualArrivalAt: milestone }, { AND: [{ actualDepartureAt: null }, { actualArrivalAt: null }, { estimatedDepartureAt: milestone }] }] } : {}), assignments: { some: { removedAt: null, shipmentCase: { ...(filters.status ? { status: filters.status as ShipmentStatus } : {}), ...(filters.lifecycle ? { lifecycle: filters.lifecycle } : {}) }, ...(filters.customerId ? { vehicle: { customerRelationships: { some: { customerId: filters.customerId, endedAt: null } } } } : {}) } } };
 
@@ -369,7 +370,7 @@ export const reportsService = {
 
   async getLand(filters: ReportQuery) {
 
-    const milestone = { ...(filters.from ? { gte: new Date(filters.from) } : {}), ...(filters.to ? { lt: new Date(filters.to) } : {}) };
+    const milestone = { ...(filters.from ? { gte: dateOnlyToDate(filters.from) } : {}), ...(filters.to ? { lte: dateOnlyToDate(filters.to) } : {}) };
 
     const where = { ...(filters.destination ? { destination: filters.destination } : {}), ...(filters.carrierId ? { carrierId: filters.carrierId } : {}), ...((filters.from || filters.to) ? { OR: [{ actualDepartureAt: milestone }, { actualArrivalAt: milestone }, { AND: [{ actualDepartureAt: null }, { actualArrivalAt: null }, { plannedDepartureAt: milestone }] }] } : {}), assignments: { some: { removedAt: null, shipmentCase: { ...(filters.status ? { status: filters.status as ShipmentStatus } : {}), ...(filters.lifecycle ? { lifecycle: filters.lifecycle } : {}) }, ...(filters.customerId ? { vehicle: { customerRelationships: { some: { customerId: filters.customerId, endedAt: null } } } } : {}) } } };
 
@@ -383,7 +384,7 @@ export const reportsService = {
 
   async getClearance(filters: ReportQuery) {
 
-    const clearanceWhere = { ...(filters.lifecycle ? { lifecycle: filters.lifecycle } : {}), ...(filters.customerId ? { vehicle: { customerRelationships: { some: { customerId: filters.customerId, endedAt: null } } } } : {}), status: { in: filters.status ? [filters.status as ShipmentStatus] : ["ARRIVED_BEHIND_FENCE", "IN_CLEARANCE", "CLEARED"] as ShipmentStatus[] }, ...((filters.from || filters.to) ? { clearanceProcess: { is: { startedAt: { ...(filters.from ? { gte: new Date(filters.from) } : {}), ...(filters.to ? { lt: new Date(filters.to) } : {}) } } } } : {}) };
+    const clearanceWhere = { ...(filters.lifecycle ? { lifecycle: filters.lifecycle } : {}), ...(filters.customerId ? { vehicle: { customerRelationships: { some: { customerId: filters.customerId, endedAt: null } } } } : {}), status: { in: filters.status ? [filters.status as ShipmentStatus] : ["ARRIVED_BEHIND_FENCE", "IN_CLEARANCE", "CLEARED"] as ShipmentStatus[] }, ...((filters.from || filters.to) ? { clearanceProcess: { is: { startedAt: tehranDateTimeRange(filters.from, filters.to) } } } : {}) };
 
     const [total, items] = await Promise.all([prisma.shipmentCase.count({ where: clearanceWhere }), prisma.shipmentCase.findMany({ where: clearanceWhere, include: { vehicle: { select: { vin: true, manufacturer: true, model: true } }, clearanceProcess: { include: { assignedEmployee: { select: { fullName: true } }, steps: { where: { isRequired: true }, orderBy: { sortOrder: "asc" } } } }, handovers: { select: { handedOverAt: true } } }, orderBy: { updatedAt: "desc" }, skip: (filters.page - 1) * filters.pageSize, take: filters.pageSize })]);
 

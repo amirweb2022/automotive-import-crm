@@ -1,11 +1,10 @@
 import { z } from "zod";
-
-const dateValue = z.string().datetime({ offset: true });
+import { dateOnlyToDate, dateOnlyText } from "@/lib/date-only";
 
 export const reportQuerySchema = z.object({
   report: z.enum(["overview", "shipments", "delays", "stages", "sea", "land", "clearance"]).default("overview"),
-  from: dateValue.optional(),
-  to: dateValue.optional(),
+  from: dateOnlyText.optional(),
+  to: dateOnlyText.optional(),
   windowDays: z.coerce.number().int().min(1).max(365).default(30),
   status: z.string().optional(),
   lifecycle: z.enum(["OPEN", "CLOSED"]).optional(),
@@ -23,9 +22,9 @@ export const reportQuerySchema = z.object({
     context.addIssue({ code: "custom", path: ["status"], message: "Unknown shipment status" });
   }
   if (value.from && value.to) {
-    const from = Date.parse(value.from);
-    const to = Date.parse(value.to);
-    if (to <= from) context.addIssue({ code: "custom", path: ["to"], message: "The end of the interval must follow its start" });
+    const from = dateOnlyToDate(value.from).getTime();
+    const to = dateOnlyToDate(value.to).getTime();
+    if (to < from) context.addIssue({ code: "custom", path: ["to"], message: "The end date cannot precede the start date" });
     if (to - from > 365 * 24 * 60 * 60 * 1000) context.addIssue({ code: "custom", path: ["to"], message: "Date interval cannot exceed 365 days" });
   }
   const voyageReports = ["overview", "shipments", "delays", "stages", "sea"];

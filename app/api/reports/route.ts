@@ -1,6 +1,7 @@
 import { authorized, transportErrorResponse } from "@/lib/transport/http";
 import { reportsService } from "@/lib/reports/service";
 import { toReportQuery } from "@/lib/reports/validation";
+import { dateOnlyResponseValue } from "@/lib/date-only-response";
 
 export async function GET(request: Request) {
   const auth = await authorized(request);
@@ -14,7 +15,7 @@ export async function GET(request: Request) {
       : query.report === "sea" ? await reportsService.getSea(query)
       : query.report === "land" ? await reportsService.getLand(query)
       : await reportsService.getClearance(query);
-    return Response.json({ data }, { headers: { "Cache-Control": "private, no-store" } });
+    return Response.json({ data: dateOnlyResponseValue(data) }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     return transportErrorResponse(error);
   }

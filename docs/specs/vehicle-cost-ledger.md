@@ -8,7 +8,7 @@ Scope: PRD P5-01 through P5-03 and FR-08. The user-provided Phase 7 request supp
 
 ## Date input and timezone compatibility
 
-Cost incurred and payment dates are absolute timestamps, not date-only values. The UI uses the shared Jalali date-time control and interprets entered wall-clock values in `Asia/Tehran`, converting them to ISO 8601 instants. This removes the prior browser-local input conversion and UTC-sliced edit default while preserving canonical stored instants and the API payload format. See [UI redesign route checklist](ui-redesign-route-checklist.md) for the full date-time field audit. Existing timestamps retain their instant when loaded into the editor.
+Cost incurred and payment dates are date-only values. APIs use ISO Gregorian `YYYY-MM-DD`; staff select them in the shared Persian Jalali date picker. PostgreSQL stores them as `DATE`. Existing timestamps migrate to their `Asia/Tehran` calendar date. Payment idempotency replay compares canonical amount/date/reference/notes so existing keys remain usable after timestamp precision is removed.
 
 Input monetary values are decimal strings. Arithmetic, comparison, aggregation, and display grouping avoid JavaScript floating point. `UNPAID`, `PARTIALLY_PAID`, and `PAID` derive from payment sums. Vehicle balances are grouped per currency. No exchange conversion or online payment processing exists.
 

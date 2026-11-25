@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { dateOnly } from "@/lib/date-only";
 
-const date = z.coerce.date();
+const date = dateOnly;
 const notes = z.string().trim().max(5000).optional().transform((v) => v || null);
 export const destinations = ["Jolfa", "Amirabad", "Bandar Anzali", "Khorramshahr", "Kish", "Qeshm"] as const;
 export const statusValues = ["RECEIVED_IN_DUBAI", "LOADED_ON_VESSEL", "AT_SEA", "UNLOADED_AT_LENGEH", "WAITING_FOR_CARRIER", "IN_TRANSIT_TO_DESTINATION", "ARRIVED_BEHIND_FENCE", "IN_CLEARANCE", "CLEARED"] as const;

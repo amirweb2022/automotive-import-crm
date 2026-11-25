@@ -35,6 +35,54 @@
   color: #312e81;
 }
 
+.rmdp-wrapper {
+  z-index: 120 !important;
+  width: max-content;
+  max-width: min(calc(100vw - 2rem), 22rem);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--foreground);
+  box-shadow: var(--shadow-card);
+}
+
+.rmdp-calendar,
+.rmdp-day-picker,
+.rmdp-top-class {
+  width: 100%;
+  min-width: 17rem;
+  background: var(--surface);
+}
+
+.rmdp-calendar { padding: 0.75rem; }
+.rmdp-header { margin-bottom: 0.75rem; }
+.rmdp-header-values { color: var(--foreground); font-weight: 700; }
+.rmdp-header-values span { border-radius: 0.5rem; padding: 0.25rem; }
+.rmdp-header-values span:focus-visible,
+.rmdp-arrow-container:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.rmdp-arrow-container { display: grid; min-width: 2rem; min-height: 2rem; place-items: center; border-radius: 0.5rem; color: var(--primary); cursor: pointer; }
+.rmdp-arrow-container:hover { background: var(--primary-soft); }
+.rmdp-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.rmdp-week-day { display: grid; min-width: 0; min-height: 2.25rem; place-items: center; color: var(--muted); font-size: 0.75rem; font-weight: 600; }
+.rmdp-day { display: grid; min-width: 0; min-height: 2.5rem; place-items: center; border-radius: 0.6rem; color: var(--foreground); cursor: pointer; }
+.rmdp-day > span { display: grid; width: 2.1rem; height: 2.1rem; place-items: center; border-radius: 0.6rem; }
+.rmdp-day:hover:not(.rmdp-disabled):not(.rmdp-day-hidden) { background: var(--primary-soft); color: var(--primary); }
+.rmdp-day[tabindex="0"]:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.rmdp-day.rmdp-today:not(.rmdp-selected) > span { box-shadow: inset 0 0 0 1px var(--primary); }
+.rmdp-day.rmdp-selected > span { background: var(--primary); color: white; font-weight: 700; }
+.rmdp-day.rmdp-disabled { color: #94a3b8; cursor: not-allowed; }
+.rmdp-day.rmdp-day-hidden { visibility: hidden; }
+
+@media (max-width: 22rem) {
+  .rmdp-calendar,
+  .rmdp-day-picker,
+  .rmdp-top-class { min-width: 0; }
+  .rmdp-calendar { padding: 0.5rem; }
+  .rmdp-day { min-height: 2.2rem; }
+  .rmdp-day > span { width: 1.9rem; height: 1.9rem; }
+}
+
 @layer base {
   *,
   *::before,

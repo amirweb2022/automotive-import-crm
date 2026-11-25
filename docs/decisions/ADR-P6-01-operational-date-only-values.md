@@ -1,0 +1,3 @@
+# Operational Dates Are Date-Only Values
+
+Staff-entered operational dates are stored and exchanged as ISO Gregorian `YYYY-MM-DD` values and presented with the Persian Jalali calendar. Existing operational timestamps are migrated to the calendar date they represented in `Asia/Tehran`; retaining their times would preserve an unrequested precision and make the same business date vary by browser timezone. System-generated audit timestamps remain timezone-aware instants so event ordering and attribution retain their precision. Report date bounds are inclusive calendar dates; when a report filters audit instants, each bound covers the corresponding full `Asia/Tehran` day.

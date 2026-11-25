@@ -52,9 +52,9 @@ const dt = (date: Date | string | null | undefined) =>
   date
     ? new Intl.DateTimeFormat("fa-IR", {
         dateStyle: "medium",
-        timeZone: "Asia/Tehran",
+        timeZone: "UTC",
       calendar: "persian",
-      }).format(new Date(date))
+      }).format(new Date(`${date instanceof Date ? date.toISOString().slice(0, 10) : date.slice(0, 10)}T12:00:00Z`))
     : "—";
 
 const configs = {
@@ -313,10 +313,10 @@ export async function DetailPage({
 
 export function CreateForm({ kind }: { kind: Kind }) {
   const forms = {
-    cases: { title: "ایجاد پرونده حمل", endpoint: "/api/shipment-cases", fields: [["vehicleId", "شناسه خودروی موردنظر"], ["estimatedArrivalAt", "تاریخ تخمینی رسیدن", "datetime-local"], ["clearanceResponsibility", "مسئول ترخیص (اختیاری)", "responsibility"], ["notes", "توضیحات", "textarea"]] },
-    voyages: { title: "ایجاد سفر دریایی", endpoint: "/api/voyages", fields: [["identifier", "شناسه سفر"], ["vesselName", "نام شناور"], ["estimatedDepartureAt", "تاریخ تخمینی حرکت", "datetime-local"], ["estimatedArrivalAt", "تاریخ تخمینی رسیدن", "datetime-local"], ["notes", "توضیحات", "textarea"]] },
+    cases: { title: "ایجاد پرونده حمل", endpoint: "/api/shipment-cases", fields: [["vehicleId", "شناسه خودروی موردنظر"], ["estimatedArrivalAt", "تاریخ تخمینی رسیدن", "date-only"], ["clearanceResponsibility", "مسئول ترخیص (اختیاری)", "responsibility"], ["notes", "توضیحات", "textarea"]] },
+    voyages: { title: "ایجاد سفر دریایی", endpoint: "/api/voyages", fields: [["identifier", "شناسه سفر"], ["vesselName", "نام شناور"], ["estimatedDepartureAt", "تاریخ تخمینی حرکت", "date-only"], ["estimatedArrivalAt", "تاریخ تخمینی رسیدن", "date-only"], ["notes", "توضیحات", "textarea"]] },
     carriers: { title: "ایجاد خودروبر", endpoint: "/api/carriers", fields: [["identifier", "شناسه خودروبر"], ["registrationPlate", "شماره پلاک"], ["driverName", "نام راننده"], ["driverPhone", "شماره تماس راننده"], ["capacity", "ظرفیت خودروبر"], ["notes", "توضیحات", "textarea"]] },
-    trips: { title: "ایجاد سفر زمینی", endpoint: "/api/carrier-trips", fields: [["carrierId", "شناسه خودروبر"], ["destination", "مقصد", "select"], ["plannedDepartureAt", "تاریخ برنامه‌ریزی‌شده حرکت", "datetime-local"], ["estimatedArrivalAt", "تاریخ تخمینی رسیدن", "datetime-local"], ["notes", "توضیحات", "textarea"]] },
+    trips: { title: "ایجاد سفر زمینی", endpoint: "/api/carrier-trips", fields: [["carrierId", "شناسه خودروبر"], ["destination", "مقصد", "select"], ["plannedDepartureAt", "تاریخ برنامه‌ریزی‌شده حرکت", "date-only"], ["estimatedArrivalAt", "تاریخ تخمینی رسیدن", "date-only"], ["notes", "توضیحات", "textarea"]] },
   } as const;
   return <CreateFormClient kind={kind} config={forms[kind]} />;
 }

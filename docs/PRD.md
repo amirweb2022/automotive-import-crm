@@ -77,7 +77,7 @@ Suggested entities: Vehicle, VehicleCase, Party, PartyRole, OwnershipHistory, Cu
 
 ## 8. Nonfunctional Requirements and Security
 
-- Persian-first RTL UI; dates may be displayed in Jalali format while stored in timezone-aware canonical timestamps; use consistent number formatting.
+- Persian-first RTL UI; staff-entered operational dates use ISO Gregorian date-only values and may be displayed in Jalali format. System audit timestamps remain timezone-aware canonical timestamps; use consistent number formatting.
 - Accessible contrast, keyboard navigation, visible focus, clear error messages, large click targets, and responsive layouts.
 - Secure remote access over HTTPS; hashed passwords, secure session cookies, CSRF protections where applicable, rate limits, least-privilege administrative functions.
 - Database transactions for grouped writes; indexes on VIN, active status, destination, voyage, and timestamps.

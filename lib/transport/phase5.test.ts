@@ -6,12 +6,12 @@ describe("shipment handover and closure validation", () => {
     expect(responsibilitySchema.safeParse({ responsibility: "CUSTOMER", reason: "" }).success).toBe(false);
     expect(responsibilitySchema.safeParse({ responsibility: "COMPANY", reason: "تصمیم مشتری" }).success).toBe(true);
   });
-  it("requires a recipient and timestamp for document handover", () => {
+  it("requires a recipient and date for document handover", () => {
     expect(handoverSchema.safeParse({ recipientName: "", handedOverAt: "" }).success).toBe(false);
-    expect(handoverSchema.safeParse({ recipientName: "نماینده", handedOverAt: "2026-11-22T10:00:00Z" }).success).toBe(true);
+    expect(handoverSchema.safeParse({ recipientName: "نماینده", handedOverAt: "2026-11-22" }).success).toBe(true);
   });
   it("validates ETA, parking, and optional closure reason contracts", () => {
-    expect(etaSchema.safeParse({ estimatedArrivalAt: "2026-12-01T10:00:00Z" }).success).toBe(true);
+    expect(etaSchema.safeParse({ estimatedArrivalAt: "2026-12-01" }).success).toBe(true);
     expect(parkingSchema.safeParse({ parkingLocation: "محوطه ۲" }).success).toBe(true);
     expect(parkingSchema.safeParse({ parkingLocation: " " }).success).toBe(false);
     expect(closeCaseSchema.safeParse({}).success).toBe(true);

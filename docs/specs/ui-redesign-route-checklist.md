@@ -1,4 +1,4 @@
-﻿# UI Redesign Route Checklist
+# UI Redesign Route Checklist
 
 > **Historical note (23 November 2026):** The Phase 3 entries below document the earlier ClearOps-focused redesign. They are not evidence that the subsequently approved Premium Indigo Minimal requirements were implemented. The audit and implementation status for that approval is recorded in the addendum at the end of this file.
 
@@ -25,59 +25,59 @@ The App Router contains 34 `page.tsx` files: 33 product routes and the framework
 | `/carriers`, `/carriers/new`, `/carriers/[id]` | Carrier records | Focused pass through shared transport list/form/detail hierarchy, search, empty state, responsive table and control feedback |
 | `/clearance`, `/clearance/[id]`, `/clearance/settings` | Customs clearance | Phase 2 implementation complete: searchable/filterable process list, eligible start actions, step-by-step status and required-step completion guard, assigned responsibility, progress, dates and activity history; removed duplicate responsibility/handover summary. Business rules retained. Browser/staff visual review remains deferred. |
 | `/cost-categories` | Cost categories | Focused pass: labeled hierarchy, active/inactive visibility, responsive add/edit panels, pending/success/error and empty states |
-| `/reports`, `/reports/finance` | Reports | Focused pass: Jalali Tehran date-time filters serialized to existing ISO instants, event-date semantics and exclusive upper-bound labels, KPI/report hierarchy, exact decimal display grouping, accessible status states, responsive tables and exports; report-specific staff visual review remains deferred |
+| `/reports`, `/reports/finance` | Reports | Focused pass: Jalali date-only filters use ISO Gregorian values and inclusive end dates, operational reports expand bounds to full Tehran days for audit instants, KPI/report hierarchy, exact decimal display grouping, accessible status states, responsive tables and exports; report-specific staff visual review remains deferred |
 | `/sms`, `/sms/[id]`, `/sms/templates` | SMS management | Focused pass: Persian event/status labels, explicit queued-not-sent state, message snapshot, attempt feedback, readable template table/form, active version badges, responsive layout and network/error feedback; no provider call or retry behavior added |
 | `/employees`, `/employees/new`, `/employees/[id]` | Employee management | Focused pass: Persian hierarchy, search/result/empty feedback, role and active-state badges, Jalali account dates, form validation and network feedback, guarded busy states, detail identity and status summary; staff visual review remains deferred |
 | `/_not-found` | Utility fallback | Framework-owned; global RTL/font/focus only |
 ## Timestamp field semantics
 
-All migrated fields are timestamps, not date-only values. API inputs remain ISO 8601 instants. Staff enter/display Jalali calendar date and time interpreted in `Asia/Tehran`; the converter uses IANA timezone rules and is independent of browser timezone.
+Operational dates use ISO Gregorian `YYYY-MM-DD` API/storage values and Jalali calendar selection/display. Audit timestamps remain instants. Report date filters are inclusive; filters on audit instants cover complete `Asia/Tehran` calendar days.
 
 | Field | Route/control | Semantics | API contract |
 | --- | --- | --- | --- |
-| Shipment ETA | `/shipments/new`, shipment detail | Planned absolute instant entered as Tehran wall-clock | ISO timestamp to shipment case API |
-| Voyage estimated departure/arrival | `/voyages/new` | Planned absolute instants entered as Tehran wall-clock | ISO timestamps to voyage API |
-| Carrier trip planned departure/estimated arrival | `/carrier-trips/new` | Planned absolute instants entered as Tehran wall-clock | ISO timestamps to trip API |
-| Voyage actual departure/arrival | `/voyages/[id]` | Observed absolute instant entered as Tehran wall-clock | ISO timestamp to milestone API |
-| Trip actual departure/arrival | `/carrier-trips/[id]` | Observed absolute instant entered as Tehran wall-clock | ISO timestamp to departure/arrival API |
-| Case ETA revision | `/shipments/[id]` | Planned absolute instant entered as Tehran wall-clock | ISO timestamp to ETA API; history is retained |
-| Document handover | `/shipments/[id]` | Observed absolute instant entered as Tehran wall-clock | ISO timestamp to handover API |
-| Cost incurred date | `/vehicles/[id]` | Absolute timestamp entered as Tehran wall-clock | ISO timestamp to ledger API |
-| Payment date | `/vehicles/[id]` | Absolute timestamp entered as Tehran wall-clock | ISO timestamp to payment API |
-| Finance `from`/`to` | `/reports/finance` | Absolute instants; inclusive lower and exclusive upper bounds | ISO timestamp filters; report/API semantics preserved |
+| Shipment ETA | `/shipments/new`, shipment detail | Planned date selected in the Jalali calendar | ISO Gregorian `YYYY-MM-DD` to shipment case API |
+| Voyage estimated departure/arrival | `/voyages/new` | Planned dates selected in the Jalali calendar | ISO Gregorian dates to voyage API |
+| Carrier trip planned departure/estimated arrival | `/carrier-trips/new` | Planned dates selected in the Jalali calendar | ISO Gregorian dates to trip API |
+| Voyage actual departure/arrival | `/voyages/[id]` | Observed dates selected in the Jalali calendar | ISO Gregorian dates to milestone API |
+| Trip actual departure/arrival | `/carrier-trips/[id]` | Observed dates selected in the Jalali calendar | ISO Gregorian dates to departure/arrival API |
+| Case ETA revision | `/shipments/[id]` | Planned date; revision history is retained | ISO Gregorian date to ETA API |
+| Document handover | `/shipments/[id]` | Observed date selected in the Jalali calendar | ISO Gregorian date to handover API |
+| Cost incurred date | `/vehicles/[id]` | Operational date | ISO Gregorian date to ledger API |
+| Payment date | `/vehicles/[id]` | Operational date | ISO Gregorian date to payment API |
+| Finance `from`/`to` | `/reports/finance` | Date-only values; inclusive lower and upper dates | ISO date filters; both selected dates included |
 
-No backend date storage or API shape is changed. Existing timestamps retain their canonical instants when loaded into editors. Finance filters serialize the selected Tehran wall times to ISO instants; the selected upper instant remains exclusive in existing report queries.
+Operational fields use date-only API and `DATE` storage. Existing operational timestamps are migrated to the calendar date they represented in `Asia/Tehran`, preventing date shifts. Finance filters are inclusive date-only filters; audit timestamp filters cover complete Tehran calendar days.
 
 ## Verification criteria
 
-- Jalali/Gregorian round trips cover Nowruz boundaries and leap-year validity.
-- Tehran midnight and end-of-day serialize to exact ISO instants; reverse conversion returns the original Jalali wall time.
-- Invalid dates and times reject instead of rolling into another date.
-- Explicit timezone conversion differs from UTC while remaining independent of host/browser timezone.
-- Field audit above verifies every migrated operational and financial timestamp control.
+- Jalali calendar selection returns validated ISO Gregorian date-only values.
+- Operational timestamp migration uses the represented `Asia/Tehran` calendar date, preventing unintended date shifts.
+- Invalid dates reject instead of rolling into another date; picker fields expose no time controls.
+- Audit timestamp filters cover inclusive Tehran calendar days while audit values remain timezone-aware instants.
+- Field audit above verifies every migrated operational and financial date-only control.
 - Browser verification and staff visual acceptance remain deferred to the project owner.
 
 ## Phase 3 focused pass (23 November 2026)
 
 - Vehicle cost ledger now presents exact decimal strings with digit grouping, per-currency cost/paid/outstanding summaries, category labels, payment and audit history, Tehran Jalali date/time, loading/empty/error feedback, and inactive historical category visibility.
 - Cost categories expose active state in each editing panel and show save feedback.
-- Finance and operational report date controls use the shared Jalali date-time picker while retaining ISO instant query parameters, existing inclusive-lower/exclusive-upper semantics, calculations, filters, and export endpoints. Finance tables group exact decimal strings without floating-point conversion.
+- Finance and operational report date controls use the shared Jalali date picker with ISO date-only query parameters and inclusive date bounds. Finance tables group exact decimal strings without floating-point conversion.
 - SMS event and template routes use Persian event/status labels, explicit queued-not-sent wording, immutable event message details, no-attempt feedback, active/inactive version states, and async error/busy feedback. SMS provider settings, content, sending, and retries are unchanged.
 - Employee list, forms, and details use Persian labels, role and enabled-state visibility, Jalali account timestamps, accessible search/empty feedback, and guarded async error/loading states. Authorization and authentication behavior are unchanged.
 - Browser review remains deferred. Full suite, typecheck, lint, build, and scoped diff verification results are recorded in the Phase 3 completion report/working session.
 
 ## Decision record
 
-**Intentional timezone change:** legacy `datetime-local` controls interpreted staff entry in the browser's local timezone. The redesign now interprets all migrated entry as `Asia/Tehran` wall-clock time because staff operate in Iran. This can change the serialized instant for the same displayed local date/time when a staff browser is configured to another timezone. Existing stored ISO instants and API contracts are unchanged; displaying an existing instant in the new control shows its Tehran-local date/time.
+**Date-only migration:** operational timestamp columns are converted to SQL `DATE` using the stored instant's `Asia/Tehran` calendar date. Audit instants and their Tehran-local time display remain unchanged.
 
-**Decision status:** product timezone is explicitly `Asia/Tehran`, as authorized by the project owner task. No unresolved timezone decision remains. Route-specific staff usability review and browser testing remain open verification items, not implementation decisions.
+**Decision status:** product timezone is explicitly `Asia/Tehran`. Operational selections use date-only values; audit instants keep timezone-aware timestamps. Route-specific staff usability review and browser testing remain open verification items, not implementation decisions.
 
 ## Final static UI audit
 
 - Static audit confirmed 34 App Router `page.tsx` files: 33 product routes plus `/_not-found`.
 - Global shell applies the local Vazirmatn font, Persian document language, and RTL direction. Shared CSS provides visible keyboard focus, responsive breakpoints, table overflow handling, disabled controls, hover styling, and reduced-motion handling.
 - Replaced residual question-mark transport form feedback with Persian validation and operational messages. Restored Persian titles and labels for shipment case, voyage, carrier, and carrier-trip create forms.
-- Explicitly selected the Persian calendar for vehicle and shared transport date displays; operational and financial timestamp inputs continue to use the shared Tehran Jalali picker.
+- Explicitly selected the Persian calendar for vehicle and shared transport date displays; operational and financial date inputs use the shared Jalali date picker.
 - Removed a later duplicate status-badge declaration that overrode semantic status colors and text wrapping.
 - Corrected document metadata that displayed mojibaked text.
 - Manual desktop/tablet/mobile browser review, keyboard walkthrough, contrast measurement, and staff acceptance were not performed and remain required before release. In particular, long table/content wrapping and small-screen action placement need review on actual devices.
@@ -159,14 +159,14 @@ The source audit found the Phase 2 checklist claims did not match the actual com
 | Route/scope | Phase 4 result |
 | --- | --- |
 | `/shipments`, `/shipments/[id]` | Shared operational list and detail components now use responsive Indigo tables/cards, searchable VIN-first case rows, semantic status badges, assignment and shipment history sections, Jalali controls, and existing operational actions. Existing shipment APIs/transitions remain. |
-| `/shipments/new` | Shared create form now uses Tailwind controls and the Jalali timestamp picker; validation and API call are reused. Direct-entry route remains. |
+| `/shipments/new` | Shared create form now uses Tailwind controls and the Jalali date picker; validation and API call are reused. Direct-entry route remains. |
 | `/voyages`, `/voyages/[id]` | Shared list/detail components now use Indigo tables/cards, vessel and route summary, status/milestone information, manifest, vehicle assignment Sheet, and existing loading action with AlertDialog confirmation. |
-| `/voyages/new` | Full-page responsive form using shared Tailwind controls and Jalali date-time inputs. Existing API and validation feedback remain. |
+| `/voyages/new` | Full-page responsive form using shared Tailwind controls and Jalali date-only inputs. |
 | `/carrier-trips`, `/carrier-trips/[id]` | Shared list/detail components now use Indigo tables/cards, destination, carrier/capacity, Jalali actual milestones, assignment Sheet, manifest and parking information. Existing API behavior remains. |
 | `/carrier-trips/new` | Full-page responsive form using shared controls and Jalali dates; route and create API remain. |
 | `/carriers`, `/carriers/[id]`, `/carriers/new` | Indigo searchable list/table, carrier relationship detail, responsive direct-entry form, status badge, and existing contact/capacity fields. No edit API/workflow was present in the source. |
 | `/clearance`, `/clearance/[id]`, `/clearance/settings` | Indigo process/eligible-case tables, semantic process/step badges, responsive step progression, linked vehicle/shipment context, activity history and responsive settings/forms. Existing step guards and API transitions remain. |
-| Shared components | Reused `Card`, `Button`, `Input`, `Table`, `StatusBadge`, `EmptyState`, `SearchInput`, `Dialog`, `AlertDialog`, and `JalaliDateTimePicker`. Compact voyage and trip assignment search uses Sheet; voyage loading and shipment closure use AlertDialog. Complex shipment, voyage, trip, and clearance management remains on dedicated pages. |
+| Shared components | Reused `Card`, `Button`, `Input`, `Table`, `StatusBadge`, `EmptyState`, `SearchInput`, `Dialog`, `AlertDialog`, and `JalaliDatePicker`. Compact voyage and trip assignment search uses Sheet; voyage loading and shipment closure use AlertDialog. Complex shipment, voyage, trip, and clearance management remains on dedicated pages. |
 | Legacy CSS | No operational global selectors were removed because the same selectors are still consumed by unconverted transport actions/forms and other screens. Operational page shells, lists, and detail cards migrated here now use Tailwind utility classes. |
 | Remaining product routes | `/cost-categories`, `/reports`, `/reports/finance`, `/sms`, `/sms/[id]`, `/sms/templates`, `/employees`, `/employees/new`, `/employees/[id]` remain outside Phase 4. Other previously completed Phase 3 routes remain as documented. `/_not-found` remains framework-owned. |
 
@@ -178,7 +178,7 @@ The source audit found the Phase 2 checklist claims did not match the actual com
 
 | Route/scope | Phase 5 result |
 | --- | --- |
-| `/vehicles/[id]` financial ledger | Cost create/edit and payment forms now open in responsive Sheets. The existing exact decimal formatting, per-currency totals/balances, payment status, immutable payment submission/idempotency key, audit reason/history, CSV export, Jalali timestamps, API calls, and validation are retained. |
+| `/vehicles/[id]` financial ledger | Cost create/edit and payment forms now open in responsive Sheets. The existing exact decimal formatting, per-currency totals/balances, payment status, immutable payment submission/idempotency key, audit reason/history, CSV export, Jalali dates, API calls, and validation are retained. |
 | `/cost-categories` | Add/edit forms use the shared Sheet primitive; category state and active/inactive visibility remain explicit. |
 | `/reports`, `/reports/finance` | Existing live operational and finance data, Jalali filters, event semantics, exports, decimal strings, pagination, and calculations remain. Finance and report headers, filters, KPI surfaces, tables, and pagination now use responsive Indigo utilities; existing operational visualizations are retained. |
 | `/sms`, `/sms/[id]`, `/sms/templates` | SMS event list now uses Tailwind cards/tables/status badges, responsive search and filters, and explicit queued-not-sent status. Template creation uses a Sheet; activation remains the existing explicit action. Event detail remains the existing route and behavior. No provider call, send, or retry was introduced. |

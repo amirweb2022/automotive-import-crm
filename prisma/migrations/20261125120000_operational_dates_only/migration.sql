@@ -1,0 +1,15 @@
+-- Preserve the calendar date staff saw in Asia/Tehran while removing unrequested time precision.
+ALTER TABLE "vehicle_costs" ALTER COLUMN "incurred_at" TYPE DATE USING ("incurred_at" AT TIME ZONE 'Asia/Tehran')::date;
+ALTER TABLE "cost_payments" ALTER COLUMN "paid_at" TYPE DATE USING ("paid_at" AT TIME ZONE 'Asia/Tehran')::date;
+ALTER TABLE "shipment_cases" ALTER COLUMN "estimated_arrival_at" TYPE DATE USING ("estimated_arrival_at" AT TIME ZONE 'Asia/Tehran')::date;
+ALTER TABLE "document_handovers" ALTER COLUMN "handed_over_at" TYPE DATE USING ("handed_over_at" AT TIME ZONE 'Asia/Tehran')::date;
+ALTER TABLE "shipment_eta_history" ALTER COLUMN "previous_value" TYPE DATE USING ("previous_value" AT TIME ZONE 'Asia/Tehran')::date;
+ALTER TABLE "shipment_eta_history" ALTER COLUMN "new_value" TYPE DATE USING ("new_value" AT TIME ZONE 'Asia/Tehran')::date;
+ALTER TABLE "sea_voyages" ALTER COLUMN "estimated_departure_at" TYPE DATE USING ("estimated_departure_at" AT TIME ZONE 'Asia/Tehran')::date;
+ALTER TABLE "sea_voyages" ALTER COLUMN "actual_departure_at" TYPE DATE USING ("actual_departure_at" AT TIME ZONE 'Asia/Tehran')::date;
+ALTER TABLE "sea_voyages" ALTER COLUMN "estimated_arrival_at" TYPE DATE USING ("estimated_arrival_at" AT TIME ZONE 'Asia/Tehran')::date;
+ALTER TABLE "sea_voyages" ALTER COLUMN "actual_arrival_at" TYPE DATE USING ("actual_arrival_at" AT TIME ZONE 'Asia/Tehran')::date;
+ALTER TABLE "carrier_trips" ALTER COLUMN "planned_departure_at" TYPE DATE USING ("planned_departure_at" AT TIME ZONE 'Asia/Tehran')::date;
+ALTER TABLE "carrier_trips" ALTER COLUMN "actual_departure_at" TYPE DATE USING ("actual_departure_at" AT TIME ZONE 'Asia/Tehran')::date;
+ALTER TABLE "carrier_trips" ALTER COLUMN "estimated_arrival_at" TYPE DATE USING ("estimated_arrival_at" AT TIME ZONE 'Asia/Tehran')::date;
+ALTER TABLE "carrier_trips" ALTER COLUMN "actual_arrival_at" TYPE DATE USING ("actual_arrival_at" AT TIME ZONE 'Asia/Tehran')::date;
