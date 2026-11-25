@@ -6,7 +6,8 @@ This glossary records the concepts in `docs/PRD.md` and the accepted P0-01 domai
 
 | Concept | Meaning and relationships |
 | --- | --- |
-| Vehicle | The physical automobile identified by VIN and a separate immutable internal vehicle ID. A vehicle may exist before any shipment process begins and may have multiple historical shipment cases, but no more than one active case. Ownership and customer-assignment histories are vehicle-level and independent. |
+| Vehicle | The physical automobile identified by a separate immutable internal vehicle ID. New records store a six-digit chassis suffix; legacy records may retain their full VIN. A vehicle may exist before any shipment process begins and may have multiple historical shipment cases, but no more than one active case. Ownership and customer-assignment histories are vehicle-level and independent. |
+| Chassis suffix | The last six numeric chassis digits entered for new vehicle intake. It is searchable but not unique; vehicle selection uses additional vehicle details to distinguish matching suffixes. |
 | ShipmentCase | The operational record for one initiated transport process, identified separately from its vehicle. It owns operational status, case lifecycle state, transport assignments/events, and its designated service customer. All cases and their histories are retained. |
 | Case lifecycle state | Whether a ShipmentCase is `Open` or `Closed`. This is separate from its operational status. A case closes after document handover under either clearance path. |
 | Operational status | The progress of a ShipmentCase through transport. Phase 2 defines Dubai receipt, vessel loading/departure, Bandar Lengeh unloading, carrier waiting/departure, and behind-fence arrival statuses. Clearance statuses remain future definitions. Status is distinct from physical location, lifecycle, assignments, metadata, and ETA. |
@@ -29,7 +30,7 @@ This glossary records the concepts in `docs/PRD.md` and the accepted P0-01 domai
 | Vehicle cost / payment | A vehicle may have multiple cost items, each with independent amount, currency, payment amount/state and dates. Payment processing is not part of the product. |
 | SMS outbox / delivery attempt | Durable notification event and delivery attempts/status, supporting retries, provider failure visibility, idempotency, and duplicate prevention. |
 | Staff user / audit log | Authenticated staff actor and trace of significant writes. All staff may initially view/edit vehicle records; account/configuration/destructive administration is admin-only. |
-| Import batch / row | Bulk spreadsheet intake grouping with row-level validation and outcomes. Import source and duplicate policy remain unresolved. |
+| Import batch / row | An auditable upload of the canonical six-column XLSX workbook and one source data row. The chassis suffix is required and non-unique; other supported attributes may be blank. Invalid rows are rejected while valid rows import; unexpected system failures leave the batch resumable. |
 
 ## Relationship summary
 
@@ -42,7 +43,7 @@ This glossary records the concepts in `docs/PRD.md` and the accepted P0-01 domai
 
 ## Terms to keep distinct
 
-- **Vehicle** is the automobile; **ShipmentCase** is an initiated transport process.
+- **Vehicle** is the automobile; **ShipmentCase** is an initiated transport process. New intake uses a chassis suffix; a full VIN may appear only on legacy records.
 - **Operational status** is process progress; **physical location** is last reported whereabouts.
 - **Case lifecycle state** (`Open`/`Closed`) is separate from operational status.
 - **Owner** is not necessarily the customer, service customer, or SMS recipient.

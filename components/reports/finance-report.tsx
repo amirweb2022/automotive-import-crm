@@ -18,8 +18,9 @@ const decimal = (value: string) => {
 };
 export function FinanceReport() {
   const [filters, setFilters] = useState({ vehicleId: "", vin: "", customerId: "", categoryId: "", currency: "", status: "", from: "", to: "" });
+  const [appliedFilters, setAppliedFilters] = useState(filters);
   const [data, setData] = useState<FinanceData | null>(null); const [categories, setCategories] = useState<SummaryRow[]>([]); const [vehicles, setVehicles] = useState<SummaryRow[]>([]); const [page, setPage] = useState(1); const [loading, setLoading] = useState(true); const [error, setError] = useState("");
-  const query = new URLSearchParams({ page: String(page), pageSize: "25", ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)) }).toString();
+  const query = new URLSearchParams({ page: String(page), pageSize: "25", ...Object.fromEntries(Object.entries(appliedFilters).filter(([, value]) => value)) }).toString();
   const load = useCallback(async () => {
     setLoading(true); setError("");
     try {
@@ -32,13 +33,14 @@ export function FinanceReport() {
     finally { setLoading(false); }
   }, [query]);
   useEffect(() => { const timer = window.setTimeout(() => { void load(); }, 0); return () => window.clearTimeout(timer); }, [load]);
-  const update = (key: keyof typeof filters, value: string) => { setFilters(old => ({ ...old, [key]: value })); setPage(1); };
+  const update = (key: keyof typeof filters, value: string) => { setFilters(old => ({ ...old, [key]: value })); };
   const exportUrl = (format: string) => `/api/reports/export?scope=finance&format=${format}&${query}`;
   return <section dir="rtl" className="mx-auto grid w-full max-w-7xl gap-5 p-4 sm:p-6 lg:p-8">
     <PageHeader eyebrow="گزارش‌های مالی" title="گزارش هزینه و پرداخت" description="مبالغ بر اساس ارز ثبت‌شده و بدون تبدیل نمایش داده می‌شوند." actions={<><a className="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50" href={exportUrl("csv")}>خروجی CSV</a><a className="inline-flex min-h-10 items-center justify-center rounded-xl bg-indigo-700 px-4 text-sm font-semibold text-white hover:bg-indigo-800" href={exportUrl("xlsx")}>خروجی Excel</a></>} />
     <fieldset className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4"><legend>فیلتر گزارش مالی</legend>
-      <label>شناسه خودرو<Input dir="ltr" value={filters.vehicleId} onChange={event => update("vehicleId", event.target.value)}/></label><label>شماره شاسی (VIN)<Input dir="ltr" value={filters.vin} onChange={event => update("vin", event.target.value)}/></label><label>شناسه مشتری<Input dir="ltr" value={filters.customerId} onChange={event => update("customerId", event.target.value)}/></label><label>شناسه دسته هزینه<Input dir="ltr" value={filters.categoryId} onChange={event => update("categoryId", event.target.value)}/></label>
+      <label>شناسه خودرو<Input dir="ltr" value={filters.vehicleId} onChange={event => update("vehicleId", event.target.value)}/></label><label>شماره شاسی<Input dir="ltr" value={filters.vin} onChange={event => update("vin", event.target.value)}/></label><label>شناسه مشتری<Input dir="ltr" value={filters.customerId} onChange={event => update("customerId", event.target.value)}/></label><label>شناسه دسته هزینه<Input dir="ltr" value={filters.categoryId} onChange={event => update("categoryId", event.target.value)}/></label>
       <label>ارز<Input dir="ltr" maxLength={3} value={filters.currency} onChange={event => update("currency", event.target.value.toUpperCase())}/></label><label>وضعیت پرداخت<select value={filters.status} onChange={event => update("status", event.target.value)}><option value="">همه</option><option value="UNPAID">پرداخت‌نشده</option><option value="PARTIALLY_PAID">پرداخت جزئی</option><option value="PAID">تسویه‌شده</option></select></label><label>از تاریخ هزینه<JalaliDatePicker value={filters.from} onChange={value => update("from", value ?? "")}/></label><label>تا تاریخ هزینه (شامل این روز)<JalaliDatePicker value={filters.to} onChange={value => update("to", value ?? "")}/></label>
+      <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-4"><Button type="button" onClick={() => { setAppliedFilters(filters); setPage(1); }}>اعمال فیلتر</Button><Button type="button" variant="secondary" onClick={() => { const empty = { vehicleId: "", vin: "", customerId: "", categoryId: "", currency: "", status: "", from: "", to: "" }; setFilters(empty); setAppliedFilters(empty); setPage(1); }}>حذف فیلترها</Button></div>
     </fieldset>
     {loading && <Card role="status" aria-busy="true" className="text-center text-sm text-slate-600">در حال بارگذاری گزارش مالی…</Card>}
     {error && <div role="alert" className="flex flex-col gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900 sm:flex-row sm:items-center sm:justify-between">{error}<Button type="button" variant="danger" onClick={() => void load()}>تلاش دوباره</Button></div>}

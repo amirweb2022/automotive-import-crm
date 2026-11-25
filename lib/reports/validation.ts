@@ -32,8 +32,6 @@ export const reportQuerySchema = z.object({
   if (value.voyageId && !voyageReports.includes(value.report)) context.addIssue({ code: "custom", path: ["voyageId"], message: "Voyage filter is not supported for this report" });
   if (value.carrierId && !carrierReports.includes(value.report)) context.addIssue({ code: "custom", path: ["carrierId"], message: "Carrier filter is not supported for this report" });
   if (value.destination && value.report === "clearance") context.addIssue({ code: "custom", path: ["destination"], message: "Destination filter is not supported for clearance reports" });
-  if (value.from && value.report === "overview") context.addIssue({ code: "custom", path: ["from"], message: "Overview current-state metrics do not support date filtering" });
-  if (value.to && value.report === "overview") context.addIssue({ code: "custom", path: ["to"], message: "Overview current-state metrics do not support date filtering" });
 });
 
 export type ReportQuery = z.infer<typeof reportQuerySchema>;

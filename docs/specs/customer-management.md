@@ -23,7 +23,7 @@ Issue: Phase 3 — Customer Management and Vehicle Ownership (requested scope; n
 6. Repeating assignment to the current customer creates no duplicate record; vehicles may remain unassigned.
 7. Customer list/create/detail/edit pages support Persian RTL; detail includes related vehicles and status links.
 8. Vehicle detail supports searchable assignment, displays contact and full relationship history. ShipmentCase detail shows current customer link.
-9. Existing VIN uniqueness and ShipmentCase lifecycle behavior are unchanged.
+9. Vehicle identifiers follow the chassis-suffix intake rule: new records accept non-unique six-digit suffixes, while existing full VIN values remain searchable. ShipmentCase lifecycle behavior is unchanged.
 
 ## Checks
 

@@ -12,10 +12,10 @@ describe("vehicle API", () => {
     vi.mocked(vehicleService.search).mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 10, totalPages: 0 } as never);
     const response = await GET(new Request("http://local/api/vehicles?q=honda"));
     expect(response.status).toBe(200);
-    expect(vehicleService.search).toHaveBeenCalledWith("honda", 1, 10);
+    expect(vehicleService.search).toHaveBeenCalledWith("honda", 1, 10, undefined, undefined);
   });
   it("rejects invalid VINs before creating", async () => {
-    const response = await POST(new Request("http://local/api/vehicles", { method: "POST", body: JSON.stringify({ vin: "bad", manufacturer: "Honda", model: "Accord", modelYear: 2020 }) }));
+    const response = await POST(new Request("http://local/api/vehicles", { method: "POST", body: JSON.stringify({ chassisSuffix: "bad", manufacturer: "Honda", model: "Accord", modelYear: 2020 }) }));
     expect(response.status).toBe(400);
     expect(vehicleService.create).not.toHaveBeenCalled();
   });

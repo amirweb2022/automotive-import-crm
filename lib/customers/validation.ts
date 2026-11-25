@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dateOnlyText } from "@/lib/date-only";
 
 const phonePattern = /^\+[1-9]\d{7,14}$/;
 export function normalizePhone(value: string) {
@@ -16,6 +17,6 @@ export const customerInputSchema = z.discriminatedUnion("type", [
   z.object({ ...base, type: z.literal("COMPANY"), registrationNumber: optionalText(40), contactPerson: optionalText(160) }),
 ]);
 export const customerUpdateSchema = customerInputSchema;
-export const customerSearchSchema = z.object({ q: z.string().trim().max(100).default(""), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(10) });
+export const customerSearchSchema = z.object({ q: z.string().trim().max(100).default(""), from: dateOnlyText.optional(), to: dateOnlyText.optional(), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(10) });
 export const relationshipSchema = z.object({ customerId: z.string().min(1).max(40), changeReason: z.string().trim().max(1000).optional().transform((value) => value || null) });
 export type CustomerInput = z.infer<typeof customerInputSchema>;

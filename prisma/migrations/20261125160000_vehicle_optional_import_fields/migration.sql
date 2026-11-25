@@ -1,0 +1,4 @@
+ALTER TABLE "vehicles"
+  ALTER COLUMN "manufacturer" DROP NOT NULL,
+  ALTER COLUMN "model" DROP NOT NULL,
+  ALTER COLUMN "model_year" DROP NOT NULL;

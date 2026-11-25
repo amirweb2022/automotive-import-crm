@@ -7,8 +7,8 @@ export async function GET(request: Request) {
   if (!(await getCurrentEmployee())) return Response.json({ error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
   try {
     const params = new URL(request.url).searchParams;
-    const search = vehicleSearchSchema.parse({ q: params.get("q") ?? "", page: params.get("page") ?? 1, pageSize: params.get("pageSize") ?? 10 });
-    return Response.json({ data: await vehicleService.search(search.q, search.page, search.pageSize) });
+    const search = vehicleSearchSchema.parse({ q: params.get("q") ?? "", page: params.get("page") ?? 1, pageSize: params.get("pageSize") ?? 10, from: params.get("from") ?? undefined, to: params.get("to") ?? undefined });
+    return Response.json({ data: await vehicleService.search(search.q, search.page, search.pageSize, search.from, search.to) });
   } catch (error) {
     return errorResponse(error);
   }

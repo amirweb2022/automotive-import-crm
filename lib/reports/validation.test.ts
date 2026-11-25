@@ -24,7 +24,7 @@ describe("reportQuerySchema", () => {
   it("rejects filter and report combinations that have no defined meaning", () => {
     expect(reportQuerySchema.safeParse({ report: "clearance", voyageId: "v-1" }).success).toBe(false);
     expect(reportQuerySchema.safeParse({ report: "clearance", destination: "Jolfa" }).success).toBe(false);
-    expect(reportQuerySchema.safeParse({ report: "overview", from: "2026-11-01" }).success).toBe(false);
+    expect(reportQuerySchema.safeParse({ report: "overview", from: "2026-11-01" }).success).toBe(true);
     expect(reportQuerySchema.safeParse({ from: "2026-02-30" }).success).toBe(false);
   });
 });

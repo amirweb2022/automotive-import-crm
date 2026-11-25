@@ -2,33 +2,17 @@ import { Prisma } from "@/generated/prisma/client";
 import { vehicleRepository } from "./repository";
 import type { VehicleInput } from "./validation";
 
-export class DuplicateVinError extends Error {}
-
 export const vehicleService = {
-  async create(input: VehicleInput) {
-    try {
-      return await vehicleRepository.create(input);
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-        throw new DuplicateVinError("A vehicle with this VIN already exists");
-      }
-      throw error;
-    }
-  },
+  create(input: VehicleInput) { return vehicleRepository.create(input); },
+  update(id: string, data: Parameters<typeof vehicleRepository.update>[1]) { return vehicleRepository.update(id, data); },
   async createWithin(tx: Prisma.TransactionClient, input: VehicleInput) {
-    try {
-      return await tx.vehicle.create({ data: input });
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-        throw new DuplicateVinError("A vehicle with this VIN already exists");
-      }
-      throw error;
-    }
+    const { chassisSuffix, ...vehicleData } = input;
+    return tx.vehicle.create({ data: { ...vehicleData, vin: chassisSuffix } });
   },
   get(id: string) {
     return vehicleRepository.findById(id);
   },
-  search(query: string, page: number, pageSize: number) {
-    return vehicleRepository.search(query, page, pageSize);
+  search(query: string, page: number, pageSize: number, from?: string, to?: string) {
+    return vehicleRepository.search(query, page, pageSize, from, to);
   },
 };

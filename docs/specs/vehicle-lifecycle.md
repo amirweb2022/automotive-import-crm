@@ -4,7 +4,7 @@ This specification follows `docs/PRD.md` and the accepted domain decisions in [A
 
 ## 1. Vehicle registration and case initiation
 
-1. Register a vehicle with required VIN and a separate immutable internal vehicle ID. Model, year, price and customer may be optional; identify the seller when known.
+1. Register a vehicle with the required last six numeric chassis digits and a separate immutable internal vehicle ID. Suffixes are not unique. Existing full 17-character VIN values remain unchanged and searchable. Model, year, price and customer may be optional; identify the seller when known.
 2. A vehicle may exist without a ShipmentCase. Create a separate case ID when a transport process is initiated; the case owns the operational workflow and history.
 3. A vehicle may have multiple historical cases, with no more than one active case. Preserve every prior case and its history.
 4. Record ownership separately from customer assignment, with independent effective-dated histories. A company-owned vehicle may have no buyer. Assignment or sale before destination arrival is allowed; when a sale transfers ownership, explicitly record the ownership change.

@@ -1,22 +1,26 @@
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { VehicleInput } from "./validation";
+import { tehranDateTimeRange } from "@/lib/date-only";
 
 export const vehicleRepository = {
   create(data: VehicleInput) {
-    return prisma.vehicle.create({ data });
+    const { chassisSuffix, ...vehicleData } = data;
+    return prisma.vehicle.create({ data: { ...vehicleData, vin: chassisSuffix } });
+  },
+  update(id: string, data: { manufacturer?: string | null; model?: string | null; modelYear?: number | null; exteriorColor?: string | null; notes?: string | null }) {
+    return prisma.vehicle.update({ where: { id }, data });
   },
   findById(id: string) {
     return prisma.vehicle.findUnique({ where: { id }, include: { customerRelationships: { include: { customer: true, createdBy: { select: { fullName: true } } }, orderBy: { startedAt: "desc" } }, shipmentCases: { include: { handovers: true, parkingHistory: { orderBy: { occurredAt: "desc" }, take: 1 }, clearanceProcess: { select: { id: true, completedAt: true, steps: { select: { completedAt: true, isRequired: true } } } }, statusHistory: { orderBy: { occurredAt: "desc" }, take: 1 }, transportLegs: { where: { endedAt: null }, include: { seaAssignment: { include: { voyage: true } }, roadAssignment: { include: { trip: { include: { carrier: true } } } } } } }, orderBy: { createdAt: "desc" } } } });
   },
-  async search(query: string, page: number, pageSize: number) {
-    const where: Prisma.VehicleWhereInput = query
+  async search(query: string, page: number, pageSize: number, from?: string, to?: string) {
+    const where: Prisma.VehicleWhereInput = { ...(query
       ? { OR: [
           { vin: { contains: query, mode: "insensitive" } },
           { manufacturer: { contains: query, mode: "insensitive" } },
           { model: { contains: query, mode: "insensitive" } },
-        ] }
-      : {};
+        ] } : {}), ...((from || to) ? { createdAt: tehranDateTimeRange(from, to) } : {}) };
     const [items, total] = await Promise.all([
       prisma.vehicle.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize }),
       prisma.vehicle.count({ where }),

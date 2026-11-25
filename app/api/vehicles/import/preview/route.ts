@@ -16,6 +16,6 @@ export async function POST(request: Request) {
     const rows = await parseWorkbook(bytes);
     const receipt = await savePreview(file.name, employee.id, rows);
     (await cookies()).set(`vehicle_import_${receipt.batchId}`, receipt.previewToken, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/api/vehicles/import/confirm", maxAge: 60 * 30 });
-    return Response.json({ data: { batchId: receipt.batchId, rows, totalRows: rows.length, validRows: rows.filter((r) => r.classification === "VALID").length, invalidRows: rows.filter((r) => r.classification === "INVALID").length, duplicateRows: rows.filter((r) => r.classification.startsWith("DUPLICATE_")).length } });
+    return Response.json({ data: { batchId: receipt.batchId, rows, totalRows: rows.length, validRows: rows.filter((r) => r.classification === "VALID").length, invalidRows: rows.filter((r) => r.classification === "INVALID").length } });
   } catch (error) { return Response.json({ error: { code: "INVALID_WORKBOOK", message: error instanceof Error ? error.message : "فایل قابل پردازش نیست." } }, { status: 400 }); }
 }

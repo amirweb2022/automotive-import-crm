@@ -2,6 +2,7 @@
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { CustomerInput } from "./validation";
+import { tehranDateTimeRange } from "@/lib/date-only";
 
 export class CustomerError extends Error {
   constructor(
@@ -151,8 +152,8 @@ export const customerService = {
     });
   },
 
-  async search(q: string, page: number, pageSize: number) {
-    const where: Prisma.CustomerWhereInput = q
+  async search(q: string, page: number, pageSize: number, from?: string, to?: string) {
+    const where: Prisma.CustomerWhereInput = { ...(q
       ? {
           OR: [
             {
@@ -173,7 +174,7 @@ export const customerService = {
             },
           ],
         }
-      : {};
+      : {}), ...((from || to) ? { createdAt: tehranDateTimeRange(from, to) } : {}) };
 
     const [items, total] = await Promise.all([
       prisma.customer.findMany({

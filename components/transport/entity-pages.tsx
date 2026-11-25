@@ -11,6 +11,10 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableRow } from "@/components/ui/table";
 import { PageContainer, PageHeader } from "@/components/ui/page-header";
+import { transportFormConfig } from "@/components/transport/form-config";
+import { TransportCreateDialog } from "@/components/transport/transport-create-dialog";
+import { RecordActions } from "@/components/ui/record-actions";
+import { TransportEditDialog } from "@/components/transport/transport-edit-dialog";
 
 type Kind = "cases" | "voyages" | "carriers" | "trips";
 type CaseRow = Awaited<ReturnType<typeof transportService.listCases>>["items"][number];
@@ -92,7 +96,7 @@ export async function ListPage({
   kind,
   searchParams,
 }: ListPageProps) {
-  await requireAuth();
+  const actor = await requireAuth();
 
   const params = await searchParams;
 
@@ -135,7 +139,7 @@ export async function ListPage({
 
   return (
     <PageContainer>
-      <PageHeader title={config.title} description="مدیریت اطلاعات و سوابق عملیات حمل" actions={<Link className="inline-flex min-h-11 items-center justify-center rounded-xl bg-indigo-700 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-200" href={config.href}>{config.new}</Link>} />
+      <PageHeader title={config.title} description="مدیریت اطلاعات و سوابق عملیات حمل" actions={<TransportCreateDialog kind={kind} label={config.new} />} />
 
       <Card>
       <form className="flex flex-col gap-3 sm:flex-row sm:items-end" method="get">
@@ -155,7 +159,7 @@ export async function ListPage({
       </Card>
 
       {result.items.length === 0 ? (
-        <EmptyState title="موردی ثبت نشده است" description="برای شروع اطلاعات جدید ثبت کنید." action={<Link className="text-indigo-700 hover:underline" href={config.href}>{config.new}</Link>} />
+        <EmptyState title="موردی ثبت نشده است" description="برای شروع اطلاعات جدید ثبت کنید." action={<TransportCreateDialog kind={kind} label={config.new} />} />
       ) : (
         <Card className="p-0 sm:p-0"><Table>
             <thead>
@@ -192,15 +196,16 @@ export async function ListPage({
                     <TableHead>خودروها</TableHead>
                   </>
                 )}
+                <TableHead>عملیات</TableHead>
               </TableRow>
             </thead>
 
             <TableBody>
               {result.items.map((row) => {
-                if (kind === "cases" && isCaseRow(row)) return <TableRow key={row.id}><TableCell><Link className="font-semibold text-indigo-700 hover:underline" href={`/shipments/${row.id}`}>{row.vehicle.vin}</Link></TableCell><TableCell>{row.vehicle.manufacturer} {row.vehicle.model}</TableCell><TableCell><StatusBadge>{labels[row.status] ?? row.status}</StatusBadge></TableCell><TableCell><StatusBadge>{labels[row.lifecycle] ?? row.lifecycle}</StatusBadge></TableCell><TableCell>{dt(row.estimatedArrivalAt)}</TableCell></TableRow>;
-                if (kind === "voyages" && isVoyageRow(row)) return <TableRow key={row.id}><TableCell><Link className="font-semibold text-indigo-700 hover:underline" href={`/voyages/${row.id}`}>{row.identifier}</Link></TableCell><TableCell>{row.vesselName}</TableCell><TableCell>{row.originPort} ← {row.destinationPort}</TableCell><TableCell>{dt(row.estimatedDepartureAt)}</TableCell><TableCell>{row._count.assignments.toLocaleString("fa-IR")}</TableCell></TableRow>;
-                if (kind === "carriers" && isCarrierRow(row)) return <TableRow key={row.id}><TableCell><Link className="font-semibold text-indigo-700 hover:underline" href={`/carriers/${row.id}`}>{row.identifier}</Link></TableCell><TableCell dir="ltr">{row.registrationPlate}</TableCell><TableCell>{row.driverName}</TableCell><TableCell>{row.capacity.toLocaleString("fa-IR")}</TableCell><TableCell><StatusBadge tone={row.isActive ? "active" : "inactive"}>{row.isActive ? "فعال" : "غیرفعال"}</StatusBadge></TableCell></TableRow>;
-                if (kind === "trips" && isTripRow(row)) return <TableRow key={row.id}><TableCell><Link className="font-semibold text-indigo-700 hover:underline" href={`/carrier-trips/${row.id}`}>{row.carrier.registrationPlate}</Link></TableCell><TableCell>{row.destination}</TableCell><TableCell>{dt(row.plannedDepartureAt)}</TableCell><TableCell>{row._count.assignments.toLocaleString("fa-IR")}</TableCell></TableRow>;
+                if (kind === "cases" && isCaseRow(row)) return <TableRow key={row.id}><TableCell><Link className="font-semibold text-indigo-700 hover:underline" href={`/shipments/${row.id}`}>{row.vehicle.vin}</Link></TableCell><TableCell>{row.vehicle.manufacturer} {row.vehicle.model}</TableCell><TableCell><StatusBadge>{labels[row.status] ?? row.status}</StatusBadge></TableCell><TableCell><StatusBadge>{labels[row.lifecycle] ?? row.lifecycle}</StatusBadge></TableCell><TableCell>{dt(row.estimatedArrivalAt)}</TableCell><TableCell><RecordActions recordId={row.id} editHref={`/shipments/${row.id}`} canDelete={actor.role === "ADMIN"} disabledReason="سوابق عملیاتی پرونده باید حفظ شوند."/></TableCell></TableRow>;
+                if (kind === "voyages" && isVoyageRow(row)) return <TableRow key={row.id}><TableCell><Link className="font-semibold text-indigo-700 hover:underline" href={`/voyages/${row.id}`}>{row.identifier}</Link></TableCell><TableCell>{row.vesselName}</TableCell><TableCell>{row.originPort} ← {row.destinationPort}</TableCell><TableCell>{dt(row.estimatedDepartureAt)}</TableCell><TableCell>{row._count.assignments.toLocaleString("fa-IR")}</TableCell><TableCell><RecordActions recordId={row.id} editAction={<TransportEditDialog kind="voyages" record={row}/>} deleteKind="voyages" canDelete={actor.role === "ADMIN"}/></TableCell></TableRow>;
+                if (kind === "carriers" && isCarrierRow(row)) return <TableRow key={row.id}><TableCell><Link className="font-semibold text-indigo-700 hover:underline" href={`/carriers/${row.id}`}>{row.identifier}</Link></TableCell><TableCell dir="ltr">{row.registrationPlate}</TableCell><TableCell>{row.driverName}</TableCell><TableCell>{row.capacity.toLocaleString("fa-IR")}</TableCell><TableCell><StatusBadge tone={row.isActive ? "active" : "inactive"}>{row.isActive ? "فعال" : "غیرفعال"}</StatusBadge></TableCell><TableCell><RecordActions recordId={row.id} editAction={<TransportEditDialog kind="carriers" record={row}/>} deleteKind="carriers" canDelete={actor.role === "ADMIN"}/></TableCell></TableRow>;
+                if (kind === "trips" && isTripRow(row)) return <TableRow key={row.id}><TableCell><Link className="font-semibold text-indigo-700 hover:underline" href={`/carrier-trips/${row.id}`}>{row.carrier.registrationPlate}</Link></TableCell><TableCell>{row.destination}</TableCell><TableCell>{dt(row.plannedDepartureAt)}</TableCell><TableCell>{row._count.assignments.toLocaleString("fa-IR")}</TableCell><TableCell><RecordActions recordId={row.id} editAction={<TransportEditDialog kind="trips" record={row}/>} deleteKind="trips" canDelete={actor.role === "ADMIN"}/></TableCell></TableRow>;
                 return null;
               })}
             </TableBody>
@@ -312,11 +317,5 @@ export async function DetailPage({
 }
 
 export function CreateForm({ kind }: { kind: Kind }) {
-  const forms = {
-    cases: { title: "ایجاد پرونده حمل", endpoint: "/api/shipment-cases", fields: [["vehicleId", "شناسه خودروی موردنظر"], ["estimatedArrivalAt", "تاریخ تخمینی رسیدن", "date-only"], ["clearanceResponsibility", "مسئول ترخیص (اختیاری)", "responsibility"], ["notes", "توضیحات", "textarea"]] },
-    voyages: { title: "ایجاد سفر دریایی", endpoint: "/api/voyages", fields: [["identifier", "شناسه سفر"], ["vesselName", "نام شناور"], ["estimatedDepartureAt", "تاریخ تخمینی حرکت", "date-only"], ["estimatedArrivalAt", "تاریخ تخمینی رسیدن", "date-only"], ["notes", "توضیحات", "textarea"]] },
-    carriers: { title: "ایجاد خودروبر", endpoint: "/api/carriers", fields: [["identifier", "شناسه خودروبر"], ["registrationPlate", "شماره پلاک"], ["driverName", "نام راننده"], ["driverPhone", "شماره تماس راننده"], ["capacity", "ظرفیت خودروبر"], ["notes", "توضیحات", "textarea"]] },
-    trips: { title: "ایجاد سفر زمینی", endpoint: "/api/carrier-trips", fields: [["carrierId", "شناسه خودروبر"], ["destination", "مقصد", "select"], ["plannedDepartureAt", "تاریخ برنامه‌ریزی‌شده حرکت", "date-only"], ["estimatedArrivalAt", "تاریخ تخمینی رسیدن", "date-only"], ["notes", "توضیحات", "textarea"]] },
-  } as const;
-  return <CreateFormClient kind={kind} config={forms[kind]} />;
+  return <CreateFormClient kind={kind} config={transportFormConfig[kind]} />;
 }

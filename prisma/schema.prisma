@@ -39,8 +39,28 @@ model Employee {
   createdCosts VehicleCost[] @relation("CostCreator")
   costPayments CostPayment[] @relation("CostPaymentCreator")
   costHistory CostHistory[] @relation("CostHistoryActor")
+  recordDeletions RecordDeletion[]
 
   @@map("employees")
+}
+
+model RecordDeletion {
+  id         String   @id @default(cuid())
+  entityType String   @map("entity_type") @db.VarChar(80)
+  entityId   String   @map("entity_id") @db.VarChar(80)
+  actorId    String   @map("actor_id") @db.Uuid
+  snapshot   Json
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  actor      Employee @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  @@index([entityType, entityId, occurredAt], map: "record_deletions_entity_time_idx")
+  @@index([actorId, occurredAt], map: "record_deletions_actor_time_idx")
+  @@map("record_deletions")
+}
+
+model IdentifierCounter {
+  scope String @id @db.VarChar(32)
+  value BigInt @default(0)
+  @@map("identifier_counters")
 }
 
 model EmployeeSession {
@@ -68,10 +88,10 @@ model LoginAttempt {
 
 model Vehicle {
   id          String   @id @default(cuid())
-  vin         String   @unique @db.VarChar(17)
-  manufacturer String  @db.VarChar(100)
-  model       String   @db.VarChar(100)
-  modelYear   Int      @map("model_year")
+  vin         String   @db.VarChar(17)
+  manufacturer String? @db.VarChar(100)
+  model       String?  @db.VarChar(100)
+  modelYear   Int?     @map("model_year")
   exteriorColor String? @map("exterior_color") @db.VarChar(60)
   notes       String?  @db.Text
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -84,7 +104,8 @@ model Vehicle {
   costs VehicleCost[]
   smsEvents SmsEvent[]
 
-  @@index([manufacturer, model])
+    @@index([manufacturer, model])
+    @@index([vin])
   @@map("vehicles")
 }
 

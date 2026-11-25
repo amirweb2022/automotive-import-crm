@@ -40,7 +40,7 @@ function caseWhere(filters: ReportQuery): Prisma.ShipmentCaseWhereInput {
 
     ] } : {}),
 
-    ...((filters.from || filters.to) ? { statusHistory: { some: { occurredAt: tehranDateTimeRange(filters.from, filters.to) } } } : {}),
+    ...(filters.from || filters.to ? filters.report === "overview" ? { createdAt: tehranDateTimeRange(filters.from, filters.to) } : { statusHistory: { some: { occurredAt: tehranDateTimeRange(filters.from, filters.to) } } } : {}),
 
   };
 
@@ -87,7 +87,7 @@ export const reportsService = {
 
   async getOverview(filters: ReportQuery, now = new Date()) {
 
-    const currentFilters = { ...filters, from: undefined, to: undefined };
+    const currentFilters = filters.report === "overview" ? { ...filters, report: "overview" as const } : filters;
 
     const base = caseWhere(currentFilters);
 
@@ -99,7 +99,7 @@ export const reportsService = {
 
     const [vehicleCount, caseCount, openCount, closedCount, statusGroups, recentClosedCount] = await Promise.all([
 
-      prisma.vehicle.count(),
+      prisma.vehicle.count({ where: (filters.from || filters.to) ? { createdAt: tehranDateTimeRange(filters.from, filters.to) } : {} }),
 
       prisma.shipmentCase.count({ where: base }),
 

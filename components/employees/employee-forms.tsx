@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 
-export function EmployeeCreateForm() {
+export function EmployeeCreateForm({ onSuccess }: { onSuccess?: (id: string) => void }) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -15,7 +15,7 @@ export function EmployeeCreateForm() {
       const response = await fetch("/api/employees", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ fullName: form.get("fullName"), username: form.get("username"), password: form.get("password"), role: form.get("role"), isActive: form.get("isActive") === "on" }) });
       const json = await response.json();
       if (!response.ok) { setError(json.error?.message ?? json.error ?? "ایجاد حساب انجام نشد."); return; }
-      router.push(`/employees/${json.data.id}`);
+      if (onSuccess) onSuccess(json.data.id); else router.push(`/employees/${json.data.id}`);
     } catch { setError("ارتباط با سرور برقرار نشد. اطلاعات را بررسی و دوباره تلاش کنید."); }
     finally { setBusy(false); }
   }

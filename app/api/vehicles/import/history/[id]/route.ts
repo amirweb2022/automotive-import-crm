@@ -4,5 +4,5 @@ export async function GET(_request: Request, context: RouteContext<"/api/vehicle
   if (!(await getCurrentEmployee())) return Response.json({ error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
   const { id } = await context.params;
   const batch = await prisma.vehicleImportBatch.findUnique({ where: { id }, include: { rows: { orderBy: { excelRowNumber: "asc" }, select: { excelRowNumber: true, vin: true, vehicleData: true, classification: true, outcome: true, errors: true, vehicleId: true } } } });
-  return batch ? Response.json({ data: batch }) : Response.json({ error: { code: "NOT_FOUND", message: "Import not found" } }, { status: 404 });
+  return batch ? Response.json({ data: { ...batch, rows: batch.rows.map(({ vin, ...row }) => ({ ...row, chassisSuffix: vin })) } }) : Response.json({ error: { code: "NOT_FOUND", message: "Import not found" } }, { status: 404 });
 }

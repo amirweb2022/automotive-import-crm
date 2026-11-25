@@ -13,9 +13,10 @@ export const handoverSchema = z.object({ recipientName: z.string().trim().min(1)
 export const closeCaseSchema = z.object({ reason: z.string().trim().max(1000).optional().transform(v => v || null) });
 export const etaSchema = z.object({ estimatedArrivalAt: date, reason: z.string().trim().max(1000).optional().transform(v => v || null) });
 export const parkingSchema = z.object({ parkingLocation: z.string().trim().min(1).max(500), reason: z.string().trim().max(1000).optional().transform(v => v || null) });
-export const voyageSchema = z.object({ identifier: z.string().trim().min(1).max(80), vesselName: z.string().trim().min(1).max(160), estimatedDepartureAt: date, actualDepartureAt: date.optional().nullable(), estimatedArrivalAt: date, actualArrivalAt: date.optional().nullable(), notes });
+export const voyageSchema = z.object({ vesselName: z.string().trim().min(1).max(160), estimatedDepartureAt: date, actualDepartureAt: date.optional().nullable(), estimatedArrivalAt: date, actualArrivalAt: date.optional().nullable(), notes });
+export const voyageUpdateSchema = z.object({ vesselName: z.string().trim().min(1).max(160).optional(), estimatedDepartureAt: date.optional(), estimatedArrivalAt: date.optional(), notes });
 export const assignmentSchema = z.object({ shipmentCaseIds: z.array(z.string().min(1).max(40)).min(1).max(100) });
-export const carrierSchema = z.object({ identifier: z.string().trim().min(1).max(80), registrationPlate: z.string().trim().min(1).max(40), driverName: z.string().trim().min(1).max(160), driverPhone: z.string().trim().max(40).optional().transform((v) => v || null), capacity: z.coerce.number().int().min(1).max(100), isActive: z.boolean().default(true), notes });
+export const carrierSchema = z.object({ registrationPlate: z.string().trim().min(1).max(40), driverName: z.string().trim().min(1).max(160), driverPhone: z.string().trim().max(40).optional().transform((v) => v || null), capacity: z.coerce.number().int().min(1).max(100), isActive: z.boolean().default(true), notes });
 export const carrierUpdateSchema = carrierSchema.partial();
 export const tripUpdateSchema = z.object({ destination: z.enum(destinations).optional(), plannedDepartureAt: date.optional(), estimatedArrivalAt: date.optional(), notes });
 export const removeAssignmentSchema = z.object({ assignmentId: z.string().min(1).max(40) });

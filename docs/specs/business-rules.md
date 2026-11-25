@@ -4,10 +4,11 @@ Primary source: `docs/PRD.md`; domain boundaries follow accepted decisions in [A
 
 ## Vehicle, case, ownership and assignment
 
-- VIN identifies a vehicle; use a distinct immutable internal vehicle ID and separate ShipmentCase ID.
+- New vehicle intake stores the last six numeric chassis digits as a non-unique suffix. Existing full 17-character VIN values remain unchanged and searchable. Use a distinct immutable internal vehicle ID and separate ShipmentCase ID.
 - A vehicle may exist without a ShipmentCase. A ShipmentCase is created when a transport process is initiated.
 - A vehicle may have multiple historical ShipmentCases, but at most one active case. Preserve all prior cases and their histories.
-- VIN is required to register a vehicle. Model, year, price and customer are optional; seller is identified when known.
+- A six-digit chassis suffix is required for new manual and Excel intake. Repeated suffixes are valid. Model, year, price and customer are optional; seller is identified when known.
+- In the approved Excel template, only the chassis suffix is required. Manufacturer, model, model year, exterior color and notes may be blank; blank attributes are stored as null. Importing a workbook with invalid rows skips and reports those rows while importing valid ones. Unexpected database or infrastructure failures leave the batch resumable.
 - Company ownership can exist without a buyer. Vehicle assignment or sale before destination arrival is permitted.
 - Ownership changes and customer assignments have independent effective-dated histories. Assignment changes do not imply ownership transfer.
 - When a sale transfers ownership, explicitly record an ownership change; sale without transfer does not imply one.
@@ -53,5 +54,5 @@ Primary source: `docs/PRD.md`; domain boundaries follow accepted decisions in [A
 ## Other unresolved decisions
 
 - **OPEN DECISION:** exact exception triggers/status effects, who may cancel or change destinations, and confirmation of multi-leg transfers.
-- **OPEN DECISION:** Excel source format, duplicate policy, and whether invalid rows skip or block a batch.
+- The approved Excel source format and invalid-row policy are defined in [the vehicle Excel import specification](vehicle-excel-import.md).
 - **OPEN DECISION:** retention, hosting region, backup frequency and availability targets before production.

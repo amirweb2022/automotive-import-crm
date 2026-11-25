@@ -14,5 +14,5 @@ export function CopyVinButton({ vin }: { vin: string }) {
       setCopied(false);
     }
   }
-  return <Button type="button" variant="secondary" size="sm" onClick={copy} aria-label="کپی شماره شاسی" title="کپی شماره شاسی">{copied ? "کپی شد" : "کپی VIN"}</Button>;
+  return <Button type="button" variant="secondary" size="sm" onClick={copy} aria-label="کپی شماره شاسی" title="کپی شماره شاسی">{copied ? "کپی شد" : "کپی شماره شاسی"}</Button>;
 }

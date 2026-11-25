@@ -257,3 +257,14 @@ The project owner authorized a complete reconstruction of the presentation layer
 - Route coverage: 33 product routes plus login and framework fallback in the route checklist; do not infer coverage from shared components alone.
 - Responsive/accessibility acceptance: authenticated browser review across all four listed widths, including keyboard/focus and existing dialog/Sheet/date-picker interactions, against an isolated test database.
 - Completion checks: typecheck, lint, full unit suite, production build, route/style audit, and scoped diff review. Browser acceptance remains open until an authenticated isolated environment is available.
+
+### Operational UX changes (25 November 2026)
+
+This addendum records approved workflow changes implemented after the presentation rebuild criteria above. Those earlier entries are historical; the current state is:
+
+- Vehicle and customer create/edit, employee create, transport create/edit, and clearance-step create/edit use shared responsive dialogs. Existing direct create routes remain available as compatibility fallbacks.
+- Transport forms select eligible vehicles/carriers through searchable paginated selectors and submit internal IDs. Voyage and carrier identifiers are generated transactionally from database-backed counters.
+- New vehicle intake and Excel import accept a normalized six-digit chassis suffix. Repeated suffixes are allowed; legacy full VIN records remain unchanged and searchable.
+- Lists expose shared edit/delete actions. Destructive deletion is ADMIN-only, confirmation-gated, dependency-restricted, and records an attributed deletion snapshot. Protected workflow/history data uses its existing edit, deactivation, or versioning workflow.
+- SMS templates expose Persian-labeled variable tokens that serialize to existing `{{variableName}}` placeholders. Sidebar navigation is grouped and independently scrollable with compact/expanded states and a fixed account/logout footer.
+- Acceptance criteria and test mapping: [`vehicle-intake-and-operations-ux.md`](./vehicle-intake-and-operations-ux.md). Automated/browser verification status is recorded at implementation completion; authenticated browser acceptance remains subject to the environment described in the Phase 7 gate above.

@@ -4,13 +4,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { vehicleInputSchema, type VehicleInput } from "@/lib/vehicles/validation";
+import { vehicleInputSchema, type VehicleInput, type VehicleInputFormData } from "@/lib/vehicles/validation";
 import { Input, Textarea } from "@/components/ui/input";
 
 export function VehicleForm({ onSuccess }: { onSuccess?: (id: string) => void }) {
   const router = useRouter();
   const [serverError, setServerError] = useState("");
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<{ vin: string; manufacturer: string; model: string; modelYear: unknown; exteriorColor?: string; notes?: string }, unknown, VehicleInput>({ resolver: zodResolver(vehicleInputSchema), defaultValues: { vin: "", manufacturer: "", model: "", modelYear: new Date().getFullYear(), exteriorColor: "", notes: "" } });
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<VehicleInputFormData, unknown, VehicleInput>({ resolver: zodResolver(vehicleInputSchema), defaultValues: { chassisSuffix: "", manufacturer: "", model: "", modelYear: new Date().getFullYear(), exteriorColor: "", notes: "" } });
   async function submit(values: VehicleInput) {
     setServerError("");
     try {
@@ -23,10 +23,10 @@ export function VehicleForm({ onSuccess }: { onSuccess?: (id: string) => void })
   return <form className="grid gap-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" onSubmit={handleSubmit(submit)} noValidate dir="rtl">
     {serverError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{serverError}</p>}
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="شماره شاسی (VIN)" required error={errors.vin?.message}><Input dir="ltr" autoCapitalize="characters" maxLength={17} {...register("vin")} aria-invalid={!!errors.vin} /></Field>
-      <Field label="سازنده / برند" required error={errors.manufacturer?.message}><Input {...register("manufacturer")} aria-invalid={!!errors.manufacturer} /></Field>
-      <Field label="مدل" required error={errors.model?.message}><Input {...register("model")} aria-invalid={!!errors.model} /></Field>
-      <Field label="سال ساخت" required error={errors.modelYear?.message}><Input type="number" {...register("modelYear", { valueAsNumber: true })} aria-invalid={!!errors.modelYear} /></Field>
+      <Field label="شش رقم پایانی شماره شاسی" required error={errors.chassisSuffix?.message}><Input dir="ltr" inputMode="numeric" maxLength={6} autoComplete="off" {...register("chassisSuffix")} aria-invalid={!!errors.chassisSuffix} /></Field>
+      <Field label="سازنده / برند" error={errors.manufacturer?.message}><Input {...register("manufacturer")} aria-invalid={!!errors.manufacturer} /></Field>
+      <Field label="مدل" error={errors.model?.message}><Input {...register("model")} aria-invalid={!!errors.model} /></Field>
+      <Field label="سال ساخت" error={errors.modelYear?.message}><Input type="number" {...register("modelYear", { valueAsNumber: true })} aria-invalid={!!errors.modelYear} /></Field>
       <Field label="رنگ بدنه"><Input {...register("exteriorColor")} /></Field>
       <Field label="یادداشت" error={errors.notes?.message}><Textarea rows={4} {...register("notes")} aria-invalid={!!errors.notes} /></Field>
     </div>

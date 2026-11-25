@@ -8,7 +8,8 @@ Status: Authorized for implementation against the current repository state.
 - Provide an accessible, interactive Persian RTL Jalali calendar for date-only values. The trigger uses the shared control appearance and the placeholder `انتخاب تاریخ`.
 - Use ISO Gregorian `YYYY-MM-DD` as the canonical API and persistence value for staff-entered operational dates; show and select dates in the Persian Jalali calendar.
 - Interpret legacy operational instants as their `Asia/Tehran` calendar date during migration. Do not change system-generated audit instants.
-- Report date bounds are inclusive and refer to the full selected Tehran calendar day when filtering audit instants.
+- Report and list filters serialize Jalali selections as ISO Gregorian `YYYY-MM-DD`; timestamp fields include the full selected `Asia/Tehran` calendar day using inclusive start/exclusive next-day boundaries.
+- Filter edits remain draft values until `اعمال فیلتر` is activated. `حذف فیلترها` clears all filter values and restores default results.
 - Remove time selection controls and date-time entry controls from operational workflows. Do not show a time control or time value inside the date picker.
 - Migrate applicable text inputs and date-only fields in routes, forms, filters, Dialogs, and Sheets. Read-only date displays are not controls and remain unchanged.
 - Retain the Premium Indigo Minimal tokens and existing Tailwind/shadcn-style primitives.

@@ -28,7 +28,7 @@ Initially approximately six staff members; scalable up or down. All staff may vi
 
 | Step | Operation | Expected data / outcome |
 | --- | --- | --- |
-| 01 | Register vehicle | VIN required; model, year, price optional; customer optional; seller identified when known. |
+| 01 | Register vehicle | Last six numeric chassis digits required; manufacturer, model, year, price optional; customer optional; seller identified when known. Existing full VIN records remain supported. |
 | 02 | Dubai receipt | Seller/handover party and information communicated by Mr. Shabani; staff records event. |
 | 03 | Vessel loading | Assign vehicle to voyage; vessel name, bill of lading number, loading/departure/estimated arrival dates. |
 | 04 | Sea transit | Voyage departs Dubai toward Bandar Lengeh; customer status event. |
@@ -39,7 +39,7 @@ Initially approximately six staff members; scalable up or down. All staff may vi
 
 ## 5. Core Business Rules
 
-- VIN identifies a vehicle; use a separate internal immutable vehicle ID and a separate shipment/case ID to allow future repeat shipments.
+- New vehicle intake stores the last six numeric chassis digits as a non-unique suffix; existing full 17-character VIN values remain unchanged for legacy records. Use a separate internal immutable vehicle ID and a separate shipment/case ID to allow future repeat shipments.
 - Company-owned vehicles may exist without a buyer; assignment or sale before destination arrival is allowed. Preserve ownership/customer-assignment history and effective dates.
 - Customer, owner, seller, service buyer, and document recipient are distinct concepts even if the same person fills several roles.
 - One voyage has many vehicles; vessels have many voyages. One carrier trip has many vehicles with one common destination.
@@ -58,9 +58,9 @@ Initially approximately six staff members; scalable up or down. All staff may vi
 
 | ID | Requirement |
 | --- | --- |
-| FR-01 Vehicle registry | Create/edit/search vehicle, VIN validation, optional attributes, customer assignment, detailed timeline, case closure. |
+| FR-01 Vehicle registry | Create/edit/search vehicle by chassis suffix or legacy VIN, validate six-digit suffixes for new intake, optional attributes, customer assignment, detailed timeline, case closure. |
 | FR-02 Parties and ownership | Individual/company customers, sellers, contacts, owner changes with history and effective date. |
-| FR-03 Excel import | Download canonical template, parse, validate, show row preview, duplicate checks, partial rejection report, transactional import policy. |
+| FR-03 Excel import | Download the approved six-column XLSX template, parse and validate row data, show a preview, import valid rows, report rejected rows, and preserve transactional row outcomes. Repeated chassis suffixes are valid. |
 | FR-04 Vessel voyages | Vessels, voyage records, bill of lading reference, schedule, vehicle manifest, group events. |
 | FR-05 Port operations | Bandar Lengeh unloading, holds, staging, exception notes, group confirmation. |
 | FR-06 Transport legs | Drivers, carriers, plate numbers, trip manifests, one destination per carrier trip, reassignment and mixed-mode legs. |
@@ -94,9 +94,12 @@ Next.js (App Router), TypeScript, React, Tailwind CSS, shadcn/ui, React Hook For
 Design language: modern enterprise operations console. Persian RTL, Vazirmatn, restrained navy/blue accent, neutral light surfaces, generous spacing, consistent typography, semantic status colors with text labels, minimal decorative elements. Mobile-friendly but optimized for desktop operations.
 
 - Dashboard: actionable cards for awaiting unloading, awaiting carrier, overdue ETA, behind-fence arrivals, and SMS failures. Avoid vanity metrics.
-- Vehicle list: sticky filters, VIN-first search, saved views, visible current status, destination, ETA, owner/customer, last update, bulk actions.
+- Vehicle list: sticky filters, chassis-suffix/legacy-VIN search, saved views, visible current status, destination, ETA, owner/customer, last update, bulk actions.
 - Vehicle detail: clear summary header; next-action panel; chronological event timeline; tabs for transport, parties, costs, and audit history.
 - Forms: guided steps, explicit required fields, inline validation, sensible defaults, unsaved-change warnings, and confirmation for irreversible actions.
+- Create and edit actions open shared responsive dialogs; destructive actions require confirmation and enforce ADMIN authorization and relational-history restrictions.
+- Vehicle, carrier, voyage, and trip selectors search user-facing identifiers and submit database IDs internally. Voyages and carriers receive generated unique readable identifiers.
+- Sidebar navigation groups related destinations, scrolls independently, and keeps account/logout controls in a fixed footer; users can switch between expanded and compact states.
 - Bulk import: template download -> upload -> column validation -> preview -> fix/reject rows -> confirm -> import receipt.
 - Bulk status update: select manifest -> preview affected vehicles and SMS recipients -> confirm once -> per-vehicle result report.
 - Plain-language Persian labels: show what happened, current location as last reported, what is next, and who is responsible.
@@ -138,7 +141,7 @@ Phase exit gate: Exit: CI green, app shell works in RTL, specifications and issu
 | --- | --- |
 | P1-01 | Write data invariants and schema tests |
 | P1-02 | Implement parties and contacts schema |
-| P1-03 | Implement vehicle and case schema with VIN constraints |
+| P1-03 | Implement vehicle and case schema with chassis-suffix and legacy-VIN constraints |
 | P1-04 | Implement ownership/customer assignment history |
 | P1-05 | Implement staff authentication and session tests |
 | P1-06 | Implement admin/staff access boundaries |
@@ -152,7 +155,7 @@ Phase exit gate: Exit: staff can sign in; schema and audit integration tests pas
 | Issue | Small deliverable |
 | --- | --- |
 | P2-01 | Party create/edit/list with validation tests |
-| P2-02 | Vehicle create/edit and VIN duplicate checks |
+| P2-02 | Vehicle create/edit and chassis-suffix search |
 | P2-03 | Customer assignment and reassignment history |
 | P2-04 | Vehicle search/filter and details view |
 | P2-05 | Define and generate Excel template — Implementation present; verification pending |
@@ -263,16 +266,16 @@ Reusable AI task prompt (English): "Read docs/PRD.md and the relevant feature sp
 
 - Confirm actual SMS provider, delivery callback semantics, message costs, and approved Persian templates.
 - Confirm actual payment currency/cost categories and whether partial payments are used.
-- Confirm Excel source format, duplicate policy, and whether import errors should skip or block a batch.
+- Approved Excel workbook format and invalid-row handling are defined in [the vehicle Excel import specification](specs/vehicle-excel-import.md).
 - Confirm exact role permissions and which administrative actions require restricted access.
 - Confirm transport-leg details for Kish and Qeshm and how vessel transfer events are reported.
-- Confirm whether multiple distinct transport cases for the same VIN will be supported in MVP; keep schema extensible.
+- Confirm whether multiple distinct transport cases for the same vehicle will be supported in MVP; keep schema extensible.
 - Confirm retention, hosting region, backup frequency, and expected availability before production.
 - Change requests after MVP approval require impact analysis, estimate, and revised milestone; a GitHub Issue is optional.
 ## 17. Release Acceptance Scenarios
 
 - Create a company-owned vehicle without a buyer; assign a buyer later and retain assignment history.
-- Import a spreadsheet with valid, duplicate, and invalid VIN rows; preview and reconcile outcomes.
+- Import a spreadsheet with valid, repeated-suffix, and invalid rows; preview and reconcile outcomes.
 - Load vehicles for multiple customers onto one voyage and confirm unloading at Bandar Lengeh.
 - Assign six vehicles with different buyers to one carrier trip for Bandar Anzali; reject mixed destinations.
 - Move a vehicle to a different voyage/carrier trip and verify history remains intact.

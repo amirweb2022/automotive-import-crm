@@ -20,6 +20,7 @@ export function ReportBrowser({ initialOverview }: { initialOverview?: Payload }
   const [report, setReport] = useState<(typeof reports)[number][0]>("overview");
   const [windowDays, setWindowDays] = useState(30);
   const [filters, setFilters] = useState({ from: "", to: "", status: "", lifecycle: "", destination: "", customerId: "", carrierId: "", voyageId: "" });
+  const [appliedFilters, setAppliedFilters] = useState(filters);
   const [page, setPage] = useState(1);
   const [refreshKey, setRefreshKey] = useState(0);
   const [stageCursor, setStageCursor] = useState<string | null>(null);
@@ -28,9 +29,10 @@ export function ReportBrowser({ initialOverview }: { initialOverview?: Payload }
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (report === "overview" && initialOverview && page === 1 && Object.values(filters).every(value => !value)) return;
+    if (report === "overview" && initialOverview && page === 1 && Object.values(appliedFilters).every(value => !value)) return;
     const controller = new AbortController();
-    const params = new URLSearchParams({ report, windowDays: String(windowDays), page: String(page), pageSize: "25", ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)), ...(report === "overview" && stageCursor ? { cursor: stageCursor } : {}), ...(report === "stages" && stageCursor ? { stageCursor } : {}) });
+    const supported = Object.fromEntries(Object.entries(appliedFilters).filter(([key, value]) => value && !(key === "voyageId" && !["overview", "shipments", "delays", "stages", "sea"].includes(report)) && !(key === "carrierId" && !["overview", "shipments", "delays", "stages", "land"].includes(report)) && !(key === "destination" && report === "clearance")));
+    const params = new URLSearchParams({ report, windowDays: String(windowDays), page: String(page), pageSize: "25", ...supported, ...(report === "overview" && stageCursor ? { cursor: stageCursor } : {}), ...(report === "stages" && stageCursor ? { stageCursor } : {}) });
     const statusTimer = window.setTimeout(() => { setLoading(true); setError(null); }, 0);
     fetch(`/api/reports?${params}`, { signal: controller.signal }).then(async response => {
       const body = await response.json();
@@ -38,14 +40,13 @@ export function ReportBrowser({ initialOverview }: { initialOverview?: Payload }
       return body.data as Payload;
     }).then(setPayload).catch(reason => { if (reason.name !== "AbortError") setError(reason.message ?? "بارگذاری گزارش انجام نشد."); }).finally(() => setLoading(false));
     return () => { window.clearTimeout(statusTimer); controller.abort(); };
-  }, [report, windowDays, page, stageCursor, refreshKey, initialOverview, filters]);
+  }, [report, windowDays, page, stageCursor, refreshKey, initialOverview, appliedFilters]);
 
   const updateFilter = (key: keyof typeof filters, value: string) => {
     setFilters(current => ({ ...current, [key]: value }));
-    setPage(1); setStageCursor(null);
   };
 
-  const isInitialOverview = report === "overview" && Boolean(initialOverview) && page === 1 && Object.values(filters).every(value => !value);
+  const isInitialOverview = report === "overview" && Boolean(initialOverview) && page === 1 && Object.values(appliedFilters).every(value => !value);
   const visiblePayload = isInitialOverview ? initialOverview : payload;
   const visibleLoading = isInitialOverview ? false : loading;
   const visibleError = isInitialOverview ? null : error;
@@ -56,7 +57,8 @@ export function ReportBrowser({ initialOverview }: { initialOverview?: Payload }
   const overdue = (visiblePayload?.overdue as Array<Record<string, unknown>> | undefined) ?? [];
   const summaries = (visiblePayload?.summaries as Array<Record<string, unknown>> | undefined) ?? [];
 
-  const exportQuery = new URLSearchParams({ report, windowDays: String(windowDays), ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)) });
+  const exportFilters = Object.fromEntries(Object.entries(appliedFilters).filter(([key, value]) => value && !(key === "voyageId" && !["overview", "shipments", "delays", "stages", "sea"].includes(report)) && !(key === "carrierId" && !["overview", "shipments", "delays", "stages", "land"].includes(report)) && !(key === "destination" && report === "clearance")));
+  const exportQuery = new URLSearchParams({ report, windowDays: String(windowDays), ...exportFilters });
   const selectClass = "min-h-11 w-full rounded-[var(--radius-control)] border border-slate-300 bg-white px-3 text-sm text-slate-800 shadow-sm outline-none focus-visible:border-indigo-500 focus-visible:ring-4 focus-visible:ring-indigo-100";
   const fieldClass = "grid min-w-0 gap-1.5 text-xs font-semibold text-slate-700";
   const panelClass = "grid min-w-0 gap-4 rounded-[var(--radius-card)] border border-slate-200 bg-white p-4 shadow-[var(--shadow-card)] sm:p-6";
@@ -72,6 +74,7 @@ export function ReportBrowser({ initialOverview }: { initialOverview?: Payload }
       <label className={fieldClass}>شناسه مشتری<Input dir="ltr" value={filters.customerId} onChange={event => updateFilter("customerId", event.target.value)} /></label>
       <label className={fieldClass}>شناسه حامل<Input dir="ltr" value={filters.carrierId} onChange={event => updateFilter("carrierId", event.target.value)} /></label>
       <label className={fieldClass}>شناسه سفر دریایی<Input dir="ltr" value={filters.voyageId} onChange={event => updateFilter("voyageId", event.target.value)} /></label>
+      <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-4"><Button type="button" onClick={() => { setAppliedFilters(filters); setPage(1); setStageCursor(null); }}>اعمال فیلتر</Button><Button type="button" variant="secondary" onClick={() => { const empty = { from: "", to: "", status: "", lifecycle: "", destination: "", customerId: "", carrierId: "", voyageId: "" }; setFilters(empty); setAppliedFilters(empty); setPage(1); setStageCursor(null); }}>حذف فیلترها</Button></div>
     </fieldset>
     {report === "stages" && <label className={`${fieldClass} max-w-sm`}>بازه تحلیل
       <select className={selectClass} value={windowDays} onChange={event => { setWindowDays(Number(event.target.value)); setPage(1); setStageCursor(null); }}><option value={30}>۳۰ روز</option><option value={90}>۹۰ روز</option><option value={180}>۱۸۰ روز</option><option value={365}>۳۶۵ روز</option></select>
