@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CaseMultiSelector } from "./case-multi-selector";
 
 const cases = [
-  { id: "case-1", vehicleId: "vehicle-1", vehicle: { vin: "001234", manufacturer: "Honda", model: "Accord" } },
-  { id: "case-2", vehicleId: "vehicle-2", vehicle: { vin: "001234", manufacturer: "Toyota", model: "Camry" } },
+  { id: "case-1", vehicles: [{ vehicle: { vin: "001234", manufacturer: "Honda", model: "Accord" } }] },
+  { id: "case-2", vehicles: [{ vehicle: { vin: "001234", manufacturer: "Toyota", model: "Camry" } }] },
 ];
 
 describe("CaseMultiSelector", () => {
@@ -24,7 +24,7 @@ describe("CaseMultiSelector", () => {
     await user.click(first);
     await user.click(second);
 
-    const selected = screen.getByRole("list", { name: "خودروهای انتخاب‌شده" });
+    const selected = screen.getByRole("list", { name: "پرونده‌های انتخاب‌شده" });
     expect(within(selected).getAllByRole("listitem")).toHaveLength(2);
     expect(document.querySelectorAll('input[name="shipmentCaseIds"]')).toHaveLength(2);
     expect(within(selected).getAllByRole("button", { name: "حذف" })).toHaveLength(2);

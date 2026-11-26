@@ -59,8 +59,8 @@ describe("reportsService", () => {
 
   it("counts and paginates emitted delay alerts, excluding eligible cases with no alert", async () => {
     prisma.shipmentCase.findMany.mockResolvedValueOnce([
-      { id: "alert-case", status: "WAITING_FOR_CARRIER", vehicle: { vin: "VIN-1", manufacturer: "A", model: "B" }, statusHistory: [{ toStatus: "WAITING_FOR_CARRIER", occurredAt: new Date("2026-11-10T00:00:00Z"), actor: { fullName: "Staff" } }], clearanceProcess: null, seaAssignments: [], roadAssignments: [] },
-      { id: "no-alert-case", status: "AT_SEA", vehicle: { vin: "VIN-2", manufacturer: "A", model: "B" }, statusHistory: [], clearanceProcess: null, seaAssignments: [], roadAssignments: [] },
+      { id: "alert-case", status: "WAITING_FOR_CARRIER", vehicles: [{ vehicle: { vin: "VIN-1", manufacturer: "A", model: "B" } }], statusHistory: [{ toStatus: "WAITING_FOR_CARRIER", occurredAt: new Date("2026-11-10T00:00:00Z"), actor: { fullName: "Staff" } }], clearanceProcess: null, seaAssignments: [], roadAssignments: [] },
+      { id: "no-alert-case", status: "AT_SEA", vehicles: [{ vehicle: { vin: "VIN-2", manufacturer: "A", model: "B" } }], statusHistory: [], clearanceProcess: null, seaAssignments: [], roadAssignments: [] },
     ]);
     const result = await reportsService.getDelays(reportQuerySchema.parse({ report: "delays", pageSize: 1 }), new Date("2026-11-22T00:00:00Z"));
     expect(result.items).toHaveLength(1);

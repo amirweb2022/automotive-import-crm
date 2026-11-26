@@ -14,7 +14,7 @@ export async function DELETE(_request: Request, context: { params: Promise<{ kin
     await prisma.$transaction(async tx => {
       const auditDelete = (entityType: string, snapshot: object) => tx.recordDeletion.create({ data: { entityType, entityId: id, actorId: auth.employee!.id, snapshot } });
       if (kind === "vehicles") {
-        const row = await tx.vehicle.findUnique({ where: { id }, include: { _count: { select: { shipmentCases: true, customerRelationships: true, voyageAssignments: true, tripAssignments: true, costs: true, smsEvents: true, importRows: true } } } });
+        const row = await tx.vehicle.findUnique({ where: { id }, include: { _count: { select: { shipmentCases: true, customerRelationships: true, costs: true, smsEvents: true, importRows: true } } } });
         if (!row) throw new Error("NOT_FOUND");
         if (Object.values(row._count).some(count => count > 0)) throw new Error("HISTORY");
         await auditDelete("vehicle", { vin: row.vin, manufacturer: row.manufacturer, model: row.model, modelYear: row.modelYear });

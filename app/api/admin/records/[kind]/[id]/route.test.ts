@@ -11,12 +11,12 @@ import { DELETE } from "./route";
 describe("admin record deletion", () => {
   beforeEach(() => { vi.clearAllMocks(); authorizeAdminApi.mockResolvedValue({ employee: { id: "admin", role: "ADMIN" } }); });
   it("deletes an unreferenced vehicle", async () => {
-    tx.vehicle.findUnique.mockResolvedValue({ vin: "004352", manufacturer: "Honda", model: "Civic", modelYear: 2020, _count: { shipmentCases: 0, customerRelationships: 0, voyageAssignments: 0, tripAssignments: 0, costs: 0, smsEvents: 0, importRows: 0 } });
+    tx.vehicle.findUnique.mockResolvedValue({ vin: "004352", manufacturer: "Honda", model: "Civic", modelYear: 2020, _count: { shipmentCases: 0, customerRelationships: 0, costs: 0, smsEvents: 0, importRows: 0 } });
     const response = await DELETE(new Request("http://local"), { params: Promise.resolve({ kind: "vehicles", id: "v1" }) });
     expect(response.status).toBe(200); expect(tx.vehicle.delete).toHaveBeenCalledWith({ where: { id: "v1" } }); expect(tx.recordDeletion.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ entityType: "vehicle", entityId: "v1", actorId: "admin" }) }));
   });
   it("refuses to delete a vehicle with shipment history", async () => {
-    tx.vehicle.findUnique.mockResolvedValue({ _count: { shipmentCases: 1, customerRelationships: 0, voyageAssignments: 0, tripAssignments: 0, costs: 0, smsEvents: 0, importRows: 0 } });
+    tx.vehicle.findUnique.mockResolvedValue({ _count: { shipmentCases: 1, customerRelationships: 0, costs: 0, smsEvents: 0, importRows: 0 } });
     const response = await DELETE(new Request("http://local"), { params: Promise.resolve({ kind: "vehicles", id: "v1" }) });
     expect(response.status).toBe(409); expect(tx.vehicle.delete).not.toHaveBeenCalled();
   });

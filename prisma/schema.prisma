@@ -24,8 +24,9 @@ model Employee {
   lastLoginAt  DateTime?         @map("last_login_at") @db.Timestamptz(3)
   sessions     EmployeeSession[]
   statusChanges ShipmentStatusHistory[]
-  voyageAssignments SeaVoyageVehicle[]
-  tripAssignments CarrierTripVehicle[]
+  voyageAssignments SeaVoyageCaseAssignment[]
+  tripAssignments CarrierTripCaseAssignment[]
+  shipmentCaseMemberships ShipmentCaseVehicle[]
   createdCustomerRelationships VehicleCustomerRelationship[] @relation("CustomerRelationshipCreator")
   assignedClearanceProcesses ClearanceProcess[] @relation("ClearanceAssignee")
   clearanceStepCompletions ClearanceStepProgress[] @relation("ClearanceStepCompleter")
@@ -96,9 +97,7 @@ model Vehicle {
   notes       String?  @db.Text
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
-  shipmentCases ShipmentCase[]
-  voyageAssignments SeaVoyageVehicle[]
-  tripAssignments CarrierTripVehicle[]
+  shipmentCases ShipmentCaseVehicle[]
   customerRelationships VehicleCustomerRelationship[]
   importRows VehicleImportRow[]
   costs VehicleCost[]
@@ -257,7 +256,6 @@ enum TransportMode {
 
 model ShipmentCase {
   id String @id @default(cuid())
-  vehicleId String @map("vehicle_id")
   lifecycle ShipmentLifecycle @default(OPEN)
   status ShipmentStatus @default(RECEIVED_IN_DUBAI)
   estimatedArrivalAt DateTime? @map("estimated_arrival_at") @db.Date
@@ -268,11 +266,11 @@ model ShipmentCase {
   notes String? @db.Text
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
-  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  vehicles ShipmentCaseVehicle[]
   transportLegs TransportLeg[]
   statusHistory ShipmentStatusHistory[]
-  seaAssignments SeaVoyageVehicle[]
-  roadAssignments CarrierTripVehicle[]
+  seaAssignments SeaVoyageCaseAssignment[]
+  roadAssignments CarrierTripCaseAssignment[]
   clearanceProcess ClearanceProcess?
   closedBy Employee? @relation("ShipmentCaseCloser", fields: [closedById], references: [id], onDelete: Restrict)
   handovers DocumentHandover[]
@@ -280,8 +278,21 @@ model ShipmentCase {
   etaHistory ShipmentEtaHistory[]
   parkingHistory ShipmentParkingHistory[]
   smsEvents SmsEvent[]
-  @@index([vehicleId, lifecycle])
   @@map("shipment_cases")
+}
+
+model ShipmentCaseVehicle {
+  id String @id @default(cuid())
+  shipmentCaseId String @map("shipment_case_id")
+  vehicleId String @map("vehicle_id")
+  actorId String? @map("actor_id") @db.Uuid
+  assignedAt DateTime @default(now()) @map("assigned_at") @db.Timestamptz(3)
+  shipmentCase ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  actor Employee? @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  @@unique([shipmentCaseId, vehicleId])
+  @@index([vehicleId, shipmentCaseId])
+  @@map("shipment_case_vehicles")
 }
 
 model DocumentHandover {
@@ -533,7 +544,7 @@ model SeaVoyage {
   notes String? @db.Text
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
-  assignments SeaVoyageVehicle[]
+  assignments SeaVoyageCaseAssignment[]
   @@map("sea_voyages")
 }
 
@@ -566,7 +577,7 @@ model CarrierTrip {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   carrier Carrier @relation(fields: [carrierId], references: [id], onDelete: Restrict)
-  assignments CarrierTripVehicle[]
+  assignments CarrierTripCaseAssignment[]
   @@index([carrierId, actualDepartureAt])
   @@map("carrier_trips")
 }
@@ -576,54 +587,50 @@ model TransportLeg {
   shipmentCaseId String @map("shipment_case_id")
   mode TransportMode
   sequence Int
-  seaVoyageVehicleId String? @unique @map("sea_voyage_vehicle_id")
-  carrierTripVehicleId String? @unique @map("carrier_trip_vehicle_id")
+  seaVoyageAssignmentId String? @unique @map("sea_voyage_assignment_id")
+  carrierTripAssignmentId String? @unique @map("carrier_trip_assignment_id")
   startedAt DateTime? @map("started_at") @db.Timestamptz(3)
   endedAt DateTime? @map("ended_at") @db.Timestamptz(3)
   shipmentCase ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
-  seaAssignment SeaVoyageVehicle? @relation(fields: [seaVoyageVehicleId], references: [id], onDelete: Restrict)
-  roadAssignment CarrierTripVehicle? @relation(fields: [carrierTripVehicleId], references: [id], onDelete: Restrict)
+  seaAssignment SeaVoyageCaseAssignment? @relation(fields: [seaVoyageAssignmentId], references: [id], onDelete: Restrict)
+  roadAssignment CarrierTripCaseAssignment? @relation(fields: [carrierTripAssignmentId], references: [id], onDelete: Restrict)
   @@unique([shipmentCaseId, sequence])
   @@index([shipmentCaseId, endedAt])
   @@map("transport_legs")
 }
 
-model SeaVoyageVehicle {
+model SeaVoyageCaseAssignment {
   id String @id @default(cuid())
   voyageId String @map("voyage_id")
   shipmentCaseId String @map("shipment_case_id")
-  vehicleId String @map("vehicle_id")
   actorId String @map("actor_id") @db.Uuid
   assignedAt DateTime @default(now()) @map("assigned_at") @db.Timestamptz(3)
   removedAt DateTime? @map("removed_at") @db.Timestamptz(3)
   voyage SeaVoyage @relation(fields: [voyageId], references: [id], onDelete: Restrict)
   shipmentCase ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
-  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
   actor Employee @relation(fields: [actorId], references: [id], onDelete: Restrict)
 
   leg TransportLeg?
   @@index([voyageId, removedAt])
   @@index([shipmentCaseId, removedAt])
-  @@map("sea_voyage_vehicles")
+  @@map("sea_voyage_case_assignments")
 }
 
-model CarrierTripVehicle {
+model CarrierTripCaseAssignment {
   id String @id @default(cuid())
   tripId String @map("trip_id")
   shipmentCaseId String @map("shipment_case_id")
-  vehicleId String @map("vehicle_id")
   actorId String @map("actor_id") @db.Uuid
   assignedAt DateTime @default(now()) @map("assigned_at") @db.Timestamptz(3)
   removedAt DateTime? @map("removed_at") @db.Timestamptz(3)
   trip CarrierTrip @relation(fields: [tripId], references: [id], onDelete: Restrict)
   shipmentCase ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
-  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
   actor Employee @relation(fields: [actorId], references: [id], onDelete: Restrict)
 
   leg TransportLeg?
   @@index([tripId, removedAt])
   @@index([shipmentCaseId, removedAt])
-  @@map("carrier_trip_vehicles")
+  @@map("carrier_trip_case_assignments")
 }
 
 

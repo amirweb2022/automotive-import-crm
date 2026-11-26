@@ -12,7 +12,30 @@ export const vehicleRepository = {
     return prisma.vehicle.update({ where: { id }, data });
   },
   findById(id: string) {
-    return prisma.vehicle.findUnique({ where: { id }, include: { customerRelationships: { include: { customer: true, createdBy: { select: { fullName: true } } }, orderBy: { startedAt: "desc" } }, shipmentCases: { include: { handovers: true, parkingHistory: { orderBy: { occurredAt: "desc" }, take: 1 }, clearanceProcess: { select: { id: true, completedAt: true, steps: { select: { completedAt: true, isRequired: true } } } }, statusHistory: { orderBy: { occurredAt: "desc" }, take: 1 }, transportLegs: { where: { endedAt: null }, include: { seaAssignment: { include: { voyage: true } }, roadAssignment: { include: { trip: { include: { carrier: true } } } } } } }, orderBy: { createdAt: "desc" } } } });
+    return prisma.vehicle.findUnique({
+      where: { id },
+      include: {
+        customerRelationships: {
+          include: { customer: true, createdBy: { select: { fullName: true } } },
+          orderBy: { startedAt: "desc" },
+        },
+        shipmentCases: {
+          include: {
+            shipmentCase: {
+              include: {
+                vehicles: { include: { vehicle: true } },
+                handovers: true,
+                parkingHistory: { orderBy: { occurredAt: "desc" }, take: 1 },
+                clearanceProcess: { select: { id: true, completedAt: true, steps: { select: { completedAt: true, isRequired: true } } } },
+                statusHistory: { orderBy: { occurredAt: "desc" }, take: 1 },
+                transportLegs: { where: { endedAt: null }, include: { seaAssignment: { include: { voyage: true } }, roadAssignment: { include: { trip: { include: { carrier: true } } } } } },
+              },
+            },
+          },
+          orderBy: { assignedAt: "desc" },
+        },
+      },
+    });
   },
   async search(query: string, page: number, pageSize: number, from?: string, to?: string) {
     const where: Prisma.VehicleWhereInput = { ...(query

@@ -138,10 +138,10 @@ export const customerService = {
             vehicle: {
               include: {
                 shipmentCases: {
-                  where: { lifecycle: "OPEN" },
-                  include: { clearanceProcess: { select: { id: true, completedAt: true } } },
+                  where: { shipmentCase: { lifecycle: "OPEN" } },
+                  include: { shipmentCase: { include: { clearanceProcess: { select: { id: true, completedAt: true } } } } },
                   take: 1,
-                  orderBy: { createdAt: "desc" },
+                  orderBy: { assignedAt: "desc" },
                 },
               },
             },

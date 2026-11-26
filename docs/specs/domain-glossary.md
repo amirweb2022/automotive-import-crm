@@ -8,7 +8,8 @@ This glossary records the concepts in `docs/PRD.md` and the accepted P0-01 domai
 | --- | --- |
 | Vehicle | The physical automobile identified by a separate immutable internal vehicle ID. New records store a six-digit chassis suffix; legacy records may retain their full VIN. A vehicle may exist before any shipment process begins and may have multiple historical shipment cases, but no more than one active case. Ownership and customer-assignment histories are vehicle-level and independent. |
 | Chassis suffix | The last six numeric chassis digits entered for new vehicle intake. It is searchable but not unique; vehicle selection uses additional vehicle details to distinguish matching suffixes. |
-| ShipmentCase | The operational record for one initiated transport process, identified separately from its vehicle. It owns operational status, case lifecycle state, transport assignments/events, and its designated service customer. All cases and their histories are retained. |
+| ShipmentCase | The operational record for one initiated transport process, identified separately from its vehicles. It contains one or more vehicles and owns their shared operational status, lifecycle state, ETA, clearance path, handover, closure, and transport progression. All cases and their histories are retained. See [shipment case grouping](shipment-case-grouping.md). |
+| Shipment case membership | The historical association between a ShipmentCase and each vehicle it contains. A vehicle can belong to multiple historical cases but at most one open case; membership is fixed at case creation. |
 | Case lifecycle state | Whether a ShipmentCase is `Open` or `Closed`. This is separate from its operational status. A case closes after document handover under either clearance path. |
 | Operational status | The progress of a ShipmentCase through transport. Phase 2 defines Dubai receipt, vessel loading/departure, Bandar Lengeh unloading, carrier waiting/departure, and behind-fence arrival statuses. Clearance statuses remain future definitions. Status is distinct from physical location, lifecycle, assignments, metadata, and ETA. |
 | Physical location | The last-reported location of a vehicle, recorded separately from ShipmentCase operational status. Destination, free-text parking location, and location corrections are location data, not status transitions by themselves. |
@@ -19,9 +20,9 @@ This glossary records the concepts in `docs/PRD.md` and the accepted P0-01 domai
 | Customer assignment history | Effective-dated records of customer assignment, independent of ownership. Assignment does not itself establish or transfer ownership. The active ShipmentCase's designated service customer is the SMS recipient role, subject to recipient validity. |
 | Seller / handover party | Party from or through whom the vehicle is received in Dubai. Seller may be unknown at registration. Dubai receipt information may be communicated by Mr. Shabani and recorded by staff. |
 | Vessel / Voyage | A vessel can have many voyages. A voyage is a vessel journey from Dubai toward Bandar Lengeh and can have many vehicle assignments; it records bill of lading and schedule details. |
-| Voyage vehicle assignment | A vehicle's membership in a voyage manifest. Prior assignments remain in history; conflicting concurrent active assignments are prevented. |
+| Voyage case assignment | A ShipmentCase's membership in a voyage manifest. All vehicles in the case travel together; prior assignments remain in history and conflicting active assignments are prevented. |
 | Transport leg | A movement segment with a mode and route. A ShipmentCase may have flexible road and/or additional sea legs, especially for Kish and Qeshm. |
-| Carrier trip | A carrier movement with a manifest of vehicles sharing one destination, plus driver and transporter/plate details. Prior assignments remain in history. |
+| Carrier trip | A carrier movement with a manifest of shipment cases and their vehicles, all sharing one destination, plus driver and transporter/plate details. Capacity is measured in vehicles; prior assignments remain in history. |
 | Destination | A configurable planned destination, initially including Jolfa, Amirabad, Bandar Anzali, Khorramshahr, Kish, and Qeshm. A carrier trip has one common destination. |
 | Parking record / hold | Physical parking location and operational hold information. Parking location is free text; port holds and staging exceptions are recorded. |
 | Status event | Timestamped ShipmentCase operational status transition attributed to an authenticated staff user. Only approved customer-notifiable transitions may generate an SMS. |
@@ -38,8 +39,9 @@ This glossary records the concepts in `docs/PRD.md` and the accepted P0-01 domai
 - A vehicle can have multiple historical ShipmentCases but at most one active case; prior cases and all their histories remain preserved.
 - Ownership changes and customer assignments have separate, effective-dated histories. A sale records an ownership change only when ownership actually transfers.
 - Operational status and physical location are separate; a location correction does not itself change case status.
-- SMS recipient selection uses the active ShipmentCase's designated service customer, if valid; no historical case notification is sent retroactively to a newly assigned customer.
-- A vessel has many voyages; a voyage has many vehicle assignments. A carrier trip has many vehicle assignments and exactly one common destination.
+- SMS recipient selection uses each associated vehicle's current customer, if valid; no historical case notification is sent retroactively to a newly assigned customer.
+- A ShipmentCase contains one or more vehicles that share its lifecycle and transport progression. Each vehicle has at most one open case and may retain multiple closed cases.
+- A vessel has many voyages; a voyage has many case assignments. A carrier trip has many case assignments and exactly one common destination.
 
 ## Terms to keep distinct
 

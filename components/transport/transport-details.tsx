@@ -85,7 +85,7 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
   const [data, setData] = useState<TransportData>(initial);
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<CaseSearchResult[]>([]);
-  const [selected, setSelected] = useState<string[]>([]);
+  const [selected, setSelected] = useState<CaseSearchResult[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -101,7 +101,9 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
       : `/api/shipment-cases/${data.id}`;
   const assignments: Assignment[] = ("assignments" in data ? data.assignments : []).filter((a) => !a.removedAt);
   const limit: number = isTripData(data) ? data.carrier.capacity : Infinity;
-  const left = limit - assignments.length;
+  const assignedVehicleCount = assignments.reduce((sum, assignment) => sum + assignment.shipmentCase.vehicles.length, 0);
+  const selectedVehicleCount = selected.reduce((sum, item) => sum + item.vehicles.length, 0);
+  const left = limit - assignedVehicleCount;
   const departed = (isVoyageData(data) || isTripData(data)) && Boolean(data.actualDepartureAt);
 
   async function refresh() {
@@ -151,7 +153,7 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
       const body = await response.json();
       if (!response.ok) throw new Error(body.error?.message ?? "جست‌وجوی پرونده حمل ناموفق بود.");
       const eligible = isVoyage ? "RECEIVED_IN_DUBAI" : "WAITING_FOR_CARRIER";
-      const currentIds = new Set(assignments.map((a) => a.shipmentCaseId));
+      const currentIds = new Set([...assignments.map((a) => a.shipmentCaseId), ...selected.map(item => item.id)]);
       setMatches(
         (body.data.items ?? []).filter(
           (c: CaseSearchResult) => c.lifecycle === "OPEN" && c.status === eligible && !currentIds.has(c.id),
@@ -168,7 +170,7 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
     ? `سفر دریایی ${data.identifier}`
     : isTripData(data)
       ? `سفر زمینی به ${destinationLabel(data.destination)}`
-      : `پرونده ${data.vehicle.vin}`;
+      : isCaseData(data) ? `پرونده ${data.vehicles.map(({ vehicle }) => vehicle.vin).join("، ")}` : "پرونده حمل";
 
   function submitVoyageMilestone(url: string, body: object, message: string) {
     const iso = toIso(moment);
@@ -248,12 +250,12 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
               />
               <Detail label="زمان حرکت واقعی" value={date(data.actualDepartureAt)} />
               <Detail label="زمان رسیدن واقعی" value={date(data.actualArrivalAt)} />
-              <Detail label="تعداد خودروها" value={assignments.length.toLocaleString("fa-IR")} />
+              <Detail label="تعداد خودروها" value={assignedVehicleCount.toLocaleString("fa-IR")} />
             </dl>
 
             {!departed && (
               <>
-                <Dialog><DialogTrigger asChild><Button variant="secondary">جست‌وجو و افزودن پرونده</Button></DialogTrigger><DialogContent dir="rtl"><DialogHeader><div><DialogTitle>افزودن پرونده حمل</DialogTitle><DialogDescription>پرونده‌های واجد شرایط را جست‌وجو و انتخاب کنید.</DialogDescription></div></DialogHeader><SearchBox query={query} setQuery={setQuery} search={search} busy={busy} matches={matches} selected={selected} setSelected={setSelected}/><Button disabled={busy || !selected.length} onClick={() => void call(`/api/voyages/${data.id}/assignments`, "POST", { shipmentCaseIds: selected })}>تخصیص پرونده‌های انتخاب‌شده</Button></DialogContent></Dialog>
+                <Dialog><DialogTrigger asChild><Button variant="secondary">جست‌وجو و افزودن پرونده</Button></DialogTrigger><DialogContent dir="rtl"><DialogHeader><div><DialogTitle>افزودن پرونده حمل</DialogTitle><DialogDescription>پرونده‌های واجد شرایط را جست‌وجو و انتخاب کنید.</DialogDescription></div></DialogHeader><SearchBox query={query} setQuery={setQuery} search={search} busy={busy} matches={matches} selected={selected} setSelected={setSelected}/><Button disabled={busy || !selected.length} onClick={() => void call(`/api/voyages/${data.id}/assignments`, "POST", { shipmentCaseIds: selected.map(item => item.id) })}>تخصیص پرونده‌های انتخاب‌شده</Button></DialogContent></Dialog>
               </>
             )}
 
@@ -270,7 +272,7 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
             />
           </Card>
           <Card>
-            <h2>فهرست خودروها ({assignments.length.toLocaleString("fa-IR")})</h2>
+            <h2>فهرست خودروها ({assignedVehicleCount.toLocaleString("fa-IR")})</h2>
             <Manifest assignments={assignments} canRemove={!departed} busy={busy} onRemove={(a) => {
               if (window.confirm("این تخصیص را حذف می‌کنید؟")) {
                 void call(`/api/voyages/${data.id}/assignments`, "DELETE", { assignmentId: a.id });
@@ -296,7 +298,7 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
 
             {!departed && left > 0 && (
               <>
-                <Dialog><DialogTrigger asChild><Button variant="secondary">جست‌وجو و افزودن پرونده</Button></DialogTrigger><DialogContent dir="rtl"><DialogHeader><div><DialogTitle>افزودن پرونده به سفر</DialogTitle><DialogDescription>ظرفیت باقی‌مانده: {Math.max(0, left).toLocaleString("fa-IR")}</DialogDescription></div></DialogHeader><SearchBox query={query} setQuery={setQuery} search={search} busy={busy} matches={matches} selected={selected} setSelected={setSelected} max={left}/><Button disabled={busy || !selected.length || selected.length > left} onClick={() => void call(`/api/carrier-trips/${data.id}/assignments`, "POST", { shipmentCaseIds: selected })}>تخصیص پرونده‌های انتخاب‌شده</Button></DialogContent></Dialog>
+                <Dialog><DialogTrigger asChild><Button variant="secondary">جست‌وجو و افزودن پرونده</Button></DialogTrigger><DialogContent dir="rtl"><DialogHeader><div><DialogTitle>افزودن پرونده به سفر</DialogTitle><DialogDescription>ظرفیت باقی‌مانده: {Math.max(0, left).toLocaleString("fa-IR")}</DialogDescription></div></DialogHeader><SearchBox query={query} setQuery={setQuery} search={search} busy={busy} matches={matches} selected={selected} setSelected={setSelected} max={left}/><Button disabled={busy || !selected.length || selectedVehicleCount > left} onClick={() => void call(`/api/carrier-trips/${data.id}/assignments`, "POST", { shipmentCaseIds: selected.map(item => item.id) })}>تخصیص پرونده‌های انتخاب‌شده</Button></DialogContent></Dialog>
               </>
             )}
 
@@ -356,12 +358,13 @@ type SearchBoxProps = {
   search: () => Promise<void>;
   busy: boolean;
   matches: CaseSearchResult[];
-  selected: string[];
-  setSelected: (ids: string[]) => void;
+  selected: CaseSearchResult[];
+  setSelected: (items: CaseSearchResult[]) => void;
   max?: number;
 };
 
 function SearchBox({ query, setQuery, search, busy, matches, selected, setSelected, max = Infinity }: SearchBoxProps) {
+  const selectedVehicleCount = selected.reduce((sum, item) => sum + item.vehicles.length, 0);
   return (
     <div className="grid gap-3 border-y border-slate-200 py-4">
       <h3 className="font-bold text-slate-900">جست‌وجو و انتخاب پرونده‌های حمل</h3>
@@ -378,11 +381,11 @@ function SearchBox({ query, setQuery, search, busy, matches, selected, setSelect
             <label>
               <input
                 type="checkbox"
-                checked={selected.includes(c.id)}
-                disabled={!selected.includes(c.id) && selected.length >= max}
-                onChange={(e) => setSelected(e.target.checked ? [...selected, c.id] : selected.filter((id) => id !== c.id))}
+                checked={selected.some(item => item.id === c.id)}
+                disabled={!selected.some(item => item.id === c.id) && selectedVehicleCount + c.vehicles.length > max}
+                onChange={(e) => setSelected(e.target.checked ? [...selected, c] : selected.filter((item) => item.id !== c.id))}
               />
-              {c.vehicle.vin} · {c.vehicle.manufacturer} {c.vehicle.model} · {transportStatusLabels[c.status] ?? c.status}
+              {c.vehicles.map(({ vehicle }) => `${vehicle.vin} · ${vehicle.manufacturer ?? ""} ${vehicle.model ?? ""}`).join(" / ")} · {transportStatusLabels[c.status] ?? c.status}
             </label>
           </li>
         ))}
@@ -404,13 +407,13 @@ function Manifest({ assignments, canRemove, busy, onRemove }: ManifestProps) {
   return (
     <Table>
         <thead>
-          <TableRow><TableHead>شماره شاسی</TableHead><TableHead>خودرو</TableHead><TableHead>وضعیت پرونده</TableHead><TableHead>عملیات</TableHead></TableRow>
+          <TableRow><TableHead>شماره شاسی خودروها</TableHead><TableHead>خودروها</TableHead><TableHead>وضعیت پرونده</TableHead><TableHead>عملیات</TableHead></TableRow>
         </thead>
         <TableBody>
           {assignments.map((a) => (
             <TableRow key={a.id}>
-              <TableCell dir="ltr">{a.vehicle.vin}</TableCell>
-              <TableCell>{a.vehicle.manufacturer} {a.vehicle.model}</TableCell>
+              <TableCell dir="ltr">{a.shipmentCase.vehicles.map(({ vehicle }) => vehicle.vin).join("، ")}</TableCell>
+              <TableCell>{a.shipmentCase.vehicles.map(({ vehicle }) => `${vehicle.manufacturer ?? ""} ${vehicle.model ?? ""}`.trim()).join("، ")}</TableCell>
               <TableCell><StatusBadge>{transportStatusLabels[a.shipmentCase.status] ?? a.shipmentCase.status}</StatusBadge></TableCell>
               <TableCell>
                 {canRemove && a.shipmentCase.status !== "LOADED_ON_VESSEL" && (
@@ -534,8 +537,8 @@ function CaseDetails({ data, busy, onTransition }: CaseDetailsProps) {
         </ol>
         <h2 className="text-lg font-bold text-slate-900">وضعیت و عملیات پرونده</h2>
         <p className="text-sm leading-7 text-slate-700">وضعیت فعلی: <strong>{transportStatusLabels[data.status] ?? data.status}</strong> · چرخه: {transportStatusLabels[data.lifecycle] ?? data.lifecycle}</p>
-        <p>خودرو: {data.vehicle.manufacturer} {data.vehicle.model} · <span dir="ltr">{data.vehicle.vin}</span></p>
-        {data.vehicle.customerRelationships?.[0] && <p>مشتری فعلی: <Link className="font-semibold text-indigo-700 hover:underline" href={`/customers/${data.vehicle.customerRelationships[0].customer.id}`}>{data.vehicle.customerRelationships[0].customer.displayName}</Link> · <span dir="ltr">{data.vehicle.customerRelationships[0].customer.phone}</span></p>}
+        <h3 className="font-semibold">خودروهای این پرونده ({data.vehicles.length.toLocaleString("fa-IR")})</h3>
+        <ul className="grid gap-2">{data.vehicles.map(({ vehicle }) => <li key={vehicle.id}><Link className="font-semibold text-indigo-700 hover:underline" href={`/vehicles/${vehicle.id}`}><span dir="ltr">{vehicle.vin}</span> · {vehicle.manufacturer} {vehicle.model}</Link>{vehicle.customerRelationships?.[0] && <> · مشتری فعلی: <Link className="font-semibold text-indigo-700 hover:underline" href={`/customers/${vehicle.customerRelationships[0].customer.id}`}>{vehicle.customerRelationships[0].customer.displayName}</Link> · <span dir="ltr">{vehicle.customerRelationships[0].customer.phone}</span></>}</li>)}</ul>
         {(allowed[data.status] ?? []).map((status) => (
           <Button key={status} disabled={busy} onClick={() => onTransition(status, "تغییر وضعیت دستی")}>
             ثبت «{transportStatusLabels[status]}»
