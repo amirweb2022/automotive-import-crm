@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { formatManufacturingYear } from "@/lib/vehicles/presentation";
 
 type Option = { id: string; title: string; detail: string };
 
@@ -23,7 +24,7 @@ export function RecordSelector({ name, label, endpoint, hint }: { name: string; 
         if (!response.ok) throw new Error();
         const items = result.data.items as Record<string, unknown>[];
         const next = items.map(item => endpoint.includes("vehicles")
-          ? { id: String(item.id), title: String(item.vin), detail: `${String(item.manufacturer)} ${String(item.model)} · ${String(item.modelYear)}` }
+          ? { id: String(item.id), title: String(item.vin), detail: `${String(item.manufacturer)} ${String(item.model)} · ${formatManufacturingYear(typeof item.modelYear === "number" ? item.modelYear : null)}` }
           : { id: String(item.id), title: String(item.identifier), detail: `${String(item.registrationPlate)} · ${String(item.driverName)}` });
         if (active) { setOptions(current => page === 1 ? next : [...current, ...next]); setTotalPages(result.data.totalPages); }
       } catch { if (active) setError("دریافت فهرست انجام نشد."); }

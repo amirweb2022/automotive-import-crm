@@ -30,6 +30,12 @@ describe("vehicle validation", () => {
     });
   });
 
+  it("keeps omitted edit fields unchanged and normalizes blank optional text", () => {
+    expect(vehicleUpdateSchema.parse({})).toEqual({});
+    expect(vehicleUpdateSchema.parse({ manufacturer: "  ", notes: "  " })).toEqual({ manufacturer: null, notes: null });
+    expect(vehicleUpdateSchema.parse({ manufacturer: null, modelYear: null })).toMatchObject({ manufacturer: null, modelYear: null });
+  });
+
   it("parses default paging and search terms", () => {
     expect(vehicleSearchSchema.parse({ q: "honda" })).toEqual({ q: "honda", page: 1, pageSize: 10 });
   });

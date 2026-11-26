@@ -19,6 +19,12 @@ describe("vehicle API", () => {
     expect(response.status).toBe(400);
     expect(vehicleService.create).not.toHaveBeenCalled();
   });
+  it("creates a vehicle when optional attributes are blank", async () => {
+    vi.mocked(vehicleService.create).mockResolvedValue({ id: "vehicle-1" } as never);
+    const response = await POST(new Request("http://local/api/vehicles", { method: "POST", body: JSON.stringify({ chassisSuffix: "004352", manufacturer: "", model: "", modelYear: "", exteriorColor: "", notes: "" }) }));
+    expect(response.status).toBe(201);
+    expect(vehicleService.create).toHaveBeenCalledWith({ chassisSuffix: "004352", manufacturer: null, model: null, modelYear: null, exteriorColor: null, notes: null });
+  });
   it("returns not found when a valid vehicle is absent", async () => {
     vi.mocked(vehicleService.get).mockResolvedValue(null as never);
     const { GET: getDetail } = await import("./[id]/route");

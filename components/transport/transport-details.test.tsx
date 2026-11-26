@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { destinationLabel, portLabel, transportStatusLabels } from "@/lib/transport/presentation";
+
+describe("transport status labels", () => {
+  it("presents every operational and lifecycle status in Persian", () => {
+    expect(transportStatusLabels).toEqual({
+      RECEIVED_IN_DUBAI: "دریافت‌شده در دبی",
+      LOADED_ON_VESSEL: "بارگیری روی شناور",
+      AT_SEA: "در مسیر دریایی",
+      UNLOADED_AT_LENGEH: "تخلیه‌شده در بندر لنگه",
+      WAITING_FOR_CARRIER: "در انتظار حمل زمینی",
+      IN_TRANSIT_TO_DESTINATION: "در مسیر مقصد",
+      ARRIVED_BEHIND_FENCE: "رسیده پشت فنس",
+      IN_CLEARANCE: "در حال ترخیص",
+      CLEARED: "ترخیص‌شده",
+      OPEN: "باز",
+      CLOSED: "بسته",
+    });
+  });
+});
+
+describe("transport location labels", () => {
+  it("translates known stored codes while preserving their submitted values", () => {
+    expect(destinationLabel("Bandar Anzali")).toBe("بندر انزلی");
+    expect(destinationLabel("Qeshm")).toBe("قشم");
+    expect(destinationLabel("Unlisted destination")).toBe("Unlisted destination");
+    expect(portLabel("Bandar Lengeh")).toBe("بندر لنگه");
+    expect(portLabel("Dubai")).toBe("دبی");
+  });
+});

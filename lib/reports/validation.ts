@@ -1,17 +1,18 @@
 import { z } from "zod";
 import { dateOnlyToDate, dateOnlyText } from "@/lib/date-only";
+import { optionalQuery } from "@/lib/optional-fields";
 
 export const reportQuerySchema = z.object({
   report: z.enum(["overview", "shipments", "delays", "stages", "sea", "land", "clearance"]).default("overview"),
-  from: dateOnlyText.optional(),
-  to: dateOnlyText.optional(),
+  from: optionalQuery(dateOnlyText),
+  to: optionalQuery(dateOnlyText),
   windowDays: z.coerce.number().int().min(1).max(365).default(30),
-  status: z.string().optional(),
-  lifecycle: z.enum(["OPEN", "CLOSED"]).optional(),
-  destination: z.string().trim().min(1).max(120).optional(),
-  customerId: z.string().trim().min(1).max(128).optional(),
-  carrierId: z.string().uuid().optional(),
-  voyageId: z.string().trim().min(1).max(128).optional(),
+  status: optionalQuery(z.string()),
+  lifecycle: optionalQuery(z.enum(["OPEN", "CLOSED"])),
+  destination: optionalQuery(z.string().trim().min(1).max(120)),
+  customerId: optionalQuery(z.string().trim().min(1).max(128)),
+  carrierId: optionalQuery(z.string().uuid()),
+  voyageId: optionalQuery(z.string().trim().min(1).max(128)),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
   cursor: z.string().trim().min(1).max(128).optional(),

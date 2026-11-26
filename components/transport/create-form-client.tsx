@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { RecordSelector } from "@/components/transport/record-selector";
+import { CaseMultiSelector } from "@/components/transport/case-multi-selector";
 import type { FormKind, FormConfig } from "@/components/transport/form-config";
+import { destinationLabel } from "@/lib/transport/presentation";
 
 const destinations = ["Jolfa", "Amirabad", "Bandar Anzali", "Khorramshahr", "Kish", "Qeshm"] as const;
 
@@ -24,6 +26,14 @@ export function CreateFormClient({ kind, config, onSuccess, embedded = false }: 
     const values = new FormData(event.currentTarget);
     const payload: Record<string, unknown> = {};
     for (const [name] of config.fields) {
+      if (name === "shipmentCaseIds") {
+        const shipmentCaseIds = values.getAll(name).map(value => String(value).trim()).filter(Boolean);
+        if (!shipmentCaseIds.length) {
+          setFieldErrors({ [name]: "حداقل یک خودروی واجد شرایط انتخاب کنید." }); setError("انتخاب خودرو الزامی است."); setBusy(false); return;
+        }
+        payload[name] = shipmentCaseIds;
+        continue;
+      }
       const value = String(values.get(name) ?? "").trim();
       if ((name === "vehicleId" || name === "carrierId") && !value) {
         setFieldErrors({ [name]: "یک مورد را جست‌وجو و انتخاب کنید." }); setError("انتخاب مورد الزامی است."); setBusy(false); return;
@@ -56,7 +66,7 @@ export function CreateFormClient({ kind, config, onSuccess, embedded = false }: 
     } finally { setBusy(false); }
   }
   const form = <form className="grid gap-5" onSubmit={submit} aria-busy={busy}>
-    {config.fields.map(([name,title,type]) => <div key={name} className="grid gap-2 text-sm font-medium text-slate-700">{type === "vehicle-selector" ? <RecordSelector name={name} label={title} endpoint="/api/transport-select/vehicles" hint="جست‌وجو بر اساس شماره شاسی یا مدل"/> : type === "carrier-selector" ? <RecordSelector name={name} label={title} endpoint="/api/transport-select/carriers" hint="جست‌وجو بر اساس شناسه، پلاک یا راننده"/> : <label className="grid gap-2"><span>{title}</span>{type === "textarea" ? <Textarea name={name} rows={4}/> : type === "select" || type === "responsibility" ? <Select name={name} required={type === "select"} defaultValue=""><option value="" disabled>یک گزینه انتخاب کنید</option>{(type === "responsibility" ? [{ value: "CUSTOMER", label: "مشتری" }, { value: "COMPANY", label: "شرکت" }] : destinations.map(value => ({ value, label: value }))).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select> : type === "date-only" ? <JalaliDatePicker name={name} required={!(kind === "cases" && name === "estimatedArrivalAt")}/> : <Input name={name} type={type || "text"} required={!(kind === "cases" && name === "clearanceResponsibility") && !(kind === "carriers" && name === "driverPhone")}/>}</label>}{fieldErrors[name] && <span className="text-sm text-rose-700" role="alert">{fieldErrors[name]}</span>}</div>)}
+    {config.fields.map(([name,title,type]) => <div key={name} className="grid gap-2 text-sm font-medium text-slate-700">{type === "vehicle-selector" ? <RecordSelector name={name} label={title} endpoint="/api/transport-select/vehicles" hint="جست‌وجو بر اساس شماره شاسی یا مدل"/> : type === "carrier-selector" ? <RecordSelector name={name} label={title} endpoint="/api/transport-select/carriers" hint="جست‌وجو بر اساس شناسه، پلاک یا راننده"/> : type === "case-multi-selector" ? <CaseMultiSelector name={name} label={title}/> : <label className="grid gap-2"><span>{title}</span>{type === "textarea" ? <Textarea name={name} rows={4}/> : type === "select" || type === "responsibility" ? <Select name={name} required={type === "select"} defaultValue=""><option value="" disabled>یک گزینه انتخاب کنید</option>{(type === "responsibility" ? [{ value: "CUSTOMER", label: "مشتری" }, { value: "COMPANY", label: "شرکت" }] : destinations.map(value => ({ value, label: destinationLabel(value) }))).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select> : type === "date-only" ? <JalaliDatePicker name={name} required={!(kind === "cases" && name === "estimatedArrivalAt")}/> : <Input name={name} type={type || "text"} required={!(kind === "cases" && name === "clearanceResponsibility") && !(kind === "carriers" && name === "driverPhone")}/>}</label>}{fieldErrors[name] && <span className="text-sm text-rose-700" role="alert">{fieldErrors[name]}</span>}</div>)}
     {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}<Button disabled={busy}>{busy ? "در حال ثبت…" : "ثبت اطلاعات"}</Button>
   </form>;
   return embedded ? <div dir="rtl">{form}</div> : <section className="mx-auto grid w-full max-w-3xl gap-5 px-4 py-6 sm:px-6" dir="rtl"><h1 className="text-2xl font-bold text-slate-950">{config.title}</h1><Card>{form}</Card></section>;

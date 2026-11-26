@@ -15,6 +15,7 @@ import { transportFormConfig } from "@/components/transport/form-config";
 import { TransportCreateDialog } from "@/components/transport/transport-create-dialog";
 import { RecordActions } from "@/components/ui/record-actions";
 import { TransportEditDialog } from "@/components/transport/transport-edit-dialog";
+import { destinationLabel, portLabel, transportStatusLabels } from "@/lib/transport/presentation";
 
 type Kind = "cases" | "voyages" | "carriers" | "trips";
 type CaseRow = Awaited<ReturnType<typeof transportService.listCases>>["items"][number];
@@ -37,20 +38,6 @@ function isCarrierRow(row: CaseRow | VoyageRow | CarrierRow | TripRow): row is C
 function isTripRow(row: CaseRow | VoyageRow | CarrierRow | TripRow): row is TripRow {
   return "carrier" in row && "destination" in row;
 }
-
-const labels: Record<string, string> = {
-  RECEIVED_IN_DUBAI: "دریافت‌شده در دبی",
-  LOADED_ON_VESSEL: "بارگیری روی شناور",
-  AT_SEA: "در مسیر دریایی",
-  UNLOADED_AT_LENGEH: "تخلیه‌شده در بندر لنگه",
-  WAITING_FOR_CARRIER: "در انتظار حمل زمینی",
-  IN_TRANSIT_TO_DESTINATION: "در مسیر مقصد",
-  ARRIVED_BEHIND_FENCE: "رسیده پشت فنس",
-  IN_CLEARANCE: "در حال ترخیص",
-  CLEARED: "ترخیص‌شده",
-  OPEN: "باز",
-  CLOSED: "بسته",
-};
 
 const dt = (date: Date | string | null | undefined) =>
   date
@@ -202,10 +189,10 @@ export async function ListPage({
 
             <TableBody>
               {result.items.map((row) => {
-                if (kind === "cases" && isCaseRow(row)) return <TableRow key={row.id}><TableCell><Link className="font-semibold text-indigo-700 hover:underline" href={`/shipments/${row.id}`}>{row.vehicle.vin}</Link></TableCell><TableCell>{row.vehicle.manufacturer} {row.vehicle.model}</TableCell><TableCell><StatusBadge>{labels[row.status] ?? row.status}</StatusBadge></TableCell><TableCell><StatusBadge>{labels[row.lifecycle] ?? row.lifecycle}</StatusBadge></TableCell><TableCell>{dt(row.estimatedArrivalAt)}</TableCell><TableCell><RecordActions recordId={row.id} editHref={`/shipments/${row.id}`} canDelete={actor.role === "ADMIN"} disabledReason="سوابق عملیاتی پرونده باید حفظ شوند."/></TableCell></TableRow>;
-                if (kind === "voyages" && isVoyageRow(row)) return <TableRow key={row.id}><TableCell><Link className="font-semibold text-indigo-700 hover:underline" href={`/voyages/${row.id}`}>{row.identifier}</Link></TableCell><TableCell>{row.vesselName}</TableCell><TableCell>{row.originPort} ← {row.destinationPort}</TableCell><TableCell>{dt(row.estimatedDepartureAt)}</TableCell><TableCell>{row._count.assignments.toLocaleString("fa-IR")}</TableCell><TableCell><RecordActions recordId={row.id} editAction={<TransportEditDialog kind="voyages" record={row}/>} deleteKind="voyages" canDelete={actor.role === "ADMIN"}/></TableCell></TableRow>;
+                if (kind === "cases" && isCaseRow(row)) return <TableRow key={row.id}><TableCell><Link className="font-semibold text-indigo-700 hover:underline" href={`/shipments/${row.id}`}>{row.vehicle.vin}</Link></TableCell><TableCell>{row.vehicle.manufacturer} {row.vehicle.model}</TableCell><TableCell><StatusBadge>{transportStatusLabels[row.status] ?? row.status}</StatusBadge></TableCell><TableCell><StatusBadge>{transportStatusLabels[row.lifecycle] ?? row.lifecycle}</StatusBadge></TableCell><TableCell>{dt(row.estimatedArrivalAt)}</TableCell><TableCell><RecordActions recordId={row.id} editHref={`/shipments/${row.id}`} canDelete={actor.role === "ADMIN"} disabledReason="سوابق عملیاتی پرونده باید حفظ شوند."/></TableCell></TableRow>;
+                if (kind === "voyages" && isVoyageRow(row)) return <TableRow key={row.id}><TableCell><Link className="font-semibold text-indigo-700 hover:underline" href={`/voyages/${row.id}`}>{row.identifier}</Link></TableCell><TableCell>{row.vesselName}</TableCell><TableCell>{portLabel(row.originPort)} ← {portLabel(row.destinationPort)}</TableCell><TableCell>{dt(row.estimatedDepartureAt)}</TableCell><TableCell>{row._count.assignments.toLocaleString("fa-IR")}</TableCell><TableCell><RecordActions recordId={row.id} editAction={<TransportEditDialog kind="voyages" record={row}/>} deleteKind="voyages" canDelete={actor.role === "ADMIN"}/></TableCell></TableRow>;
                 if (kind === "carriers" && isCarrierRow(row)) return <TableRow key={row.id}><TableCell><Link className="font-semibold text-indigo-700 hover:underline" href={`/carriers/${row.id}`}>{row.identifier}</Link></TableCell><TableCell dir="ltr">{row.registrationPlate}</TableCell><TableCell>{row.driverName}</TableCell><TableCell>{row.capacity.toLocaleString("fa-IR")}</TableCell><TableCell><StatusBadge tone={row.isActive ? "active" : "inactive"}>{row.isActive ? "فعال" : "غیرفعال"}</StatusBadge></TableCell><TableCell><RecordActions recordId={row.id} editAction={<TransportEditDialog kind="carriers" record={row}/>} deleteKind="carriers" canDelete={actor.role === "ADMIN"}/></TableCell></TableRow>;
-                if (kind === "trips" && isTripRow(row)) return <TableRow key={row.id}><TableCell><Link className="font-semibold text-indigo-700 hover:underline" href={`/carrier-trips/${row.id}`}>{row.carrier.registrationPlate}</Link></TableCell><TableCell>{row.destination}</TableCell><TableCell>{dt(row.plannedDepartureAt)}</TableCell><TableCell>{row._count.assignments.toLocaleString("fa-IR")}</TableCell><TableCell><RecordActions recordId={row.id} editAction={<TransportEditDialog kind="trips" record={row}/>} deleteKind="trips" canDelete={actor.role === "ADMIN"}/></TableCell></TableRow>;
+                if (kind === "trips" && isTripRow(row)) return <TableRow key={row.id}><TableCell><Link className="font-semibold text-indigo-700 hover:underline" href={`/carrier-trips/${row.id}`}>{row.carrier.registrationPlate}</Link></TableCell><TableCell>{destinationLabel(row.destination)}</TableCell><TableCell>{dt(row.plannedDepartureAt)}</TableCell><TableCell>{row._count.assignments.toLocaleString("fa-IR")}</TableCell><TableCell><RecordActions recordId={row.id} editAction={<TransportEditDialog kind="trips" record={row}/>} deleteKind="trips" canDelete={actor.role === "ADMIN"}/></TableCell></TableRow>;
                 return null;
               })}
             </TableBody>
@@ -304,7 +291,7 @@ export async function DetailPage({
                 className="font-semibold text-indigo-700 hover:underline"
                 href={`/carrier-trips/${trip.id}`}
               >
-                {trip.destination}
+                {destinationLabel(trip.destination)}
               </Link>
             </p>
           ))

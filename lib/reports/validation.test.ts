@@ -7,6 +7,12 @@ describe("reportQuerySchema", () => {
     expect(reportQuerySchema.parse({}).pageSize).toBe(25);
   });
 
+  it("treats blank optional filter controls as omitted", () => {
+    const parsed = reportQuerySchema.parse({ from: "", to: "", status: "", lifecycle: "", carrierId: "" });
+    expect(parsed.from).toBeUndefined();
+    expect(parsed.lifecycle).toBeUndefined();
+  });
+
   it("accepts an inclusive single-day date range outside the overview report", () => {
     expect(reportQuerySchema.safeParse({ report: "shipments", from: "2026-11-22", to: "2026-11-22" }).success).toBe(true);
   });

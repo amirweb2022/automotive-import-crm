@@ -1,14 +1,15 @@
 import { z } from "zod";
 import { dateOnlyToDate, dateOnlyText } from "@/lib/date-only";
+import { optionalQuery } from "@/lib/optional-fields";
 
 export const financeQuerySchema = z.object({
-  vehicleId: z.string().trim().min(1).max(128).optional(),
-  vin: z.string().trim().min(1).max(17).optional(),
-  customerId: z.string().trim().min(1).max(128).optional(),
-  categoryId: z.string().trim().min(1).max(128).optional(),
-  currency: z.string().trim().length(3).transform(value => value.toUpperCase()).optional(),
-  status: z.enum(["UNPAID", "PARTIALLY_PAID", "PAID"]).optional(),
-  from: dateOnlyText.optional(), to: dateOnlyText.optional(),
+  vehicleId: optionalQuery(z.string().trim().min(1).max(128)),
+  vin: optionalQuery(z.string().trim().min(1).max(17)),
+  customerId: optionalQuery(z.string().trim().min(1).max(128)),
+  categoryId: optionalQuery(z.string().trim().min(1).max(128)),
+  currency: optionalQuery(z.string().trim().length(3).transform(value => value.toUpperCase())),
+  status: optionalQuery(z.enum(["UNPAID", "PARTIALLY_PAID", "PAID"])),
+  from: optionalQuery(dateOnlyText), to: optionalQuery(dateOnlyText),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 }).superRefine((value, context) => {

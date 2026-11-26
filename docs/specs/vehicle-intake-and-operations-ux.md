@@ -10,6 +10,9 @@ Scope: chassis-suffix intake, transport selectors and generated identifiers, CRU
 - Voyage identifiers are generated as `VOY-YYYY-NNNNNN` from a year-scoped counter. Carrier identifiers are generated as `CAR-NNNNNN` from a global counter. Counter allocation and record creation are transactional; database unique constraints remain authoritative. Existing identifiers are retained and seed matching counters.
 - Voyage and carrier create contracts do not accept an identifier. Vehicle create contracts accept `chassisSuffix` rather than a manually entered database ID or full VIN.
 - Mutable record lists expose edit and delete actions. Edit opens a responsive dialog. Delete is ADMIN-only, confirmed, and restricted when referenced data or operational history exists. Shipment, clearance, employee, and SMS template history is preserved; employees are deactivated and SMS templates are versioned.
+- Each vehicle row provides `مشاهده جزئیات` navigation to that vehicle's details page alongside edit and delete actions. Manufacturing year displays as ungrouped ASCII digits across vehicle surfaces.
+- Vehicle details and embedded customer/cost panels use correct Persian copy and RTL direction. Known operational statuses have Persian labels; unknown values use a Persian fallback.
+- Across forms, omitted fields on partial updates remain unchanged, explicit `null` clears nullable data, and blank optional text normalizes to `null`. Empty optional controls must not weaken validation for required fields.
 - Create/Add actions open a shared dialog on desktop and full-screen dialog on narrow screens. Direct create routes remain available as fallback.
 - SMS templates expose Persian labels for all supported variables. Insertion creates atomic non-editable tokens at the caret; removal deletes a whole token. Serialization preserves `{{customerName}}`, `{{vehicleIdentifier}}`, `{{shipmentStatus}}`, and `{{eventDate}}` exactly.
 - Sidebar navigation uses collapsible groups and an independently scrollable region. The account/logout footer stays visible, and the sidebar supports expanded and compact states with RTL responsive behavior.
@@ -24,6 +27,8 @@ Scope: chassis-suffix intake, transport selectors and generated identifiers, CRU
 6. Responsive create/edit dialogs preserve validation, pending state, API errors, focus behavior, and the existing create/detail workflow. Cover all list entry points with component or E2E tests.
 7. SMS editor inserts at the current caret, keeps variable chips atomic, removes a whole chip, preserves Persian text and serializes source identifiers. See `components/sms/token-editor.test.tsx` and SMS template API tests.
 8. Sidebar groups collapse, navigation scrolls independently, account/logout remains visible, and compact/mobile states preserve RTL navigation. See `components/app-shell.test.tsx` and responsive E2E coverage.
+9. Vehicle rows link to their matching details page; vehicle details and embedded panels present Persian RTL labels/statuses, a Persian unknown-status fallback, and ungrouped ASCII manufacturing years. See `components/vehicles/vehicle-list.test.tsx`, `components/vehicles/vehicle-costs.test.tsx`, and `lib/vehicles/presentation.test.ts`.
+10. Optional vehicle, customer, transport, clearance, cost, and filter values accept the absent/blank/null representation allowed by each contract, while required fields still reject empty values. See `lib/vehicles/validation.test.ts`, `lib/customers/optional-fields.test.ts`, `lib/transport/optional-fields.test.ts`, `lib/clearance/optional-fields.test.ts`, `lib/costs/optional-fields.test.ts`, `lib/reports/validation.test.ts`, and `lib/reports/finance-validation.test.ts`.
 
 ## Database migration
 

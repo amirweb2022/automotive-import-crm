@@ -5,9 +5,12 @@ This specification follows `docs/PRD.md` and the accepted domain decisions in [A
 ## 1. Vehicle registration and case initiation
 
 1. Register a vehicle with the required last six numeric chassis digits and a separate immutable internal vehicle ID. Suffixes are not unique. Existing full 17-character VIN values remain unchanged and searchable. Model, year, price and customer may be optional; identify the seller when known.
-2. A vehicle may exist without a ShipmentCase. Create a separate case ID when a transport process is initiated; the case owns the operational workflow and history.
-3. A vehicle may have multiple historical cases, with no more than one active case. Preserve every prior case and its history.
-4. Record ownership separately from customer assignment, with independent effective-dated histories. A company-owned vehicle may have no buyer. Assignment or sale before destination arrival is allowed; when a sale transfers ownership, explicitly record the ownership change.
+2. Vehicle details use Persian labels, headings, messages, and documented status labels in RTL. Unexpected status values use a Persian unknown-status label rather than exposing an implementation code. Manufacturing years display as ungrouped ASCII digits (for example, `2026`).
+3. A vehicle may exist without a ShipmentCase. Create a separate case ID when a transport process is initiated; the case owns the operational workflow and history.
+4. A vehicle may have multiple historical cases, with no more than one active case. Preserve every prior case and its history.
+5. Record ownership separately from customer assignment, with independent effective-dated histories. A company-owned vehicle may have no buyer. Assignment or sale before destination arrival is allowed; when a sale transfers ownership, explicitly record the ownership change.
+
+Vehicle edit APIs follow partial-update semantics: omitted fields remain unchanged; explicit `null` clears nullable data. Blank optional text is normalized to `null`. Required values remain validated.
 
 ## 2. Dubai receipt
 
@@ -30,6 +33,8 @@ Record Dubai receipt, including seller/handover party and information communicat
 ## 5. Onward transport and destination arrival
 
 1. Assign one or more vehicles/cases to a carrier trip. The trip has one common destination, a driver, and transporter plate details. Reject a mixed-destination manifest.
+   Carrier trip creation accepts an initial list of distinct eligible open ShipmentCase IDs. Eligible cases are open and waiting for a carrier. The Persian RTL form searches cases by chassis number, shows identifying vehicle details (suffixes may repeat), permits multiple distinct vehicles to be selected, and lets staff remove each selection before submission. Duplicate case or vehicle IDs are rejected; two different vehicles with the same chassis suffix remain selectable. A trip and its initial assignments/road legs are created atomically; carrier capacity and active-leg rules apply to the full list. The Prisma `CarrierTripVehicle` join rows retain assignment history, so existing trip associations are preserved and no data migration is required for this UI/API change.
+   Acceptance criteria and regression coverage: `components/transport/case-multi-selector.test.tsx` covers search, multiple selection, duplicate prevention, chassis-suffix collisions, and individual removal; `lib/transport/optional-fields.test.ts` covers distinct case IDs; transport service tests cover duplicate vehicle IDs and multi-case creation; trip details tests cover manifest display and assignment management.
 2. Preserve prior carrier assignments on reassignment and prevent conflicting concurrent active assignments.
 3. Model transport legs flexibly. Kish and Qeshm may require road and/or additional sea legs; do not assume a single road leg.
 4. Record destination arrival behind the customs fence, selected destination, and free-text parking location. Arrival is a status/event and location update according to their separate definitions.

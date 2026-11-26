@@ -1,0 +1,37 @@
+export const transportStatusLabels: Record<string, string> = {
+  RECEIVED_IN_DUBAI: "دریافت‌شده در دبی",
+  LOADED_ON_VESSEL: "بارگیری روی شناور",
+  AT_SEA: "در مسیر دریایی",
+  UNLOADED_AT_LENGEH: "تخلیه‌شده در بندر لنگه",
+  WAITING_FOR_CARRIER: "در انتظار حمل زمینی",
+  IN_TRANSIT_TO_DESTINATION: "در مسیر مقصد",
+  ARRIVED_BEHIND_FENCE: "رسیده پشت فنس",
+  IN_CLEARANCE: "در حال ترخیص",
+  CLEARED: "ترخیص‌شده",
+  OPEN: "باز",
+  CLOSED: "بسته",
+};
+
+export const destinationLabels: Record<string, string> = {
+  Jolfa: "جلفا",
+  Amirabad: "امیرآباد",
+  "Bandar Anzali": "بندر انزلی",
+  Khorramshahr: "خرمشهر",
+  Kish: "کیش",
+  Qeshm: "قشم",
+};
+
+const portLabels: Record<string, string> = {
+  Dubai: "دبی",
+  "Bandar Lengeh": "بندر لنگه",
+};
+
+export function destinationLabel(value: string | null | undefined): string {
+  if (!value) return "—";
+  return destinationLabels[value] ?? value;
+}
+
+export function portLabel(value: string | null | undefined): string {
+  if (!value) return "—";
+  return portLabels[value] ?? value;
+}
