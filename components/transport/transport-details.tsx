@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableRow } from "@/components/u
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { PageHeader } from "@/components/ui/page-header";
+import { useToast } from "@/components/ui/toast-provider";
 import { destinationLabel, portLabel, transportStatusLabels } from "@/lib/transport/presentation";
 
 type Kind = "cases" | "voyages" | "trips";
@@ -91,6 +92,8 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
   const [notice, setNotice] = useState("");
   const [moment, setMoment] = useState("");
   const [parking, setParking] = useState("");
+  const [assignmentDialog, setAssignmentDialog] = useState<"voyage" | "trip" | null>(null);
+  const toast = useToast();
 
   const isVoyage = kind === "voyages";
   const isTrip = kind === "trips";
@@ -115,7 +118,8 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
     }
   }
 
-  async function call(url: string, method: string, body?: object) {
+  async function call(url: string, method: string, body?: object): Promise<boolean> {
+    if (busy) return false;
     setBusy(true);
     setError("");
     setNotice("");
@@ -130,13 +134,16 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
         const code = result.error?.code;
         throw new Error((code ? errorText[code] : undefined) ?? result.error?.message ?? "عملیات با خطا مواجه شد.");
       }
-      await refresh();
       setSelected([]);
       setMatches([]);
       setMoment("");
       setNotice("تغییر با موفقیت ثبت شد.");
+      toast.success("تغییر با موفقیت ثبت شد.");
+      try { await refresh(); } catch { setError("تغییر ثبت شد؛ بازبارگذاری اطلاعات ناموفق بود."); }
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "خطای پیش‌بینی‌نشده رخ داد.");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -255,7 +262,7 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
 
             {!departed && (
               <>
-                <Dialog><DialogTrigger asChild><Button variant="secondary">جست‌وجو و افزودن پرونده</Button></DialogTrigger><DialogContent dir="rtl"><DialogHeader><div><DialogTitle>افزودن پرونده حمل</DialogTitle><DialogDescription>پرونده‌های واجد شرایط را جست‌وجو و انتخاب کنید.</DialogDescription></div></DialogHeader><SearchBox query={query} setQuery={setQuery} search={search} busy={busy} matches={matches} selected={selected} setSelected={setSelected}/><Button disabled={busy || !selected.length} onClick={() => void call(`/api/voyages/${data.id}/assignments`, "POST", { shipmentCaseIds: selected.map(item => item.id) })}>تخصیص پرونده‌های انتخاب‌شده</Button></DialogContent></Dialog>
+                <Dialog open={assignmentDialog==="voyage"} onOpenChange={open=>setAssignmentDialog(open?"voyage":null)}><DialogTrigger asChild><Button variant="secondary">جست‌وجو و افزودن پرونده</Button></DialogTrigger><DialogContent dir="rtl"><DialogHeader><div><DialogTitle>افزودن پرونده حمل</DialogTitle><DialogDescription>پرونده‌های واجد شرایط را جست‌وجو و انتخاب کنید.</DialogDescription></div></DialogHeader><SearchBox query={query} setQuery={setQuery} search={search} busy={busy} matches={matches} selected={selected} setSelected={setSelected}/><Button disabled={busy || !selected.length} onClick={() => void call(`/api/voyages/${data.id}/assignments`, "POST", { shipmentCaseIds: selected.map(item => item.id) }).then(ok=>{if(ok)setAssignmentDialog(null);})}>تخصیص پرونده‌های انتخاب‌شده</Button></DialogContent></Dialog>
               </>
             )}
 
@@ -298,7 +305,7 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
 
             {!departed && left > 0 && (
               <>
-                <Dialog><DialogTrigger asChild><Button variant="secondary">جست‌وجو و افزودن پرونده</Button></DialogTrigger><DialogContent dir="rtl"><DialogHeader><div><DialogTitle>افزودن پرونده به سفر</DialogTitle><DialogDescription>ظرفیت باقی‌مانده: {Math.max(0, left).toLocaleString("fa-IR")}</DialogDescription></div></DialogHeader><SearchBox query={query} setQuery={setQuery} search={search} busy={busy} matches={matches} selected={selected} setSelected={setSelected} max={left}/><Button disabled={busy || !selected.length || selectedVehicleCount > left} onClick={() => void call(`/api/carrier-trips/${data.id}/assignments`, "POST", { shipmentCaseIds: selected.map(item => item.id) })}>تخصیص پرونده‌های انتخاب‌شده</Button></DialogContent></Dialog>
+                <Dialog open={assignmentDialog==="trip"} onOpenChange={open=>setAssignmentDialog(open?"trip":null)}><DialogTrigger asChild><Button variant="secondary">جست‌وجو و افزودن پرونده</Button></DialogTrigger><DialogContent dir="rtl"><DialogHeader><div><DialogTitle>افزودن پرونده به سفر</DialogTitle><DialogDescription>ظرفیت باقی‌مانده: {Math.max(0, left).toLocaleString("fa-IR")}</DialogDescription></div></DialogHeader><SearchBox query={query} setQuery={setQuery} search={search} busy={busy} matches={matches} selected={selected} setSelected={setSelected} max={left}/><Button disabled={busy || !selected.length || selectedVehicleCount > left} onClick={() => void call(`/api/carrier-trips/${data.id}/assignments`, "POST", { shipmentCaseIds: selected.map(item => item.id) }).then(ok=>{if(ok)setAssignmentDialog(null);})}>تخصیص پرونده‌های انتخاب‌شده</Button></DialogContent></Dialog>
               </>
             )}
 

@@ -1,59 +1,54 @@
 # Phase 11 — Full QA and Security Audit
 
-Audit status: In progress; data-changing E2E blocked pending database isolation.
+Audit status: **In progress; production readiness not established.** Source-level and non-database checks are complete for this pass. Authenticated/data-changing verification and operational launch gates remain blocked.
 
-## Environment and isolation
+## Reviewed application surface
 
-- `DATABASE_URL` is present in local `.env`; only target metadata was inspected. It identifies a Supabase pooler host, port 6543, database `postgres`. Credentials and full URL were not printed.
-- Dedicated test database/project identity and absence of real customer records have not been confirmed. **Data-changing tests: BLOCKED.** No database writes, migrations, or production records were touched by this audit.
-- SMS provider was not invoked.
+- 34 App Router page modules, including dashboard, login, vehicles/import, customers, shipment cases, voyages, carriers/trips, clearance/settings, SMS/templates, reports/finance, employees, and cost categories.
+- 61 API route modules across auth, vehicles/import/costs, customers, shipment cases, voyages, carriers/trips, clearance, SMS, employees, categories, reports, finance exports, and administrative record deletion.
+- Shared UI and domain code inventories: 68 component source files and 61 `lib` source files. Review covered route building, page access boundaries, shared navigation, Excel workflow/error handling, date-only behavior, report/export tests, transport case creation, authentication helpers, and relevant PRD/specifications. This does not replace runtime verification of authenticated workflows.
+- Prisma schema and migration files were inspected; schema validation and client generation pass. Migrations were not applied.
 
-## Feature and route inventory
+## Environment and safety
 
-- Identity: login, logout, current employee; roles ADMIN and EMPLOYEE; seven-day hashed-token sessions, revocation, active-user checks, login attempt throttling.
-- Vehicles: list/search, create/edit/detail, customer relationship, cost ledger/export, Excel template/preview/confirm/history.
-- Customers: list/create/edit/detail and vehicle relationship history.
-- Shipments: case creation/detail/history; status, ETA, parking, clearance responsibility, handover, close.
-- Sea transport: voyages, milestones, loading, assignment/reassignment.
-- Land transport: carriers, trips, departure/arrival, assignment/reassignment.
-- Clearance: process, step definitions/configuration, step completion, process completion.
-- Finance: categories, costs, payments, vehicle/category reports, export.
-- SMS outbox: templates, events and event detail. No real provider execution in this audit.
-- Reporting: operational dashboard/reports and export; finance pages are ADMIN-protected.
-- UI pages include dashboard, login, vehicles/import, customers, shipments, voyages, carriers/trips, clearance/settings, SMS/templates, reports/finance, employees and cost categories.
-- API route families under `/api`: auth, vehicles/import, vehicles and costs, customers, shipment-cases, voyages, carriers, carrier-trips, clearance, SMS, employees, cost-categories, reports and finance reports/exports.
-- Existing checks found: Vitest unit/component/API tests and Playwright E2E specs for smoke, import, costs, SMS history and financial reporting.
+- The configured `DATABASE_URL` identifies a Supabase pooler/database, but the project has not been confirmed as disposable test infrastructure. Its credentials and full URL were not printed.
+- No application database writes, migrations, authenticated/data-changing E2E workflows, or reads of operational records were performed. Build and unauthenticated browser checks used an unreachable loopback database URL.
+- No real SMS provider was invoked. SMS outbox behavior remains queue-only as specified.
+- A dedicated isolated PostgreSQL target and ADMIN/EMPLOYEE E2E accounts are still required to run import, finance, transport, clearance, SMS-history, and authorization workflows.
 
-## Verification status
+## Verification results
 
 | Check | Status | Result |
 |---|---|---|
-| Database isolation | BLOCKED | Supabase target is not proven dedicated/test; all persistent writes prohibited. |
-| Full data-changing browser workflows | BLOCKED | Requires verified isolated database and dedicated test accounts. |
-| Real browser read-only workflows | NOT RUN | Continue only if app can start without accessing uncertain database. |
-| Unit/integration/API tests | NOT RUN | Pending execution. |
-| TypeScript | FAIL | `npm.cmd run typecheck` ran; TypeScript reported errors in report export pagination, clearance page query type, operational report relations/filter typing, and Excel buffer/JSON typing. |
-| Lint | FAIL | `npm.cmd run lint` ran; ESLint 9.39.5 crashed while serializing a circular legacy config (`@eslint/eslintrc`), before linting files. |
-| Production build | FAIL | `npm.cmd run build` compiled, then failed at TypeScript checks with the same class of errors. |
-| Unit/integration/API suite | BLOCKED | `npm.cmd test` failed during Vitest/esbuild config startup because the sandbox denied access to parent directory `..`; no test cases ran. |
-| Security review | In progress | Static source inspection underway; no comprehensive conclusion yet. |
+| Unit, component, and mocked API tests | PASS | `npm.cmd test`: 43 files, 133 tests passed. |
+| Focused regression tests | PASS | Import preview/confirmation and shipment-case creation: 3 files, 7 tests passed. |
+| TypeScript | PASS | `npm.cmd run typecheck`. |
+| ESLint | PASS | `npm.cmd run lint`; no warnings or errors after cleanup. |
+| Prisma schema validation | PASS | `npm.cmd run db:validate`. |
+| Prisma Client generation | PASS | `npm.cmd run db:generate`; generated client in ignored `generated/prisma`. |
+| Production build | PASS | `npm.cmd run build` with `DATABASE_URL` and `DIRECT_URL` overridden to an unreachable loopback target; all listed application/API routes compiled. |
+| Browser smoke | PASS | `npm.cmd run test:e2e -- e2e/smoke.spec.ts` with unreachable database URLs: unauthenticated root redirects to Persian RTL login. |
+| Persian source encoding scan | PASS | No mojibake marker matches in `app`, `components`, `lib`, `public`, `e2e`, or `tests`. |
+| API authorization source scan | PASS, static | All non-auth API route modules contain an authenticated-staff or ADMIN guard. Route-by-route runtime role matrix remains unverified. |
+| Migration application/data reconciliation | BLOCKED | Requires verified isolated PostgreSQL; no migration was applied. |
+| Authenticated/responsive browser workflows | BLOCKED | Requires isolated database, test accounts, and staff workflow coverage. |
+| Repository-wide Prettier check | FAIL | `npm.cmd run format:check` reports formatting differences in 171 files; this check is outside the required verification list and needs a separately scoped formatting pass. |
+| `git diff --check` | PASS | No whitespace errors; Git emitted line-ending normalization notices for edited files. |
 
-## Confirmed source observations
+## Findings and fixes
 
-- Session cookie source sets `HttpOnly`, `SameSite=Lax`, `Secure` when `NODE_ENV=production`, and `Path=/`; session token is random and only its SHA-256 hash is stored.
-- Session lookup rejects missing, revoked, expired, or inactive-employee sessions.
-- Login throttling is database-backed; threshold is eight failures in a 15-minute window.
-- Routes/pages use both authenticated-staff checks and ADMIN checks; route-by-route authorization verification remains in progress.
-- Excel preview uses a scoped HttpOnly/SameSite=Strict confirmation cookie; raw workbook retention is disclaimed by its specification.
+- **Medium — import preview error classification:** `POST /api/vehicles/import/preview` reported database/persistence failures as HTTP 400 `INVALID_WORKBOOK`. Split workbook parsing from preview persistence; malformed workbooks remain 400, while persistence failures return a generic Persian 500 `IMPORT_PREVIEW_FAILED`. Route regression tests cover both paths.
+- **Medium — import confirmation error classification:** `POST /api/vehicles/import/confirm` collapsed all failures, including infrastructure failures, into HTTP 400. Added typed expected workflow errors for missing batches and invalid/expired tokens; unexpected failures now return generic Persian HTTP 500 `IMPORT_FAILED`. Route tests cover infrastructure and token failures.
+- **Low — lint warning in case creation:** removed an unused destructured variable while retaining deterministic vehicle locking and case membership creation. Existing case-creation unit tests pass.
+- **Low — stale smoke test:** the browser smoke test expected the protected dashboard without authenticating, contrary to the PRD login requirement. Updated it to assert the Persian RTL login redirect; the browser test passes without database access.
 
-## Findings and remediation
+The import API error mapping is recorded in [the Excel import specification](../specs/vehicle-excel-import.md). No business status, ownership, SMS, financial, or role rule was changed.
 
-- **Confirmed verification defect (build blocker):** TypeScript errors prevent typecheck and production build completion. Exact error locations include `app/api/reports/export/route.ts`, `app/clearance/page.tsx`, `lib/reports/service.ts`, and `lib/vehicles/excel.ts`; additional diagnostics were emitted in the full command output. Root cause/fix not yet established. No test has been added and no application code was changed.
-- Lint configuration execution failure is confirmed, but is not yet attributed to an application vulnerability.
+## Remaining risks and production gate
 
-## Remaining risks and readiness
+- Authenticated full-journey E2E, real PostgreSQL integration/transaction behavior, migration upgrade/reconciliation, Excel workflow against persisted records, financial export reconciliation, full authorization matrix, and desktop/mobile staff UI review remain unverified.
+- The current Vitest suite uses mocked persistence for its API/domain tests; it is not a substitute for PostgreSQL integration tests. Existing E2E coverage is focused on smoke, import, costs, SMS history, and financial reporting; full transport/clearance acceptance still needs isolated runtime verification.
+- Existing specification `OPEN DECISION`s remain, including approved SMS wording/provider/retry policy, exact role assignments, cost currencies/categories/precision, exception/correction policy, clearance responsibility procedure, and retention/hosting/backup/availability requirements.
+- Backup/restore rehearsal, deployment HTTPS/secrets, operational monitoring, representative staff acceptance, and retention/security policies have not been verified.
 
-- Production/staging/test identity of the Supabase database remains unknown. Data-changing verification is unsafe until the owner provides a dedicated isolated database target or its identity can be independently confirmed.
-- Browser interaction, full lifecycle, finance, import, SMS outbox, report reconciliation, authorization matrix, and production readiness remain unverified.
-- Build/typecheck currently fail; unit suite and lint could not execute successfully in this environment.
-- Phase 11 is not complete; production readiness is undetermined.
+**Production readiness: withheld.** Code-level checks pass, but the database, authenticated workflows, migrations, responsive staff acceptance, and operational launch gates are not verified. Do not mark Phase 11 complete until these are closed.

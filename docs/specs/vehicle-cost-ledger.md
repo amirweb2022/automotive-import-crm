@@ -31,9 +31,17 @@ Currency values currently accept any three-letter uppercase code with up to four
 
 Bodies use Zod validation. Expected statuses: 401 unauthenticated, 403 forbidden category mutation, 400 invalid fields/business amount violation, 404 missing record, 409 conflicts.
 
+## Monetary entry and dialog behavior
+
+Cost creation, cost editing, and payment entry use the shared monetary input. It groups integer digits with commas during editing, preserves the entered Persian or English digit style, and accepts both grouped and ungrouped pastes. A period or Persian decimal separator is accepted for fractional input; fractions retain up to four digits. The input submits an ungrouped ASCII decimal string, preserving the API and database contract. Existing cost values are grouped when loaded into edit forms. Non-monetary numeric fields do not use this input.
+
+After any successful data write from a create, edit, payment, assignment, or workflow dialog, close the dialog, reset its form or selection state, refresh the affected local or server-rendered data, and show a Persian success notification. Keep the dialog and entered values on validation, server, or network failure. Disable repeat submission while the request is pending. A successful server response remains success even if the subsequent data refresh fails.
+
 ## Acceptance scenarios
 
 Create costs; edit with audit reason and preserve history; reject edits below paid total; record multiple partial payments then settle fully; verify exact arithmetic, independent currency totals, and derived statuses; reject concurrent overpayment; replay identical idempotency requests, reject changed payloads, and safely handle duplicate concurrent retries; preserve retry key after timeout; reject inactive category for new cost but display its historic costs; enforce staff authentication/admin boundary; verify CSV values and formula-injection protection; complete vehicle UI create/edit/payment/history E2E.
+
+The monetary input accepts Persian/English digits and formatted/unformatted pastes, formats on each edit without losing the intended cursor location, groups existing edit values, and serializes canonical decimal strings. Regression tests verify successful modal close/reset/refresh/notification, failed submission value retention, and duplicate-submit prevention.
 
 ## Open decisions and limitations
 

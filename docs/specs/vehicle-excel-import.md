@@ -38,6 +38,8 @@ The batch preserves every row, original Excel row number, parsed data, errors, a
 - `GET /api/vehicles/import/history`: authenticated list of recent batches.
 - `GET /api/vehicles/import/history/[id]`: authenticated batch and row outcomes.
 
+Invalid files/workbooks and malformed confirmation input return HTTP 400; oversized uploads return 413; unauthenticated requests return 401. A confirmation batch not found for the current uploader returns 404. Unexpected persistence or infrastructure failures return HTTP 500 with a generic Persian message, preserving the distinction between invalid input and a recoverable system failure.
+
 ## Acceptance scenarios and test map
 
 1. Template has the exact six Persian headers, a separate Persian instruction sheet, and text-formatted suffix examples. See `lib/vehicles/excel.test.ts`.
@@ -47,6 +49,7 @@ The batch preserves every row, original Excel row number, parsed data, errors, a
 5. A unique-constraint conflict rejects only that row; an unexpected write failure leaves the batch resumable without finalization. See `lib/vehicles/excel-confirm.test.ts`.
 6. A second or concurrent confirmation cannot import a batch twice. See `lib/vehicles/excel-confirm.test.ts`.
 7. Staff can download the canonical workbook, upload, preview, confirm, and inspect the receipt/history. See `e2e/vehicle-import.spec.ts`.
+8. Invalid workbook/token input remains a client error while unexpected preview/confirmation persistence failures return server errors. See `app/api/vehicles/import/preview/route.test.ts` and `app/api/vehicles/import/confirm/route.test.ts`.
 
 ## Security constraints and operational limits
 

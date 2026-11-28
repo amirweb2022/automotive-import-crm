@@ -7,6 +7,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { JalaliDatePicker } from "@/components/ui/jalali-date-picker";
 import { Select } from "@/components/ui/select";
 import { destinationLabel } from "@/lib/transport/presentation";
+import { useToast } from "@/components/ui/toast-provider";
 
 type Kind = "voyages" | "carriers" | "trips";
 type DateValue = string | Date | null;
@@ -15,12 +16,12 @@ const destinations = ["Jolfa", "Amirabad", "Bandar Anzali", "Khorramshahr", "Kis
 const dateValue = (value?: DateValue) => value ? value instanceof Date ? value.toISOString().slice(0, 10) : value.slice(0, 10) : "";
 
 export function TransportEditDialog({ kind, record }: { kind: Kind; record: RecordData }) {
-  const [open, setOpen] = useState(false); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const router = useRouter();
+  const [open, setOpen] = useState(false); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const router = useRouter(); const toast = useToast();
   const locked = (kind === "voyages" || kind === "trips") && Boolean(record.actualDepartureAt);
   async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setError(""); const form = new FormData(event.currentTarget);
+    event.preventDefault(); if (busy) return; setBusy(true); setError(""); const form = new FormData(event.currentTarget);
     const data: Record<string, unknown> = kind === "voyages" ? { vesselName: form.get("vesselName"), estimatedDepartureAt: form.get("estimatedDepartureAt"), estimatedArrivalAt: form.get("estimatedArrivalAt"), notes: form.get("notes") || "" } : kind === "carriers" ? { registrationPlate: form.get("registrationPlate"), driverName: form.get("driverName"), driverPhone: form.get("driverPhone") || "", capacity: Number(form.get("capacity")), isActive: form.get("isActive") === "on", notes: form.get("notes") || "" } : { destination: form.get("destination"), plannedDepartureAt: form.get("plannedDepartureAt"), estimatedArrivalAt: form.get("estimatedArrivalAt"), notes: form.get("notes") || "" };
-    try { const response = await fetch(`/${kind === "trips" ? "api/carrier-trips" : `api/${kind}`}/${record.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(data) }); const result = await response.json(); if (!response.ok) { setError(result.error?.message ?? "ذخیره تغییرات انجام نشد."); return; } setOpen(false); router.refresh(); }
+    try { const response = await fetch(`/${kind === "trips" ? "api/carrier-trips" : `api/${kind}`}/${record.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(data) }); const result = await response.json(); if (!response.ok) { setError(result.error?.message ?? "ذخیره تغییرات انجام نشد."); return; } setOpen(false); toast.success("تغییرات با موفقیت ذخیره شد."); router.refresh(); }
     catch { setError("ارتباط با سرور برقرار نشد."); } finally { setBusy(false); }
   }
   return <Dialog open={open} onOpenChange={setOpen}><DialogTrigger asChild><Button variant="secondary" size="sm" disabled={locked} title={locked ? "پس از حرکت قابل ویرایش نیست" : undefined}>ویرایش</Button></DialogTrigger><DialogContent dir="rtl" aria-describedby={`transport-edit-${record.id}`}><DialogHeader><div><DialogTitle>ویرایش {kind === "voyages" ? "سفر دریایی" : kind === "carriers" ? "خودروبر" : "سفر زمینی"}</DialogTitle><DialogDescription id={`transport-edit-${record.id}`}>شناسه‌های تولیدشده قابل ویرایش نیستند.</DialogDescription></div><DialogClose asChild><Button variant="ghost" size="sm">بستن</Button></DialogClose></DialogHeader><form className="grid gap-4" onSubmit={event => void submit(event)}>

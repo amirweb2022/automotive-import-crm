@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { useToast } from "@/components/ui/toast-provider";
 
 export function ClearanceMutation({ endpoint, payload, children, disabled = false, variant = "secondary" }: { endpoint: string; payload: Record<string, unknown>; children: React.ReactNode; disabled?: boolean; variant?: "primary" | "secondary" }) {
   const router = useRouter();
@@ -56,15 +57,15 @@ export function ClearanceEditor({ processId, employeeId, notes, employees }: { p
 
 export function StepDefinitionForm({ step, onSuccess }: { step?: { id: string; name: string; description: string | null; sortOrder: number; isRequired: boolean; isActive: boolean }; onSuccess?: () => void } = {}) {
   const router = useRouter();
-  const [error, setError] = useState("");
+  const [error, setError] = useState(""); const [busy,setBusy]=useState(false);
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    if(busy)return; setBusy(true); setError(""); const element=event.currentTarget; const form = new FormData(element);
     const payload = { name: String(form.get("name")), description: String(form.get("description") || "") || null, sortOrder: Number(form.get("sortOrder")), isRequired: form.get("isRequired") === "on", isActive: form.get("isActive") === "on" };
-    const response = await fetch(step ? `/api/clearance/step-definitions/${step.id}` : "/api/clearance/step-definitions", { method: step ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
-    if (!response.ok) { const result = await response.json(); setError(result.error?.message ?? "ثبت مرحله انجام نشد."); return; }
-    onSuccess?.();
-    router.refresh();
+    try { const response = await fetch(step ? `/api/clearance/step-definitions/${step.id}` : "/api/clearance/step-definitions", { method: step ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+      if (!response.ok) { const result = await response.json(); setError(result.error?.message ?? "ثبت مرحله انجام نشد."); return; }
+      element.reset(); onSuccess?.(); router.refresh();
+    } catch { setError("ارتباط با سرور برقرار نشد. ورودی‌ها حفظ شدند."); } finally { setBusy(false); }
   }
   return <form className="grid gap-4" onSubmit={submit}>
     <label className="grid gap-2 text-sm font-semibold text-slate-700">نام مرحله<Input name="name" required maxLength={160} defaultValue={step?.name} /></label>
@@ -72,15 +73,16 @@ export function StepDefinitionForm({ step, onSuccess }: { step?: { id: string; n
     <label className="grid gap-2 text-sm font-semibold text-slate-700">ترتیب<Input name="sortOrder" type="number" min="0" defaultValue={step?.sortOrder ?? 0} required /></label>
     <label className="flex items-center gap-2 text-sm text-slate-700"><input name="isRequired" type="checkbox" defaultChecked={step?.isRequired ?? true} />الزامی</label>
     <label className="flex items-center gap-2 text-sm text-slate-700"><input name="isActive" type="checkbox" defaultChecked={step?.isActive ?? true} />فعال</label>
-    <Button variant={step ? "secondary" : "primary"}>{step ? "ذخیره تغییرات" : "افزودن مرحله"}</Button>
+    <Button disabled={busy} variant={step ? "secondary" : "primary"}>{busy ? "در حال ذخیره…" : step ? "ذخیره تغییرات" : "افزودن مرحله"}</Button>
     {error && <span role="alert" className="text-sm text-rose-700">{error}</span>}
   </form>;
 }
 
 export function StepDefinitionDialog({ step }: { step?: { id: string; name: string; description: string | null; sortOrder: number; isRequired: boolean; isActive: boolean } }) {
   const [open, setOpen] = useState(false);
+  const toast=useToast();
   const title = step ? "ویرایش مرحله ترخیص" : "افزودن مرحله ترخیص";
-  return <Dialog open={open} onOpenChange={setOpen}><DialogTrigger asChild><Button variant={step ? "secondary" : "primary"}>{title}</Button></DialogTrigger><DialogContent dir="rtl"><DialogHeader><div><DialogTitle>{title}</DialogTitle><DialogDescription>مشخصات مرحله را وارد یا به‌روزرسانی کنید.</DialogDescription></div><DialogClose asChild><Button variant="ghost" size="sm">بستن</Button></DialogClose></DialogHeader><StepDefinitionForm step={step} onSuccess={() => setOpen(false)}/></DialogContent></Dialog>;
+  return <Dialog open={open} onOpenChange={setOpen}><DialogTrigger asChild><Button variant={step ? "secondary" : "primary"}>{title}</Button></DialogTrigger><DialogContent dir="rtl"><DialogHeader><div><DialogTitle>{title}</DialogTitle><DialogDescription>مشخصات مرحله را وارد یا به‌روزرسانی کنید.</DialogDescription></div><DialogClose asChild><Button variant="ghost" size="sm">بستن</Button></DialogClose></DialogHeader><StepDefinitionForm step={step} onSuccess={() => {setOpen(false);toast.success(step?"مرحله با موفقیت ویرایش شد.":"مرحله با موفقیت افزوده شد.");}}/></DialogContent></Dialog>;
 }
 
 function ClearanceStepForm({ processId, stepId, action, disabled }: { processId: string; stepId: string; action: "start" | "complete"; disabled: boolean }) {

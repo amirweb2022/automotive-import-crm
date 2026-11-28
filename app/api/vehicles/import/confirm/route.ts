@@ -1,11 +1,25 @@
 import { z } from "zod";
 import { getCurrentEmployee } from "@/lib/auth";
 import { cookies } from "next/headers";
-import { confirmImport } from "@/lib/vehicles/excel";
+import { confirmImport, ImportWorkflowError } from "@/lib/vehicles/excel";
 const schema = z.object({ batchId: z.string().min(1) });
 export async function POST(request: Request) {
   const employee = await getCurrentEmployee();
   if (!employee) return Response.json({ error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
-  try { const input = schema.parse(await request.json()); const cookieName = `vehicle_import_${input.batchId}`; const jar = await cookies(); const token = jar.get(cookieName)?.value ?? null; const result = await confirmImport(input.batchId, token, employee.id); if (!result.processing) jar.delete(cookieName); return Response.json({ data: result }); }
-  catch { return Response.json({ error: { code: "IMPORT_FAILED", message: "تأیید ورود گروهی ناموفق بود." } }, { status: 400 }); }
+  const input = schema.safeParse(await request.json().catch(() => null));
+  if (!input.success) return Response.json({ error: { code: "INVALID_REQUEST", message: "شناسه پیش‌نمایش معتبر نیست." } }, { status: 400 });
+  try {
+    const cookieName = `vehicle_import_${input.data.batchId}`;
+    const jar = await cookies();
+    const token = jar.get(cookieName)?.value ?? null;
+    const result = await confirmImport(input.data.batchId, token, employee.id);
+    if (!result.processing) jar.delete(cookieName);
+    return Response.json({ data: result });
+  } catch (error) {
+    if (error instanceof ImportWorkflowError) {
+      const message = error.code === "BATCH_NOT_FOUND" ? "پیش‌نمایش پیدا نشد." : "پیش‌نمایش نامعتبر یا منقضی شده است.";
+      return Response.json({ error: { code: error.code, message } }, { status: error.status });
+    }
+    return Response.json({ error: { code: "IMPORT_FAILED", message: "تأیید ورود گروهی با خطا روبه‌رو شد. دوباره تلاش کنید." } }, { status: 500 });
+  }
 }

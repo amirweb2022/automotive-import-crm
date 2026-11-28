@@ -11,6 +11,12 @@ export const HEADERS = ["شش رقم پایانی شماره شاسی *", "سا�
 export type Classification = "VALID" | "INVALID" | "DUPLICATE_IN_FILE" | "DUPLICATE_IN_DATABASE";
 export type ImportRow = { excelRowNumber: number; chassisSuffix: string | null; vehicle: VehicleInput | null; classification: Classification; errors: Record<string, string[]> };
 
+export class ImportWorkflowError extends Error {
+  constructor(public code: "BATCH_NOT_FOUND" | "PREVIEW_TOKEN_INVALID", message: string, public status: number) {
+    super(message);
+  }
+}
+
 export async function createTemplate() {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("خودروها", { views: [{ rightToLeft: true }] });
@@ -72,14 +78,14 @@ export async function savePreview(filename: string, employeeId: string, rows: Im
 
 export async function confirmImport(batchId: string, token: string | null, employeeId: string) {
   const batch = await prisma.vehicleImportBatch.findFirst({ where: { id: batchId, uploadedById: employeeId } });
-  if (!batch) throw new Error("Import batch not found");
+  if (!batch) throw new ImportWorkflowError("BATCH_NOT_FOUND", "Import batch not found", 404);
   if (batch.status === "COMPLETED") return { alreadyProcessed: true, imported: batch.importedRows, rejected: batch.rejectedRows } as const;
   const now = new Date();
   const staleBefore = new Date(now.getTime() - 10 * 60_000);
   const recoveryAllowed = !token && batch.status === "PROCESSING" && (!batch.processingStartedAt || batch.processingStartedAt < staleBefore);
-  if (!recoveryAllowed && (!token || batch.previewTokenHash !== createHash("sha256").update(token).digest("hex"))) throw new Error("Preview token invalid or expired");
+  if (!recoveryAllowed && (!token || batch.previewTokenHash !== createHash("sha256").update(token).digest("hex"))) throw new ImportWorkflowError("PREVIEW_TOKEN_INVALID", "Preview token invalid or expired", 400);
   const hash = batch.previewTokenHash;
-  if (!hash) throw new Error("Preview token missing");
+  if (!hash) throw new ImportWorkflowError("PREVIEW_TOKEN_INVALID", "Preview token missing", 400);
   const claimed = await prisma.vehicleImportBatch.updateMany({ where: { id: batchId, uploadedById: employeeId, previewTokenHash: hash, OR: [{ status: "PREVIEWED" }, { status: "PROCESSING", processingStartedAt: { lt: staleBefore } }, { status: "PROCESSING", processingStartedAt: null }] }, data: { status: "PROCESSING", confirmedAt: batch.confirmedAt ?? now, processingStartedAt: now } });
   if (claimed.count !== 1) {
     const latest = await prisma.vehicleImportBatch.findUniqueOrThrow({ where: { id: batchId } });

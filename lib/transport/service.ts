@@ -110,14 +110,14 @@ export const transportService = {
   },
   async createCase(data: CaseInput, actorId: string) {
     return prisma.$transaction(async (tx) => {
-      const vehicleIds = [...data.vehicleIds].sort();
-      const vehicles = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "vehicles" WHERE "id" = ANY(${vehicleIds}::text[]) ORDER BY "id" FOR UPDATE`;
-      if (vehicles.length !== vehicleIds.length) throw new TransportError("VEHICLE_NOT_FOUND", "One or more selected vehicles were not found", 404);
-      const openMemberships = await tx.shipmentCaseVehicle.findMany({ where: { vehicleId: { in: vehicleIds }, shipmentCase: { lifecycle: "OPEN" } }, select: { vehicleId: true } });
+      const { vehicleIds, ...caseData } = data;
+      const sortedVehicleIds = [...vehicleIds].sort();
+      const vehicles = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "vehicles" WHERE "id" = ANY(${sortedVehicleIds}::text[]) ORDER BY "id" FOR UPDATE`;
+      if (vehicles.length !== sortedVehicleIds.length) throw new TransportError("VEHICLE_NOT_FOUND", "One or more selected vehicles were not found", 404);
+      const openMemberships = await tx.shipmentCaseVehicle.findMany({ where: { vehicleId: { in: sortedVehicleIds }, shipmentCase: { lifecycle: "OPEN" } }, select: { vehicleId: true } });
       if (openMemberships.length) throw new TransportError("VEHICLE_ALREADY_IN_CASE", "One or more vehicles already have an open shipment case");
-      const { vehicleIds: _vehicleIds, ...caseData } = data;
       const record = await tx.shipmentCase.create({ data: { ...caseData, status: "RECEIVED_IN_DUBAI" } });
-      await tx.shipmentCaseVehicle.createMany({ data: vehicleIds.map(vehicleId => ({ shipmentCaseId: record.id, vehicleId, actorId })) });
+      await tx.shipmentCaseVehicle.createMany({ data: sortedVehicleIds.map(vehicleId => ({ shipmentCaseId: record.id, vehicleId, actorId })) });
       await tx.shipmentStatusHistory.create({ data: { shipmentCaseId: record.id, toStatus: record.status, actorId, reason: "Shipment case created" } });
       if (data.clearanceResponsibility) await tx.clearanceResponsibilityHistory.create({ data: { shipmentCaseId: record.id, newValue: data.clearanceResponsibility, actorId, reason: "Selected when case was created" } });
       return tx.shipmentCase.findUniqueOrThrow({ where: { id: record.id }, include: { vehicles: { include: { vehicle: true } } } });

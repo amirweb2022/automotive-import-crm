@@ -9,7 +9,7 @@ export function EmployeeCreateForm({ onSuccess }: { onSuccess?: (id: string) => 
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setError("");
+    event.preventDefault(); if (busy) return; setBusy(true); setError("");
     const form = new FormData(event.currentTarget);
     try {
       const response = await fetch("/api/employees", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ fullName: form.get("fullName"), username: form.get("username"), password: form.get("password"), role: form.get("role"), isActive: form.get("isActive") === "on" }) });
