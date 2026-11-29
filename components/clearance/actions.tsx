@@ -7,18 +7,20 @@ import { Input, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast-provider";
+import { userFacingError } from "@/lib/http/error-message";
 
 export function ClearanceMutation({ endpoint, payload, children, disabled = false, variant = "secondary" }: { endpoint: string; payload: Record<string, unknown>; children: React.ReactNode; disabled?: boolean; variant?: "primary" | "secondary" }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const toast = useToast();
   async function submit() {
     setBusy(true); setError("");
     try {
       const response = await fetch(endpoint, { method: endpoint.endsWith("/complete") || endpoint === "/api/clearance" ? "POST" : "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
-      if (!response.ok) { const result = await response.json(); throw new Error(result.error?.message ?? "درخواست انجام نشد."); }
+      if (!response.ok) { const result = await response.json().catch(() => ({})); const message = userFacingError(result, response.status); setError(message); toast.error(message); return; }
       router.refresh();
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "خطا در انجام درخواست"); }
+    } catch { const message = userFacingError({}, 0); setError(message); toast.error(message); }
     finally { setBusy(false); }
   }
   return <span className="inline-grid justify-items-start gap-2"><Button type="button" variant={variant} loading={busy} disabled={disabled} onClick={submit}>{busy ? "در حال ثبت…" : children}</Button>{error && <span role="alert" className="text-sm text-rose-700">{error}</span>}</span>;
@@ -41,11 +43,15 @@ export function ClearanceEditor({ processId, employeeId, notes, employees }: { p
   const [assigned, setAssigned] = useState(employeeId ?? "");
   const [memo, setMemo] = useState(notes ?? "");
   const [error, setError] = useState("");
+  const toast = useToast();
   async function save() {
     setError("");
-    const response = await fetch(`/api/clearance/${processId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ assignedEmployeeId: assigned || null, notes: memo || null }) });
-    if (!response.ok) { const result = await response.json(); setError(result.error?.message ?? "ذخیره انجام نشد."); return; }
-    router.refresh();
+    try {
+      const response = await fetch(`/api/clearance/${processId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ assignedEmployeeId: assigned || null, notes: memo || null }) });
+      if (!response.ok) { const result = await response.json().catch(() => ({})); const message = userFacingError(result, response.status); setError(message); toast.error(message); return; }
+      toast.success("اطلاعات ترخیص ذخیره شد.");
+      router.refresh();
+    } catch { const message = userFacingError({}, 0); setError(message); toast.error(message); }
   }
   return <form className="grid gap-4" onSubmit={event => { event.preventDefault(); void save(); }}>
     <label className="grid gap-2 text-sm font-semibold text-slate-700">مسئول ترخیص<Select value={assigned} onChange={event => setAssigned(event.target.value)}><option value="">بدون مسئول</option>{employees.map(employee => <option key={employee.id} value={employee.id}>{employee.fullName}</option>)}</Select></label>
@@ -63,7 +69,7 @@ export function StepDefinitionForm({ step, onSuccess }: { step?: { id: string; n
     if(busy)return; setBusy(true); setError(""); const element=event.currentTarget; const form = new FormData(element);
     const payload = { name: String(form.get("name")), description: String(form.get("description") || "") || null, sortOrder: Number(form.get("sortOrder")), isRequired: form.get("isRequired") === "on", isActive: form.get("isActive") === "on" };
     try { const response = await fetch(step ? `/api/clearance/step-definitions/${step.id}` : "/api/clearance/step-definitions", { method: step ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
-      if (!response.ok) { const result = await response.json(); setError(result.error?.message ?? "ثبت مرحله انجام نشد."); return; }
+      if (!response.ok) { const result = await response.json().catch(() => ({})); setError(userFacingError(result, response.status)); return; }
       element.reset(); onSuccess?.(); router.refresh();
     } catch { setError("ارتباط با سرور برقرار نشد. ورودی‌ها حفظ شدند."); } finally { setBusy(false); }
   }
@@ -89,10 +95,14 @@ function ClearanceStepForm({ processId, stepId, action, disabled }: { processId:
   const router = useRouter();
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
+  const toast = useToast();
   async function submit() {
-    const response = await fetch(`/api/clearance/${processId}/steps/${stepId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, notes: notes || null }) });
-    if (!response.ok) { const result = await response.json(); setError(result.error?.message ?? "ثبت انجام نشد."); return; }
-    router.refresh();
+    try {
+      const response = await fetch(`/api/clearance/${processId}/steps/${stepId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, notes: notes || null }) });
+      if (!response.ok) { const result = await response.json().catch(() => ({})); const message = userFacingError(result, response.status); setError(message); toast.error(message); return; }
+      toast.success(action === "start" ? "مرحله آغاز شد." : "مرحله تکمیل شد.");
+      router.refresh();
+    } catch { const message = userFacingError({}, 0); setError(message); toast.error(message); }
   }
   return <span className="grid justify-items-start gap-2"><label className="grid gap-2 text-sm font-semibold text-slate-700">یادداشت مرحله<Input value={notes} onChange={event => setNotes(event.target.value)} /></label><Button type="button" variant="secondary" disabled={disabled} onClick={() => void submit()}>{action === "start" ? "شروع مرحله" : "تکمیل مرحله"}</Button>{error && <span role="alert" className="text-sm text-rose-700">{error}</span>}</span>;
 }

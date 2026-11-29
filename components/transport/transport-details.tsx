@@ -16,6 +16,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { PageHeader } from "@/components/ui/page-header";
 import { useToast } from "@/components/ui/toast-provider";
 import { destinationLabel, portLabel, transportStatusLabels } from "@/lib/transport/presentation";
+import { userFacingError } from "@/lib/http/error-message";
+import { canStartClearance } from "@/lib/clearance/rules";
 
 type Kind = "cases" | "voyages" | "trips";
 type Jsonified<T> = T extends Date
@@ -112,7 +114,7 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
   async function refresh() {
     const response = await fetch(endpoint, { cache: "no-store" });
     const body: { data?: unknown; error?: { message?: string } } = await response.json();
-    if (!response.ok) throw new Error(body.error?.message ?? "دریافت اطلاعات ناموفق بود.");
+    if (!response.ok) throw new Error(userFacingError(body, response.status));
     if (body.data && typeof body.data === "object") {
       if ((kind === "cases" && isCaseData(body.data)) || (kind === "voyages" && isVoyageData(body.data)) || (kind === "trips" && isTripData(body.data))) setData(body.data);
     }
@@ -132,7 +134,7 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
       const result: { error?: { code?: string; message?: string } } = await response.json().catch(() => ({}));
       if (!response.ok) {
         const code = result.error?.code;
-        throw new Error((code ? errorText[code] : undefined) ?? result.error?.message ?? "عملیات با خطا مواجه شد.");
+        throw new Error((code ? errorText[code] : undefined) ?? userFacingError(result, response.status));
       }
       setSelected([]);
       setMatches([]);
@@ -142,7 +144,9 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
       try { await refresh(); } catch { setError("تغییر ثبت شد؛ بازبارگذاری اطلاعات ناموفق بود."); }
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "خطای پیش‌بینی‌نشده رخ داد.");
+      const message = userFacingError({ message: e instanceof Error ? e.message : undefined }, 0);
+      setError(message);
+      toast.error(message);
       return false;
     } finally {
       setBusy(false);
@@ -158,7 +162,7 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
         { cache: "no-store" },
       );
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error?.message ?? "جست‌وجوی پرونده حمل ناموفق بود.");
+      if (!response.ok) throw new Error(userFacingError(body, response.status));
       const eligible = isVoyage ? "RECEIVED_IN_DUBAI" : "WAITING_FOR_CARRIER";
       const currentIds = new Set([...assignments.map((a) => a.shipmentCaseId), ...selected.map(item => item.id)]);
       setMatches(
@@ -167,7 +171,9 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
         ),
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : "جست‌وجو انجام نشد.");
+      const message = userFacingError({ message: e instanceof Error ? e.message : undefined }, 0);
+      setError(message);
+      toast.error(message);
     } finally {
       setBusy(false);
     }
@@ -232,7 +238,7 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
       {busy && <p className="text-sm text-slate-500" role="status">در حال دریافت یا ثبت اطلاعات…</p>}
       {notice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
 
-      {isCaseData(data) && <article className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"><h2 className="font-bold text-slate-900">ترخیص</h2>{data.clearanceProcess ? <p>{data.clearanceProcess.completedAt ? "ترخیص تکمیل‌شده" : "ترخیص در حال انجام"} · <Link className="font-semibold text-indigo-700 hover:underline" href={`/clearance/${data.clearanceProcess.id}`}>مشاهده مراحل و سابقه</Link></p> : data.lifecycle === "OPEN" && data.status === "ARRIVED_BEHIND_FENCE" ? <StartClearanceButton shipmentCaseId={data.id}/> : <p>شروع ترخیص پس از رسیدن پشت گمرک امکان‌پذیر است.</p>}</article>}
+      {isCaseData(data) && <article className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"><h2 className="font-bold text-slate-900">ترخیص</h2>{data.clearanceProcess ? <p>{data.clearanceProcess.completedAt ? "ترخیص تکمیل‌شده" : "ترخیص در حال انجام"} · <Link className="font-semibold text-indigo-700 hover:underline" href={`/clearance/${data.clearanceProcess.id}`}>مشاهده مراحل و سابقه</Link></p> : canStartClearance({ lifecycle: data.lifecycle, status: data.status, clearanceResponsibility: data.clearanceResponsibility, hasProcess: false }) ? <StartClearanceButton shipmentCaseId={data.id}/> : data.status === "ARRIVED_BEHIND_FENCE" && data.clearanceResponsibility === "CUSTOMER" ? <p>ترخیص بر عهده مشتری است؛ پس از تحویل مدارک می‌توانید پرونده را ببندید.</p> : <p>شروع ترخیص پس از رسیدن پشت گمرک و تعیین مسئولیت ترخیص شرکت امکان‌پذیر است.</p>}</article>}
 
       {isVoyageData(data) && (
         <>
@@ -492,6 +498,7 @@ type CaseDetailsProps = {
 };
 
 function CaseDetails({ data, busy, onTransition }: CaseDetailsProps) {
+  const toast = useToast();
   const [responsibility, setResponsibility] = useState(data.clearanceResponsibility ?? "");
   const [recipientName, setRecipientName] = useState("");
   const [handoverAt, setHandoverAt] = useState("");
@@ -528,9 +535,9 @@ function CaseDetails({ data, busy, onTransition }: CaseDetailsProps) {
     try {
       const response = await fetch(`/api/shipment-cases/${data.id}/${path}`, { method: path === "handover" || path === "close" ? "POST" : "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error?.message ?? "ثبت تغییر انجام نشد.");
+      if (!response.ok) { const message = userFacingError(result, response.status); setCaseError(message); toast.error(message); return; }
       window.location.reload();
-    } catch (error) { setCaseError(error instanceof Error ? error.message : "ثبت تغییر انجام نشد."); }
+    } catch (error) { const message = userFacingError({ message: error instanceof Error ? error.message : undefined }, 0); setCaseError(message); toast.error(message); }
     finally { setCaseBusy(false); }
   }
   return (

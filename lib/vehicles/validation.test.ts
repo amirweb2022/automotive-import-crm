@@ -38,5 +38,6 @@ describe("vehicle validation", () => {
 
   it("parses default paging and search terms", () => {
     expect(vehicleSearchSchema.parse({ q: "honda" })).toEqual({ q: "honda", page: 1, pageSize: 10 });
+    expect(vehicleSearchSchema.parse({ q: "\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6" }).q).toBe("123456");
   });
 });

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { userFacingError } from "@/lib/http/error-message";
 type VehicleInfo = { vin: string; manufacturer: string; model: string };
 type CategoryInfo = { name: string };
 type CostRow = { id: string; vehicleId: string; vehicle: VehicleInfo; category: CategoryInfo; description: string; currency: string; amount: string; paidAmount: string; outstandingAmount: string; paymentStatus: "UNPAID" | "PARTIALLY_PAID" | "PAID" };
@@ -26,10 +27,11 @@ export function FinanceReport() {
     try {
       const responses = await Promise.all([fetch(`/api/reports/finance?${query}`), fetch(`/api/reports/finance/categories?${query}`), fetch(`/api/reports/finance/vehicles?${query}`)]);
       const [main, cats, cars] = await Promise.all(responses.map(response => response.json()));
-      if (!responses[0].ok) throw new Error(main.error?.message ?? "خطا در دریافت گزارش مالی");
-      if (!responses[1].ok || !responses[2].ok) throw new Error("بخشی از خلاصه‌های مالی بارگذاری نشد.");
+      if (!responses[0].ok) throw new Error(userFacingError(main, responses[0].status));
+      if (!responses[1].ok) throw new Error(userFacingError(cats, responses[1].status));
+      if (!responses[2].ok) throw new Error(userFacingError(cars, responses[2].status));
       setData(main.data); setCategories(cats.data?.categories ?? []); setVehicles(cars.data?.items ?? []);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "خطا در دریافت گزارش مالی"); }
+    } catch (reason) { setError(userFacingError({ message: reason instanceof Error ? reason.message : undefined }, 0)); }
     finally { setLoading(false); }
   }, [query]);
   useEffect(() => { const timer = window.setTimeout(() => { void load(); }, 0); return () => window.clearTimeout(timer); }, [load]);

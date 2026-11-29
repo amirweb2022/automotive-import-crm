@@ -56,6 +56,7 @@ export async function DELETE(_request: Request, context: { params: Promise<{ kin
     const reason = error instanceof Error ? error.message : "";
     if (reason === "NOT_FOUND") return Response.json({ error: { code: "NOT_FOUND", message: "مورد پیدا نشد." } }, { status: 404 });
     if (reason === "HISTORY" || (typeof error === "object" && error !== null && "code" in error && error.code === "P2003")) return blocked("این مورد سابقه یا اطلاعات وابسته دارد و قابل حذف نیست.");
+    console.error("Administrative record deletion failed", error);
     return Response.json({ error: { code: "DELETE_FAILED", message: "حذف انجام نشد." } }, { status: 500 });
   }
 }

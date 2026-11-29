@@ -75,6 +75,7 @@ Destination filters use persisted destination on applicable carrier trips or per
 
 - `/api/reports/export` accepts the same operational report query and validated filters as `/api/reports`, plus `format=csv|xlsx`; the paginated shipment report is available as `report=shipments`. Finance export uses the finance query semantics and ADMIN authorization.
 - All exports use the report service's filter semantics, include generation time and applied filters, cap data at 5,000 rows with a validation error above the cap, and do not export unnecessary personal information.
+- Grouped shipment, delay, and clearance exports include every associated vehicle's chassis identifier. Voyage and carrier-trip exports report vehicle totals, not the number of shipment-case assignments.
 - CSV is UTF-8 BOM, quotes fields correctly, and prefixes formula-leading cells. XLSX uses ExcelJS, VIN text formatting, exact monetary text cells, and RTL worksheets.
 
 ## Acceptance criteria and tests

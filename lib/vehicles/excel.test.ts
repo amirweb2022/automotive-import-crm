@@ -22,6 +22,7 @@ describe("vehicle import workbook", () => {
     vi.mocked(prisma.vehicle.findMany).mockResolvedValue([] as never);
     const rows = await parseWorkbook(Buffer.from(await workbook.xlsx.writeBuffer()));
     expect(rows.map((row) => row.classification)).toEqual(["INVALID", "VALID", "VALID"]);
+    expect(rows[0].errors.chassisSuffix[0]).toContain("۶ رقم");
     expect(rows[1].vehicle).toMatchObject({ chassisSuffix: "004352", manufacturer: null, model: null, modelYear: null });
     expect(prisma.vehicle.create).not.toHaveBeenCalled();
   });

@@ -1,3 +1,42 @@
-﻿import { getCurrentEmployee } from "@/lib/auth"; import { costService } from "@/lib/costs/service"; import { costErrorResponse } from "@/lib/costs/http";
-const cell=(v:string)=>{const safe=/^[=+@\-\t\r]/.test(v)?`'${v}`:v;return `"${safe.replaceAll('"','""')}"`;};
-export async function GET(_:Request,{params}:RouteContext<"/api/vehicles/[id]/costs/export">){if(!await getCurrentEmployee())return Response.json({error:{code:"UNAUTHORIZED"}},{status:401});try{const d=await costService.list((await params).id);const rows=[["Vehicle VIN","Cost category","Description","Currency","Cost amount","Paid amount","Outstanding amount","Payment status","Cost date","Payment dates"],...d.costs.map(c=>[d.vehicle.vin,c.category.name,c.description,c.currency,c.amount.toString(),c.paidAmount.toString(),c.outstandingAmount.toString(),c.paymentStatus,c.incurredAt.toISOString().slice(0,10),c.payments.map(p=>p.paidAt.toISOString().slice(0,10)).join("; ")])];const csv="\uFEFF"+rows.map(r=>r.map(cell).join(",")).join("\r\n");return new Response(csv,{headers:{"content-type":"text/csv; charset=utf-8","content-disposition":"attachment; filename=vehicle-costs.csv","cache-control":"no-store"}});}catch(e){return costErrorResponse(e);}}
+import { getCurrentEmployee } from "@/lib/auth";
+import { costService } from "@/lib/costs/service";
+import { costErrorResponse } from "@/lib/costs/http";
+
+function cell(value: unknown) {
+  const text = String(value ?? "");
+  const safe = /^[=+@\-\t\r]/.test(text) ? `'${text}` : text;
+  return `"${safe.replaceAll('"', '""')}"`;
+}
+
+const paymentStatusLabels: Record<string, string> = {
+  UNPAID: "پرداخت‌نشده",
+  PARTIALLY_PAID: "پرداخت ناقص",
+  PAID: "پرداخت‌شده",
+};
+
+export async function GET(_: Request, { params }: RouteContext<"/api/vehicles/[id]/costs/export">) {
+  if (!await getCurrentEmployee()) {
+    return Response.json({ error: { code: "UNAUTHORIZED", message: "برای ادامه، دوباره وارد سامانه شوید." } }, { status: 401 });
+  }
+
+  try {
+    const data = await costService.list((await params).id);
+    const headers = ["شماره شاسی", "دسته هزینه", "شرح", "ارز", "مبلغ هزینه", "مبلغ پرداخت‌شده", "مانده", "وضعیت پرداخت", "تاریخ هزینه", "تاریخ پرداخت‌ها"];
+    const rows = data.costs.map(cost => [
+      data.vehicle.vin,
+      cost.category.name,
+      cost.description,
+      cost.currency,
+      cost.amount.toString(),
+      cost.paidAmount.toString(),
+      cost.outstandingAmount.toString(),
+      paymentStatusLabels[cost.paymentStatus] ?? "نامشخص",
+      cost.incurredAt.toISOString().slice(0, 10),
+      cost.payments.map(payment => payment.paidAt.toISOString().slice(0, 10)).join("؛ "),
+    ]);
+    const csv = "\uFEFF" + [headers, ...rows].map(row => row.map(cell).join(",")).join("\r\n");
+    return new Response(csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": "attachment; filename=vehicle-costs.csv", "cache-control": "no-store" } });
+  } catch (error) {
+    return costErrorResponse(error);
+  }
+}

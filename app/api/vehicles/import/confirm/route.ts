@@ -5,7 +5,7 @@ import { confirmImport, ImportWorkflowError } from "@/lib/vehicles/excel";
 const schema = z.object({ batchId: z.string().min(1) });
 export async function POST(request: Request) {
   const employee = await getCurrentEmployee();
-  if (!employee) return Response.json({ error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
+  if (!employee) return Response.json({ error: { code: "UNAUTHORIZED", message: "برای ادامه، دوباره وارد سامانه شوید." } }, { status: 401 });
   const input = schema.safeParse(await request.json().catch(() => null));
   if (!input.success) return Response.json({ error: { code: "INVALID_REQUEST", message: "شناسه پیش‌نمایش معتبر نیست." } }, { status: 400 });
   try {
@@ -20,6 +20,7 @@ export async function POST(request: Request) {
       const message = error.code === "BATCH_NOT_FOUND" ? "پیش‌نمایش پیدا نشد." : "پیش‌نمایش نامعتبر یا منقضی شده است.";
       return Response.json({ error: { code: error.code, message } }, { status: error.status });
     }
+    console.error("Vehicle import confirmation failed", error);
     return Response.json({ error: { code: "IMPORT_FAILED", message: "تأیید ورود گروهی با خطا روبه‌رو شد. دوباره تلاش کنید." } }, { status: 500 });
   }
 }

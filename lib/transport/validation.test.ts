@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carrierSchema, caseSchema, voyageSchema } from "./validation";
+import { carrierSchema, caseSchema, pageSchema, voyageSchema } from "./validation";
 
 describe("shipment case creation contract", () => {
   it("requires a non-empty, unique set of vehicle IDs", () => {
@@ -19,5 +19,11 @@ describe("generated identifier create contracts", () => {
   it("accepts carrier creation without a client-supplied identifier", () => {
     const parsed = carrierSchema.parse({ registrationPlate: "12الف34", driverName: "Driver", capacity: 4 });
     expect("identifier" in parsed).toBe(false);
+  });
+});
+
+describe("transport search contract", () => {
+  it("normalizes Persian and Arabic chassis digits before database search", () => {
+    expect(pageSchema.parse({ q: "\u0661\u0662\u0663\u0664\u0665\u0666" }).q).toBe("123456");
   });
 });

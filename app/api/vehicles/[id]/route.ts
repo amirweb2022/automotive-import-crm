@@ -5,7 +5,7 @@ import { getCurrentEmployee } from "@/lib/auth";
 import { vehicleUpdateSchema } from "@/lib/vehicles/validation";
 
 export async function GET(_request: Request, context: RouteContext<"/api/vehicles/[id]">) {
-  if (!(await getCurrentEmployee())) return Response.json({ error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
+  if (!(await getCurrentEmployee())) return Response.json({ error: { code: "UNAUTHORIZED", message: "برای ادامه، دوباره وارد سامانه شوید." } }, { status: 401 });
   try {
     const { id } = await context.params;
     if (!/^[a-zA-Z0-9_-]{1,40}$/.test(id)) return Response.json({ error: { code: "INVALID_ID", message: "شناسه خودرو معتبر نیست." } }, { status: 400 });

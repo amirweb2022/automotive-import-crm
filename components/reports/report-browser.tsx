@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { destinationLabel, portLabel, transportStatusLabels } from "@/lib/transport/presentation";
+import { userFacingError } from "@/lib/http/error-message";
 
 type Payload = Record<string, unknown>;
 const reports = [
@@ -36,9 +37,9 @@ export function ReportBrowser({ initialOverview }: { initialOverview?: Payload }
     const statusTimer = window.setTimeout(() => { setLoading(true); setError(null); }, 0);
     fetch(`/api/reports?${params}`, { signal: controller.signal }).then(async response => {
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error?.message ?? "بارگذاری گزارش انجام نشد.");
+      if (!response.ok) throw new Error(userFacingError(body, response.status));
       return body.data as Payload;
-    }).then(setPayload).catch(reason => { if (reason.name !== "AbortError") setError(reason.message ?? "بارگذاری گزارش انجام نشد."); }).finally(() => setLoading(false));
+    }).then(setPayload).catch(reason => { if (reason.name !== "AbortError") setError(userFacingError({ message: reason instanceof Error ? reason.message : undefined }, 0)); }).finally(() => setLoading(false));
     return () => { window.clearTimeout(statusTimer); controller.abort(); };
   }, [report, windowDays, page, stageCursor, refreshKey, initialOverview, appliedFilters]);
 
@@ -89,7 +90,7 @@ export function ReportBrowser({ initialOverview }: { initialOverview?: Payload }
           const cursor = (visiblePayload?.overduePagination as { nextCursor?: string | null }).nextCursor;
           if (!cursor) return;
           const params = new URLSearchParams({ report: "overview", pageSize: "25", cursor, ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)) });
-          setLoading(true); fetch(`/api/reports?${params}`).then(response => response.json()).then(body => setPayload(current => current ? ({ ...body.data, overdue: [...((current.overdue as unknown[]) ?? []), ...((body.data.overdue as unknown[]) ?? [])] }) : body.data)).catch(() => setError("بارگذاری گزارش انجام نشد.")).finally(() => setLoading(false));
+          setLoading(true); fetch(`/api/reports?${params}`).then(async response => { const body = await response.json(); if (!response.ok) throw new Error(userFacingError(body, response.status)); return body; }).then(body => setPayload(current => current ? ({ ...body.data, overdue: [...((current.overdue as unknown[]) ?? []), ...((body.data.overdue as unknown[]) ?? [])] }) : body.data)).catch(reason => setError(userFacingError({ message: reason instanceof Error ? reason.message : undefined }, 0))).finally(() => setLoading(false));
         }}>موارد بعدی</Button>}
       </section>
     </>}

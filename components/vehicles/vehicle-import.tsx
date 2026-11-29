@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { userFacingError } from "@/lib/http/error-message";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -75,7 +76,8 @@ function formatErrors(errors: unknown) { if (!errors) return ""; if (Array.isArr
 function ImportHistory({ version }: { version: number }) {
   const [items, setItems] = useState<Record<string, unknown>[]>([]);
   const [loaded, setLoaded] = useState(false);
-  async function load() { const response = await fetch("/api/vehicles/import/history"); const result = await response.json(); if (response.ok) setItems(result.data); setLoaded(true); }
+  const [error, setError] = useState("");
+  async function load() { setError(""); try { const response = await fetch("/api/vehicles/import/history"); const result = await response.json().catch(() => ({})); if (!response.ok) { setError(userFacingError(result, response.status)); return; } setItems(result.data); setLoaded(true); } catch { setError(userFacingError({}, 0)); } }
   useEffect(() => { if (!version) return; const timer = window.setTimeout(() => { void load(); }, 0); return () => window.clearTimeout(timer); }, [version]);
-  return <Card className="grid gap-3"><div><h2 className="text-base font-bold text-slate-900">سوابق ورود گروهی</h2><p className="mt-1 text-sm text-slate-500">نتیجه پردازش دسته‌های تأییدشده را مشاهده کنید.</p></div><Button type="button" variant="secondary" className="w-fit" onClick={load}>نمایش سوابق</Button>{loaded && (items.length ? <ul className="grid gap-2">{items.map(item => <li className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-3 text-sm" key={String(item.id)}><span className="min-w-0 break-all">{String(item.filename)} · {String(item.createdAt)} · واردشده: {String(item.importedRows)} · ردشده: {String(item.rejectedRows)}</span><a className="font-semibold text-indigo-700 hover:underline" href={`/api/vehicles/import/history/${item.id}`} target="_blank" rel="noreferrer">جزئیات</a></li>)}</ul> : <p className="text-sm text-slate-500">سابقه‌ای برای نمایش وجود ندارد.</p>)}</Card>;
+  return <Card className="grid gap-3"><div><h2 className="text-base font-bold text-slate-900">سوابق ورود گروهی</h2><p className="mt-1 text-sm text-slate-500">نتیجه پردازش دسته‌های تأییدشده را مشاهده کنید.</p></div><Button type="button" variant="secondary" className="w-fit" onClick={() => void load()}>نمایش سوابق</Button>{error && <p role="alert" className="text-sm text-rose-700">{error}</p>}{loaded && (items.length ? <ul className="grid gap-2">{items.map(item => <li className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-3 text-sm" key={String(item.id)}><span className="min-w-0 break-all">{String(item.filename)} · {String(item.createdAt)} · واردشده: {String(item.importedRows)} · ردشده: {String(item.rejectedRows)}</span><a className="font-semibold text-indigo-700 hover:underline" href={`/api/vehicles/import/history/${item.id}`} target="_blank" rel="noreferrer">جزئیات</a></li>)}</ul> : loaded && !error ? <p className="text-sm text-slate-500">سابقه‌ای برای نمایش وجود ندارد.</p> : null)}</Card>;
 }

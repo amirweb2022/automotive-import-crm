@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { dateOnlyText } from "@/lib/date-only";
 import { optionalQuery, optionalText } from "@/lib/optional-fields";
+import { normalizeSearchDigits } from "./search";
 
 export const vehicleInputSchema = z.object({
   chassisSuffix: z.string().trim().transform((value) => value.replace(/[۰-۹٠-٩]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩".indexOf(digit) % 10))).pipe(
-    z.string().regex(/^\d{6}$/, "Chassis suffix must contain exactly six digits"),
+    z.string().regex(/^\d{6}$/, "شماره شاسی باید دقیقاً شامل ۶ رقم باشد."),
   ),
   manufacturer: optionalText(100, true),
   model: optionalText(100, true),
@@ -21,7 +22,7 @@ export const vehicleUpdateSchema = z.object({
 });
 
 export const vehicleSearchSchema = z.object({
-  q: z.string().trim().max(100).default(""),
+  q: z.string().trim().max(100).transform(normalizeSearchDigits).default(""),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(10),
   from: optionalQuery(dateOnlyText), to: optionalQuery(dateOnlyText),

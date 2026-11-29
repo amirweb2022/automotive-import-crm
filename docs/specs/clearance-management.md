@@ -4,7 +4,7 @@ Scope: Phase 4 company-managed customs clearance (PRD P4-08). No GitHub Issue id
 
 ## Acceptance criteria
 
-1. Only an `OPEN` ShipmentCase in `ARRIVED_BEHIND_FENCE` can start a clearance process.
+1. Only an `OPEN` ShipmentCase in `ARRIVED_BEHIND_FENCE` with `COMPANY` clearance responsibility and no existing clearance process can start a clearance process. Customer-responsible cases never show the start action and remain at `ARRIVED_BEHIND_FENCE` through handover and closure.
 2. Starting clearance snapshots active step definition names, descriptions, order, and required flags, attributes the actor, and transitions through the existing `transportService.transitionInTransaction` service to `IN_CLEARANCE` atomically.
 3. A unique process per ShipmentCase prevents duplicates. Process and step mutations lock the process row, reject completed processes, and write actor/time history in the same transaction.
 4. Step completion requires a recorded start. Final completion requires every required snapshot step to have started and completed, then records completion and transitions to `CLEARED` atomically.
@@ -21,7 +21,7 @@ Scope: Phase 4 company-managed customs clearance (PRD P4-08). No GitHub Issue id
 
 ## Related checks
 
-- Unit/service acceptance: eligible/ineligible start, unique process, snapshot behavior, step start-before-complete, required-step completion guard, immutable completed process, actor attribution, and atomic status/history writes.
+- Unit/service acceptance: eligible/ineligible start by responsibility, lifecycle, status, and existing process; unique process; snapshot behavior; step start-before-complete; required-step completion guard; immutable completed process; actor attribution; and atomic status/history writes. See `lib/clearance/rules.test.ts`.
 - API acceptance: authenticated access, ADMIN-only definition writes, Zod validation and error response shape.
-- UI acceptance: Persian RTL search/filter, start clearance, step checklist, completion confirmation, activity history, case/vehicle/customer status links.
+- UI acceptance: Persian RTL search/filter, company-only start clearance action, customer-managed handover/closure without clearance process, step checklist, completion confirmation, activity history, and case/vehicle/customer status links.
 - These checks were not run for this implementation because the request explicitly prohibits test and typecheck commands.

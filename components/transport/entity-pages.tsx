@@ -135,7 +135,7 @@ export async function ListPage({
             id="q"
             name="q"
             defaultValue={query.q}
-            placeholder="شناسه، شماره شاسی یا مقصد"
+            placeholder={kind === "cases" ? "شناسه پرونده یا شماره شاسی" : kind === "voyages" ? "شناسه سفر یا نام شناور" : kind === "carriers" ? "شناسه حامل، پلاک یا نام راننده" : "مقصد یا پلاک حامل"}
           />
         </label>
 
@@ -153,8 +153,8 @@ export async function ListPage({
               <TableRow>
                 {kind === "cases" ? (
                   <>
-                    <TableHead>شناسه</TableHead>
-                    <TableHead>خودرو</TableHead>
+                    <TableHead>شماره شاسی خودروها</TableHead>
+                    <TableHead>خودروها (سازنده و مدل)</TableHead>
                     <TableHead>وضعیت</TableHead>
                     <TableHead>چرخه پرونده</TableHead>
                     <TableHead>برآورد رسیدن</TableHead>
@@ -180,7 +180,7 @@ export async function ListPage({
                     <TableHead>حامل</TableHead>
                     <TableHead>مقصد</TableHead>
                     <TableHead>حرکت برنامه‌ریزی‌شده</TableHead>
-                    <TableHead>خودروها</TableHead>
+                    <TableHead>تعداد خودرو</TableHead>
                   </>
                 )}
                 <TableHead>عملیات</TableHead>

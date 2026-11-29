@@ -11,6 +11,15 @@ export const HEADERS = ["شش رقم پایانی شماره شاسی *", "سا�
 export type Classification = "VALID" | "INVALID" | "DUPLICATE_IN_FILE" | "DUPLICATE_IN_DATABASE";
 export type ImportRow = { excelRowNumber: number; chassisSuffix: string | null; vehicle: VehicleInput | null; classification: Classification; errors: Record<string, string[]> };
 
+function vehicleValidationMessage(issue: { path: PropertyKey[]; code: string }) {
+  const field = String(issue.path[0] ?? "row");
+  if (field === "chassisSuffix") return "شماره شاسی باید دقیقاً شامل ۶ رقم باشد.";
+  const label: Record<string, string> = { manufacturer: "سازنده", model: "مدل", modelYear: "سال ساخت", exteriorColor: "رنگ بدنه", notes: "یادداشت" };
+  if (field === "modelYear") return "سال ساخت باید یک عدد معتبر در بازه مجاز باشد.";
+  const subject = label[field] ?? "اطلاعات ردیف";
+  return issue.code === "too_big" ? `${subject} از حد مجاز بیشتر است.` : `مقدار ${subject} معتبر نیست.`;
+}
+
 export class ImportWorkflowError extends Error {
   constructor(public code: "BATCH_NOT_FOUND" | "PREVIEW_TOKEN_INVALID", message: string, public status: number) {
     super(message);
@@ -64,7 +73,7 @@ export async function parseWorkbook(buffer: Uint8Array): Promise<ImportRow[]> {
     const vin = typeof rawVin === "string" ? rawVin : rawVin === null ? null : String(rawVin);
     const input = { chassisSuffix: rawVin, manufacturer: values[1], model: values[2], modelYear: values[3], exteriorColor: values[4] ?? undefined, notes: values[5] ?? undefined };
     const parsed = vehicleInputSchema.safeParse(input);
-    rows.push({ excelRowNumber: rowNo, chassisSuffix: vin, vehicle: parsed.success ? parsed.data : null, classification: parsed.success ? "VALID" : "INVALID", errors: parsed.success ? {} : parsed.error.issues.reduce<Record<string, string[]>>((out, issue) => { const key = String(issue.path[0] ?? "row"); (out[key] ??= []).push(issue.message); return out; }, {}) });
+    rows.push({ excelRowNumber: rowNo, chassisSuffix: vin, vehicle: parsed.success ? parsed.data : null, classification: parsed.success ? "VALID" : "INVALID", errors: parsed.success ? {} : parsed.error.issues.reduce<Record<string, string[]>>((out, issue) => { const key = String(issue.path[0] ?? "row"); (out[key] ??= []).push(vehicleValidationMessage(issue)); return out; }, {}) });
   }
   if (!rows.length) throw new Error("فایل هیچ ردیف داده‌ای ندارد.");
   return rows;

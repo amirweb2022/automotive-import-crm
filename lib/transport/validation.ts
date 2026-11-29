@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { dateOnly } from "@/lib/date-only";
 import { optionalDate, optionalNonEmptyText, optionalNullableDate, optionalText } from "@/lib/optional-fields";
+import { normalizeSearchDigits } from "@/lib/vehicles/search";
 
 const date = dateOnly;
 const notes = optionalText(5000);
 export const destinations = ["Jolfa", "Amirabad", "Bandar Anzali", "Khorramshahr", "Kish", "Qeshm"] as const;
 export const statusValues = ["RECEIVED_IN_DUBAI", "LOADED_ON_VESSEL", "AT_SEA", "UNLOADED_AT_LENGEH", "WAITING_FOR_CARRIER", "IN_TRANSIT_TO_DESTINATION", "ARRIVED_BEHIND_FENCE", "IN_CLEARANCE", "CLEARED"] as const;
-export const pageSchema = z.object({ q: z.string().trim().max(100).default(""), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(10) });
+export const pageSchema = z.object({ q: z.string().trim().max(100).transform(normalizeSearchDigits).default(""), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(10) });
 export const caseSchema = z.object({ vehicleIds: z.array(z.string().min(1).max(40)).min(1).max(100).refine(ids => new Set(ids).size === ids.length, "Duplicate vehicles are not allowed"), estimatedArrivalAt: optionalNullableDate(date), clearanceResponsibility: z.preprocess((value) => value === "" ? null : value, z.enum(["CUSTOMER", "COMPANY"]).optional().nullable()), notes });
 export const transitionSchema = z.object({ status: z.enum(statusValues), reason: optionalText(1000) });
 export const responsibilitySchema = z.object({ responsibility: z.enum(["CUSTOMER", "COMPANY"]), reason: z.string().trim().min(1).max(1000) });

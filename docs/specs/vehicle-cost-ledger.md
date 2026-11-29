@@ -27,7 +27,7 @@ Currency values currently accept any three-letter uppercase code with up to four
 - `GET /api/costs/{id}`: cost audit history.
 - `GET/POST /api/costs/{id}/payments`: list/create immutable payments; POST requires `idempotencyKey`.
 - `GET /api/cost-categories`: active categories for staff, all categories for ADMIN. ADMIN `POST` and `PATCH /api/cost-categories/{id}` maintain category records.
-- `GET /api/vehicles/{id}/costs/export`: authenticated UTF-8 CSV; formula-leading cells are prefixed to prevent spreadsheet execution; decimals are exported as exact strings.
+- `GET /api/vehicles/{id}/costs/export`: authenticated UTF-8 CSV with Persian column headers and payment-status labels; formula-leading cells are prefixed to prevent spreadsheet execution; decimals are exported as exact strings.
 
 Bodies use Zod validation. Expected statuses: 401 unauthenticated, 403 forbidden category mutation, 400 invalid fields/business amount violation, 404 missing record, 409 conflicts.
 

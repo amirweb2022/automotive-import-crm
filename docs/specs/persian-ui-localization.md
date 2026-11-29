@@ -10,7 +10,9 @@ Audit user-visible text across application pages and shared components, includin
 2. User-visible transport details headings, labels, statuses, confirmations, errors, and empty states are Persian and use RTL layout.
 3. Known destination codes are displayed with Persian names in selectors and transport detail views; submitted and stored values remain the existing English codes.
 4. Operational status and lifecycle values continue to map to Persian labels without changing their source values.
-5. Relevant existing UI tests, typecheck, lint, and production build pass.
+5. Validation, authentication, permission, network, API, and business-rule errors shown to staff are understandable Persian messages. Technical exception details remain in server logs and are not sent to users.
+6. Failed requests retain entered form values and show an inline error or an error toast; a failed action cannot silently appear successful.
+7. Relevant UI tests, typecheck, lint, and production build pass.
 
 ## Acceptance checks
 
