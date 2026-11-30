@@ -51,6 +51,14 @@ Primary source: `docs/PRD.md`; domain boundaries follow accepted decisions in [A
 - All staff initially may view/edit all vehicle records. Account management, system configuration and destructive administrative actions are admin-only. Exact role assignments remain an `OPEN DECISION`.
 - Corrections create traceable audit entries rather than silently erasing prior history.
 
+## Employee passwords
+
+- Newly created and reset employee passwords contain between 4 and 12 characters, inclusive.
+- Login accepts existing passwords independently of the new-password policy so existing accounts remain usable.
+- Passwords remain Argon2-hashed; this policy does not change login throttling, secure session handling, or authorization.
+- **Security risk:** a 4-character minimum substantially increases password guessing risk, particularly for predictable passwords. The existing login throttle and Argon2 hashing reduce but do not eliminate that risk. Do not weaken or remove either control as part of this policy change.
+- Acceptance tests: `lib/auth/validation.test.ts` verifies inclusive length boundaries and confirms login validation retains compatibility with passwords longer than 12 characters.
+
 ## Other unresolved decisions
 
 - **OPEN DECISION:** exact exception triggers/status effects, who may cancel or change destinations, and confirmation of multi-leg transfers.

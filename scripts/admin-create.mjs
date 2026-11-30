@@ -17,9 +17,9 @@ async function main() {
     const rl = createInterface({ input: stdin, output: stdout });
     const fullName = (await rl.question("Administrator full name: ")).trim();
     const username = (await rl.question("Administrator username: ")).normalize("NFKC").trim().toLowerCase(); rl.close();
-    const password = await hidden("Administrator password (12+ characters): ");
+    const password = await hidden("Administrator password (4-12 characters): ");
     const confirmation = await hidden("Confirm password: ");
-    if (fullName.length < 2 || username.length < 3 || password.length < 12 || password !== confirmation) throw new Error("Enter a valid name and username; passwords must match and contain at least 12 characters.");
+    if (fullName.length < 2 || username.length < 3 || password.length < 4 || password.length > 12 || password !== confirmation) throw new Error("Enter a valid name and username; passwords must match and contain 4 to 12 characters.");
     await prisma.$transaction(async (tx) => {
       if (await tx.employee.count({ where: { role: "ADMIN" } })) throw new Error("An administrator already exists; bootstrap is disabled.");
       await tx.employee.create({ data: { fullName, username, role: "ADMIN", isActive: true, passwordHash: await argon2.hash(password) } });

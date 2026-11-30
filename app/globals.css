@@ -35,6 +35,19 @@
   color: #312e81;
 }
 
+@keyframes app-content-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.app-content-enter {
+  animation: app-content-enter 180ms ease-out both;
+}
+
+.dialog-content[data-state="open"] {
+  animation: app-content-enter 180ms ease-out both;
+}
+
 .rmdp-wrapper {
   z-index: 120 !important;
   width: max-content;

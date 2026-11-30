@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { JalaliDatePicker } from "@/components/ui/jalali-date-picker";
 import { isDateOnly } from "@/lib/date-only";
@@ -499,6 +500,7 @@ type CaseDetailsProps = {
 
 function CaseDetails({ data, busy, onTransition }: CaseDetailsProps) {
   const toast = useToast();
+  const router = useRouter();
   const [responsibility, setResponsibility] = useState(data.clearanceResponsibility ?? "");
   const [recipientName, setRecipientName] = useState("");
   const [handoverAt, setHandoverAt] = useState("");
@@ -536,7 +538,7 @@ function CaseDetails({ data, busy, onTransition }: CaseDetailsProps) {
       const response = await fetch(`/api/shipment-cases/${data.id}/${path}`, { method: path === "handover" || path === "close" ? "POST" : "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const result = await response.json();
       if (!response.ok) { const message = userFacingError(result, response.status); setCaseError(message); toast.error(message); return; }
-      window.location.reload();
+      router.refresh();
     } catch (error) { const message = userFacingError({ message: error instanceof Error ? error.message : undefined }, 0); setCaseError(message); toast.error(message); }
     finally { setCaseBusy(false); }
   }

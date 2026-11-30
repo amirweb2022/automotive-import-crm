@@ -81,6 +81,7 @@ Suggested entities: Vehicle, ShipmentCase, ShipmentCaseVehicle, Party, PartyRole
 - Persian-first RTL UI; staff-entered operational dates use ISO Gregorian date-only values and may be displayed in Jalali format. System audit timestamps remain timezone-aware canonical timestamps; use consistent number formatting.
 - Accessible contrast, keyboard navigation, visible focus, clear error messages, large click targets, and responsive layouts.
 - Secure remote access over HTTPS; hashed passwords, secure session cookies, CSRF protections where applicable, rate limits, least-privilege administrative functions.
+- Newly created or reset employee passwords must contain 4–12 characters. Existing passwords remain valid for login. Because short passwords are easier to guess, retain password hashing, login rate limiting, secure sessions, and administrator-only account management; see [application performance and authentication hardening](specs/application-performance-and-auth-hardening.md).
 - Database transactions for grouped writes; indexes on VIN, active status, destination, voyage, and timestamps.
 - Backup and restore procedures tested before launch; audit logs and monitoring for failed SMS and background jobs.
 - Target scale: 50–200 vehicles/month, ~6 initial users; verify performance with representative data.

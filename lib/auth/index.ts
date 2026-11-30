@@ -2,6 +2,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import type { Employee } from "@/generated/prisma/client";
 
@@ -11,6 +12,11 @@ export const normalizeUsername = (value: string) => value.normalize("NFKC").trim
 const hashToken = (value: string) => createHash("sha256").update(value).digest("hex");
 export type SafeEmployee = Pick<Employee, "id" | "fullName" | "username" | "role" | "isActive" | "createdAt" | "updatedAt" | "lastLoginAt">;
 const safeSelect = { id: true, fullName: true, username: true, role: true, isActive: true, createdAt: true, updatedAt: true, lastLoginAt: true } as const;
+const getEmployeeForSession = cache(async (tokenHash: string): Promise<SafeEmployee | null> => {
+  const session = await prisma.employeeSession.findUnique({ where: { tokenHash }, include: { employee: { select: safeSelect } } });
+  if (!session || session.revokedAt || session.expiresAt <= new Date() || !session.employee.isActive) return null;
+  return session.employee;
+});
 
 export async function createSession(employeeId: string) {
   const token = randomBytes(32).toString("base64url");
@@ -22,9 +28,7 @@ export async function createSession(employeeId: string) {
 export async function getCurrentEmployee(): Promise<SafeEmployee | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  const session = await prisma.employeeSession.findUnique({ where: { tokenHash: hashToken(token) }, include: { employee: { select: safeSelect } } });
-  if (!session || session.revokedAt || session.expiresAt <= new Date() || !session.employee.isActive) return null;
-  return session.employee;
+  return getEmployeeForSession(hashToken(token));
 }
 
 export async function requireAuth() { const employee = await getCurrentEmployee(); if (!employee) redirect("/login"); return employee; }
