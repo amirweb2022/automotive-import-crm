@@ -16,6 +16,12 @@ describe("generated identifier create contracts", () => {
     const parsed = voyageSchema.parse({ vesselName: "Test Vessel", estimatedDepartureAt: "2026-11-25", estimatedArrivalAt: "2026-11-28" });
     expect("identifier" in parsed).toBe(false);
   });
+  it("allows an optional unique voyage manifest at creation", () => {
+    const base = { vesselName: "Test Vessel", estimatedDepartureAt: "2026-11-25", estimatedArrivalAt: "2026-11-28" };
+    expect(voyageSchema.parse(base).shipmentCaseIds).toBeUndefined();
+    expect(voyageSchema.parse({ ...base, shipmentCaseIds: ["case-1", "case-2"] }).shipmentCaseIds).toEqual(["case-1", "case-2"]);
+    expect(voyageSchema.safeParse({ ...base, shipmentCaseIds: ["case-1", "case-1"] }).success).toBe(false);
+  });
   it("accepts carrier creation without a client-supplied identifier", () => {
     const parsed = carrierSchema.parse({ registrationPlate: "12الف34", driverName: "Driver", capacity: 4 });
     expect("identifier" in parsed).toBe(false);

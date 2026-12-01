@@ -509,6 +509,7 @@ function CaseDetails({ data, busy, onTransition }: CaseDetailsProps) {
   const [parkingValue, setParkingValue] = useState("");
   const [parkingReason, setParkingReason] = useState("");
   const [closureReason, setClosureReason] = useState("");
+  const [closeAfterHandover, setCloseAfterHandover] = useState(false);
   const [caseBusy, setCaseBusy] = useState(false);
   const [caseError, setCaseError] = useState("");
   const [caseNotice, setCaseNotice] = useState("");
@@ -530,6 +531,7 @@ function CaseDetails({ data, busy, onTransition }: CaseDetailsProps) {
   ] as const;
   const currentStageIndex = workflowStages.findIndex(([status]) => status === data.status);
   const latestParking = data.parkingHistory?.at(-1)?.newValue;
+  const canCloseAfterHandover = data.status === "ARRIVED_BEHIND_FENCE" && data.clearanceResponsibility === "CUSTOMER" || data.status === "CLEARED" && data.clearanceResponsibility === "COMPANY" && Boolean(data.clearanceProcess?.completedAt);
   const canClose = data.status === "ARRIVED_BEHIND_FENCE" && data.clearanceResponsibility === "CUSTOMER" && Boolean(handover)
     || data.status === "CLEARED" && data.clearanceResponsibility === "COMPANY" && Boolean(data.clearanceProcess?.completedAt) && Boolean(handover);
   async function caseAction(path: string, body: object) {
@@ -561,7 +563,7 @@ function CaseDetails({ data, busy, onTransition }: CaseDetailsProps) {
           </Button>
         ))}
         <p>مسئول ترخیص: {responsibilityLabel}</p>
-        {data.estimatedArrivalAt && <p>زمان تخمینی رسیدن (برآورد دستی، نه رهگیری زنده): {date(data.estimatedArrivalAt)}</p>}
+        {!closed && data.status === "RECEIVED_IN_DUBAI" && <Link className="inline-flex min-h-10 items-center justify-center self-start rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600" href={`/voyages/new?shipmentCaseId=${data.id}`}>ایجاد سفر دریایی برای این پرونده</Link>}{!closed && data.status === "WAITING_FOR_CARRIER" && <Link className="inline-flex min-h-10 items-center justify-center self-start rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600" href={`/carrier-trips/new?shipmentCaseId=${data.id}`}>ایجاد سفر حمل برای این پرونده</Link>}{data.estimatedArrivalAt && <p>زمان تخمینی رسیدن (برآورد دستی، نه رهگیری زنده): {date(data.estimatedArrivalAt)}</p>}
         {latestParking && <p>آخرین محل پارک ثبت‌شده: {latestParking}</p>}
         {handover && <p>تحویل مدارک به {handover.recipientName} در {date(handover.handedOverAt)} · ثبت‌کننده: {handover.createdBy?.fullName}</p>}
         {closed && <p role="status">پرونده در {dateTime(data.closedAt)} توسط {data.closedBy?.fullName} بسته شد{data.closureReason ? ` · دلیل: ${data.closureReason}` : ""}</p>}
@@ -578,7 +580,7 @@ function CaseDetails({ data, busy, onTransition }: CaseDetailsProps) {
             <label className="grid gap-2 text-sm font-semibold text-slate-700">دلیل ثبت یا اصلاح محل پارک<Input value={parkingReason} maxLength={1000} onChange={event => setParkingReason(event.target.value)} /></label>
             <Button type="button" variant="secondary" disabled={caseBusy || !parkingValue.trim() || (Boolean(latestParking) && !parkingReason.trim())} onClick={() => void caseAction("parking", { parkingLocation: parkingValue, reason: parkingReason })}>ثبت محل پارک</Button>
           </>}
-          {!handover && <><h3 className="font-bold text-slate-900">ثبت تحویل مدارک</h3><label className="grid gap-2 text-sm font-semibold text-slate-700">نام تحویل‌گیرنده<Input value={recipientName} maxLength={160} onChange={event => setRecipientName(event.target.value)} /></label><label className="grid gap-2 text-sm font-semibold text-slate-700">تاریخ تحویل<JalaliDatePicker value={handoverAt} onChange={value => setHandoverAt(value ?? "")} /></label><Button type="button" variant="secondary" disabled={caseBusy || !recipientName.trim() || !handoverAt} onClick={() => void caseAction("handover", { recipientName, handedOverAt: handoverAt })}>ثبت تحویل مدارک</Button></>}
+          {!handover && <>{canCloseAfterHandover && <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={closeAfterHandover} onChange={event => setCloseAfterHandover(event.target.checked)} />پس از تحویل، پرونده بسته شود</label>}<h3 className="font-bold text-slate-900">ثبت تحویل مدارک</h3><label className="grid gap-2 text-sm font-semibold text-slate-700">نام تحویل‌گیرنده<Input value={recipientName} maxLength={160} onChange={event => setRecipientName(event.target.value)} /></label><label className="grid gap-2 text-sm font-semibold text-slate-700">تاریخ تحویل<JalaliDatePicker value={handoverAt} onChange={value => setHandoverAt(value ?? "")} /></label><Button type="button" variant="secondary" disabled={caseBusy || !recipientName.trim() || !handoverAt} onClick={() => void caseAction("handover", { recipientName, handedOverAt: handoverAt, closeCase: closeAfterHandover, closureReason })}>ثبت تحویل مدارک</Button></>}
           <label className="grid gap-2 text-sm font-semibold text-slate-700">دلیل بستن پرونده (اختیاری)<Input value={closureReason} maxLength={1000} onChange={event => setClosureReason(event.target.value)} /></label>
           <p>{canClose ? "شرایط بستن پرونده برقرار است." : data.status !== "ARRIVED_BEHIND_FENCE" && data.status !== "CLEARED" ? "ابتدا رسیدن پشت گمرک را ثبت کنید." : !data.clearanceResponsibility ? "ابتدا مسئول ترخیص را مشخص کنید." : !handover ? "ثبت تحویل مدارک برای بستن پرونده لازم است." : data.clearanceResponsibility === "COMPANY" ? "تکمیل ترخیص شرکت و وضعیت ترخیص‌شده لازم است." : ""}</p>
           <Button type="button" disabled={caseBusy || !canClose} onClick={() => { if (window.confirm("پس از بستن، پرونده فقط‌خواندنی می‌شود. ادامه می‌دهید؟")) void caseAction("close", { reason: closureReason }); }}>بستن پرونده</Button>

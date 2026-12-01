@@ -13,6 +13,121 @@ const transitions: Partial<Record<ShipmentStatus, ShipmentStatus[]>> = {
 };
 const list = <T,>(items: T[], total: number, page: number, pageSize: number) => ({ items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) });
 
+async function transitionBatchInTransaction(
+  tx: Prisma.TransactionClient,
+  ids: string[],
+  toStatus: ShipmentStatus,
+  actorId: string,
+  reason?: string | null,
+) {
+  const caseIds = [...new Set(ids)].sort();
+  if (!caseIds.length) return [];
+
+  const locked = await tx.$queryRaw<{ id: string; status: ShipmentStatus; lifecycle: string; clearanceResponsibility: ClearanceResponsibility | null }[]>`
+    SELECT "id", "status", "lifecycle", "clearance_responsibility" AS "clearanceResponsibility"
+    FROM "shipment_cases"
+    WHERE "id" = ANY(${caseIds}::text[])
+    ORDER BY "id"
+    FOR UPDATE
+  `;
+  if (locked.length !== caseIds.length) throw new TransportError("NOT_FOUND", "One or more shipment cases were not found", 404);
+  for (const current of locked) {
+    if (current.lifecycle !== "OPEN" || !transitions[current.status]?.includes(toStatus)) {
+      throw new TransportError("INVALID_TRANSITION", `Transition from ${current.status} to ${toStatus} is not allowed`);
+    }
+    if ((toStatus === "IN_CLEARANCE" || toStatus === "CLEARED") && current.clearanceResponsibility !== "COMPANY") {
+      throw new TransportError("COMPANY_CLEARANCE_REQUIRED", "Company clearance responsibility is required for this transition");
+    }
+  }
+
+  const notifiable = locked.some(current => customerNotifiableTransitions.some(transition => transition.from === current.status && transition.to === toStatus));
+  const shipments = notifiable ? await tx.shipmentCase.findMany({
+    where: { id: { in: caseIds } },
+    include: { vehicles: { include: { vehicle: { include: { customerRelationships: { where: { endedAt: null }, include: { customer: true }, take: 1 } } } } } },
+  }) : [];
+  const template = notifiable ? await tx.smsTemplate.findFirst({ where: { eventType: toStatus, isActive: true }, orderBy: { version: "desc" } }) : null;
+
+  await tx.shipmentCase.updateMany({ where: { id: { in: caseIds }, lifecycle: "OPEN" }, data: { status: toStatus } });
+  const histories = await tx.shipmentStatusHistory.createManyAndReturn({
+    data: locked.map(current => ({ shipmentCaseId: current.id, fromStatus: current.status, toStatus, actorId, reason: reason ?? null })),
+    select: { id: true, shipmentCaseId: true, occurredAt: true },
+  });
+
+  if (notifiable) {
+    const historyByCase = new Map(histories.map(history => [history.shipmentCaseId, history]));
+    const events: Prisma.SmsEventCreateManyInput[] = [];
+    for (const shipment of shipments) {
+      const history = historyByCase.get(shipment.id);
+      if (!history || !customerNotifiableTransitions.some(transition => transition.from === locked.find(row => row.id === shipment.id)?.status && transition.to === toStatus)) continue;
+      for (const membership of shipment.vehicles) {
+        const vehicle = membership.vehicle;
+        const customer = vehicle.customerRelationships[0]?.customer;
+        const base = { shipmentCaseId: shipment.id, vehicleId: vehicle.id, statusHistoryId: history.id, eventType: toStatus, idempotencyKey: `${history.id}:${toStatus}:${vehicle.id}` };
+        if (!customer) {
+          events.push({ ...base, status: "SKIPPED", skipReason: "NO_ACTIVE_CUSTOMER" });
+          continue;
+        }
+        let recipientPhone: string | null = null;
+        try { recipientPhone = normalizePhone(customer.phone); } catch { recipientPhone = null; }
+        if (!/^\+[1-9]\d{7,14}$/.test(recipientPhone ?? "")) {
+          events.push({ ...base, customerId: customer.id, status: "SKIPPED", skipReason: "INVALID_MOBILE_NUMBER" });
+          continue;
+        }
+        if (!template) {
+          events.push({ ...base, customerId: customer.id, recipientPhone, status: "SKIPPED", skipReason: "NO_ACTIVE_TEMPLATE" });
+          continue;
+        }
+        const variables: Record<string, string> = { customerName: customer.displayName.replace(/[<>]/g, ""), vehicleIdentifier: vehicle.vin.replace(/[<>]/g, ""), shipmentStatus: toStatus, eventDate: history.occurredAt.toISOString() };
+        const renderedMessage = template.body.replace(/{{\s*([A-Za-z]+)\s*}}/g, (match, key: string) => Object.hasOwn(variables, key) ? variables[key] : match);
+        events.push({ ...base, customerId: customer.id, recipientPhone, renderedMessage, templateVersion: template.version, status: "PENDING" });
+      }
+    }
+    if (events.length) await tx.smsEvent.createMany({ data: events });
+  }
+  return histories;
+}
+
+async function assignVoyageCasesInTransaction(tx: Prisma.TransactionClient, voyageId: string, caseIds: string[], actorId: string) {
+  const ids = [...new Set(caseIds)].sort();
+  if (!ids.length) return [];
+  const locked = await tx.$queryRaw<{ id: string }[]>`
+    SELECT "id" FROM "shipment_cases" WHERE "id" = ANY(${ids}::text[]) ORDER BY "id" FOR UPDATE`;
+  if (locked.length !== ids.length) throw new TransportError("INELIGIBLE_CASE", "All cases must be open and received in Dubai");
+  const cases = await tx.shipmentCase.findMany({ where: { id: { in: ids }, lifecycle: "OPEN", status: "RECEIVED_IN_DUBAI" }, select: { id: true } });
+  if (cases.length !== ids.length) throw new TransportError("INELIGIBLE_CASE", "All cases must be open and received in Dubai");
+  const active = await tx.transportLeg.count({ where: { shipmentCaseId: { in: ids }, endedAt: null } });
+  if (active) throw new TransportError("ACTIVE_LEG", "A case already has an active transport leg");
+  const [maxSequences, assignments] = await Promise.all([
+    tx.transportLeg.groupBy({ by: ["shipmentCaseId"], where: { shipmentCaseId: { in: ids } }, _max: { sequence: true } }),
+    tx.seaVoyageCaseAssignment.createManyAndReturn({ data: ids.map(shipmentCaseId => ({ voyageId, shipmentCaseId, actorId })), select: { id: true, shipmentCaseId: true } }),
+  ]);
+  const maxByCase = new Map(maxSequences.map(row => [row.shipmentCaseId, row._max.sequence ?? 0]));
+  await tx.transportLeg.createMany({ data: assignments.map(assignment => ({
+    shipmentCaseId: assignment.shipmentCaseId,
+    mode: "SEA",
+    sequence: (maxByCase.get(assignment.shipmentCaseId) ?? 0) + 1,
+    seaVoyageAssignmentId: assignment.id,
+  })) });
+  return assignments;
+}
+
+async function createRoadAssignmentsInTransaction(tx: Prisma.TransactionClient, tripId: string, cases: { id: string }[], actorId: string) {
+  const ids = cases.map(item => item.id).sort();
+  if (!ids.length) return [];
+  const [maxSequences, assignments] = await Promise.all([
+    tx.transportLeg.groupBy({ by: ["shipmentCaseId"], where: { shipmentCaseId: { in: ids } }, _max: { sequence: true } }),
+    tx.carrierTripCaseAssignment.createManyAndReturn({ data: ids.map(shipmentCaseId => ({ tripId, shipmentCaseId, actorId })), select: { id: true, shipmentCaseId: true } }),
+  ]);
+  const maxByCase = new Map(maxSequences.map(row => [row.shipmentCaseId, row._max.sequence ?? 0]));
+  await tx.transportLeg.createMany({ data: assignments.map(assignment => ({
+    shipmentCaseId: assignment.shipmentCaseId,
+    mode: "ROAD",
+    sequence: (maxByCase.get(assignment.shipmentCaseId) ?? 0) + 1,
+    carrierTripAssignmentId: assignment.id,
+  })) });
+  return assignments;
+}
+
 export const transportService = {
   async updateClearanceResponsibility(id: string, value: ClearanceResponsibility, actorId: string, reason: string) {
     return prisma.$transaction(async tx => {
@@ -26,7 +141,7 @@ export const transportService = {
       return tx.clearanceResponsibilityHistory.create({ data: { shipmentCaseId: id, previousValue: c.clearanceResponsibility, newValue: value, actorId, reason } });
     });
   },
-  async recordHandover(id: string, input: { recipientName: string; handedOverAt: Date; notes?: string | null }, actorId: string) {
+  async recordHandover(id: string, input: { recipientName: string; handedOverAt: Date; notes?: string | null; closeCase?: boolean; closureReason?: string | null }, actorId: string) {
     return prisma.$transaction(async tx => {
       const rows = await tx.$queryRaw<{ lifecycle: string; status: ShipmentStatus; clearanceResponsibility: ClearanceResponsibility | null }[]>`SELECT "lifecycle", "status", "clearance_responsibility" AS "clearanceResponsibility" FROM "shipment_cases" WHERE "id" = ${id} FOR UPDATE`;
       const c = rows[0]; if (!c) throw new TransportError("NOT_FOUND", "Shipment case not found", 404);
@@ -35,7 +150,10 @@ export const transportService = {
       if (!c.clearanceResponsibility) throw new TransportError("RESPONSIBILITY_REQUIRED", "Set clearance responsibility before document handover");
       if (c.clearanceResponsibility === "COMPANY" && (c.status !== "CLEARED" || !(await tx.clearanceProcess.findFirst({ where: { shipmentCaseId: id, completedAt: { not: null } } })))) throw new TransportError("CLEARANCE_INCOMPLETE", "Company clearance must be completed before document handover");
       if (await tx.documentHandover.findUnique({ where: { shipmentCaseId: id } })) throw new TransportError("DUPLICATE_HANDOVER", "Document handover has already been recorded");
-      return tx.documentHandover.create({ data: { shipmentCaseId: id, ...input, createdById: actorId } });
+      const { closeCase, closureReason, ...handoverInput } = input;
+      const handover = await tx.documentHandover.create({ data: { shipmentCaseId: id, ...handoverInput, createdById: actorId } });
+      if (closeCase) await tx.shipmentCase.update({ where: { id }, data: { lifecycle: "CLOSED", closedAt: new Date(), closedById: actorId, closureReason: closureReason ?? null } });
+      return handover;
     });
   },
   async closeCase(id: string, actorId: string, reason?: string | null) {
@@ -72,40 +190,7 @@ export const transportService = {
     });
   },
   async transitionInTransaction(tx: Prisma.TransactionClient, id: string, toStatus: ShipmentStatus, actorId: string, reason?: string | null) {
-    const rows = await tx.$queryRaw<{ status: ShipmentStatus; lifecycle: string }[]>`SELECT "status", "lifecycle" FROM "shipment_cases" WHERE "id" = ${id} FOR UPDATE`;
-    const current = rows[0]; if (!current) throw new TransportError("NOT_FOUND", "Shipment case not found", 404);
-    if (current.lifecycle !== "OPEN" || !transitions[current.status]?.includes(toStatus)) throw new TransportError("INVALID_TRANSITION", `Transition from ${current.status} to ${toStatus} is not allowed`);
-    if (toStatus === "IN_CLEARANCE" || toStatus === "CLEARED") {
-      const responsibility = await tx.shipmentCase.findUnique({ where: { id }, select: { clearanceResponsibility: true } });
-      if (responsibility?.clearanceResponsibility !== "COMPANY") throw new TransportError("COMPANY_CLEARANCE_REQUIRED", "Company clearance responsibility is required for this transition");
-    }
-    await tx.shipmentCase.update({ where: { id }, data: { status: toStatus } });
-    const history = await tx.shipmentStatusHistory.create({ data: { shipmentCaseId: id, fromStatus: current.status, toStatus, actorId, reason } });
-    if (!customerNotifiableTransitions.some(transition => transition.from === current.status && transition.to === toStatus)) return history;
-    const shipment = await tx.shipmentCase.findUniqueOrThrow({ where: { id }, include: { vehicles: { include: { vehicle: { include: { customerRelationships: { where: { endedAt: null }, include: { customer: true }, take: 1 } } } } } } });
-    const template = await tx.smsTemplate.findFirst({ where: { eventType: toStatus, isActive: true }, orderBy: { version: "desc" } });
-    for (const membership of shipment.vehicles) {
-      const vehicle = membership.vehicle;
-      const customer = vehicle.customerRelationships[0]?.customer;
-      const idempotencyKey = `${history.id}:${toStatus}:${vehicle.id}`;
-      if (!customer) {
-        await tx.smsEvent.create({ data: { shipmentCaseId: id, vehicleId: vehicle.id, statusHistoryId: history.id, eventType: toStatus, status: "SKIPPED", skipReason: "NO_ACTIVE_CUSTOMER", idempotencyKey } });
-        continue;
-      }
-      let recipientPhone: string | null = null;
-      try { recipientPhone = normalizePhone(customer.phone); } catch { recipientPhone = null; }
-      if (!/^\+[1-9]\d{7,14}$/.test(recipientPhone ?? "")) {
-        await tx.smsEvent.create({ data: { shipmentCaseId: id, vehicleId: vehicle.id, customerId: customer.id, statusHistoryId: history.id, eventType: toStatus, status: "SKIPPED", skipReason: "INVALID_MOBILE_NUMBER", idempotencyKey } });
-        continue;
-      }
-      if (!template) {
-        await tx.smsEvent.create({ data: { shipmentCaseId: id, vehicleId: vehicle.id, customerId: customer.id, statusHistoryId: history.id, eventType: toStatus, recipientPhone, status: "SKIPPED", skipReason: "NO_ACTIVE_TEMPLATE", idempotencyKey } });
-        continue;
-      }
-      const variables: Record<string, string> = { customerName: customer.displayName.replace(/[<>]/g, ""), vehicleIdentifier: vehicle.vin.replace(/[<>]/g, ""), shipmentStatus: toStatus, eventDate: history.occurredAt.toISOString() };
-      const renderedMessage = template.body.replace(/{{\s*([A-Za-z]+)\s*}}/g, (match, key: string) => Object.hasOwn(variables, key) ? variables[key] : match);
-      await tx.smsEvent.create({ data: { shipmentCaseId: id, vehicleId: vehicle.id, customerId: customer.id, statusHistoryId: history.id, eventType: toStatus, recipientPhone, renderedMessage, templateVersion: template.version, status: "PENDING", idempotencyKey } });
-    }
+    const [history] = await transitionBatchInTransaction(tx, [id], toStatus, actorId, reason);
     return history;
   },
   async createCase(data: CaseInput, actorId: string) {
@@ -148,8 +233,16 @@ export const transportService = {
     return prisma.$transaction((tx) => this.transitionInTransaction(tx, id, toStatus, actorId, reason));
   },
   statusHistory(id: string) { return prisma.shipmentStatusHistory.findMany({ where: { shipmentCaseId: id }, include: { actor: { select: { fullName: true } } }, orderBy: { occurredAt: "asc" } }); },
-  async createVoyage(data: VoyageInput) {
-    return prisma.$transaction(async tx => tx.seaVoyage.create({ data: { ...data, identifier: await nextTransportIdentifier(tx, "voyage") } }));
+  async createVoyage(data: VoyageInput, actorId?: string) {
+    return prisma.$transaction(async tx => {
+      const { shipmentCaseIds, ...voyageData } = data;
+      const voyage = await tx.seaVoyage.create({ data: { ...voyageData, identifier: await nextTransportIdentifier(tx, "voyage") } });
+      if (shipmentCaseIds?.length) {
+        if (!actorId) throw new TransportError("ACTOR_REQUIRED", "An employee is required to assign voyage cases", 401);
+        await assignVoyageCasesInTransaction(tx, voyage.id, shipmentCaseIds, actorId);
+      }
+      return voyage;
+    });
   },
   async updateVoyage(id: string, data: { vesselName?: string; estimatedDepartureAt?: Date; estimatedArrivalAt?: Date; notes?: string | null }) {
     const current = await prisma.seaVoyage.findUnique({ where: { id }, select: { actualDepartureAt: true } });
@@ -160,9 +253,49 @@ export const transportService = {
   async removeVoyageAssignment(voyageId:string,assignmentId:string) { return prisma.$transaction(async tx=>{const voyages=await tx.$queryRaw<{actualDepartureAt:Date|null}[]>`SELECT "actual_departure_at" AS "actualDepartureAt" FROM "sea_voyages" WHERE "id" = ${voyageId} FOR UPDATE`;if(!voyages[0])throw new TransportError("NOT_FOUND","Voyage not found",404);if(voyages[0].actualDepartureAt)throw new TransportError("VOYAGE_DEPARTED","Assignments can only be removed before departure");const assignment=await tx.seaVoyageCaseAssignment.findFirst({where:{id:assignmentId,voyageId,removedAt:null},include:{shipmentCase:true}});if(!assignment)throw new TransportError("NOT_FOUND","Active assignment not found",404);if(assignment.shipmentCase.status!=="RECEIVED_IN_DUBAI")throw new TransportError("ALREADY_LOADED","A loaded case cannot be removed from the voyage");const at=new Date();await tx.seaVoyageCaseAssignment.update({where:{id:assignment.id},data:{removedAt:at}});await tx.transportLeg.updateMany({where:{seaVoyageAssignmentId:assignment.id,endedAt:null},data:{endedAt:at}});return {id:assignment.id,removedAt:at};}); },
   async listVoyages(q: string, page: number, pageSize: number) { const where = q ? { OR: [{ identifier: { contains: q, mode: "insensitive" as const } }, { vesselName: { contains: q, mode: "insensitive" as const } }] } : {}; const [items,total]=await Promise.all([prisma.seaVoyage.findMany({where,include:{assignments:{where:{removedAt:null},include:{shipmentCase:{select:{_count:{select:{vehicles:true}}}}}}},orderBy:{createdAt:"desc"},skip:(page-1)*pageSize,take:pageSize}),prisma.seaVoyage.count({where})]);return list(items.map(item=>({...item,vehicleCount:item.assignments.reduce((sum,a)=>sum+a.shipmentCase._count.vehicles,0)})),total,page,pageSize); },
   getVoyage(id: string) { return prisma.seaVoyage.findUnique({ where: { id }, include: { assignments: { include: { shipmentCase: { include: { vehicles: { include: { vehicle: true } } } } }, orderBy: { assignedAt: "asc" } } } }); },
-  async recordVoyageLoading(id:string,actorId:string) { return prisma.$transaction(async tx=>{const voyages=await tx.$queryRaw<{actualDepartureAt:Date|null;actualArrivalAt:Date|null}[]>`SELECT "actual_departure_at" AS "actualDepartureAt", "actual_arrival_at" AS "actualArrivalAt" FROM "sea_voyages" WHERE "id" = ${id} FOR UPDATE`;if(!voyages[0])throw new TransportError("NOT_FOUND","Voyage not found",404);if(voyages[0].actualDepartureAt||voyages[0].actualArrivalAt)throw new TransportError("VOYAGE_DEPARTED","Loading cannot be recorded after departure");const assignments=await tx.seaVoyageCaseAssignment.findMany({where:{voyageId:id,removedAt:null},include:{shipmentCase:true}});if(!assignments.length)throw new TransportError("EMPTY_MANIFEST","Cannot load an empty voyage");if(assignments.some(a=>a.shipmentCase.status!=="RECEIVED_IN_DUBAI"||a.shipmentCase.lifecycle!=="OPEN"))throw new TransportError("INVALID_TRANSITION","Every assigned case must be open and received in Dubai before loading");for(const a of assignments)await this.transitionInTransaction(tx,a.shipmentCaseId,"LOADED_ON_VESSEL",actorId,"Vessel loading confirmed");return {loadedCount:assignments.length};}); },
-  async assignVoyage(id: string, caseIds: string[], actorId: string) { return prisma.$transaction(async (tx) => { const voyages=await tx.$queryRaw<{actualDepartureAt:Date|null}[]>`SELECT "actual_departure_at" AS "actualDepartureAt" FROM "sea_voyages" WHERE "id" = ${id} FOR UPDATE`;if(!voyages[0])throw new TransportError("NOT_FOUND","Voyage not found",404);if(voyages[0].actualDepartureAt)throw new TransportError("VOYAGE_DEPARTED","Cannot assign to a departed voyage");for(const caseId of [...new Set(caseIds)].sort())await tx.$queryRaw`SELECT "id" FROM "shipment_cases" WHERE "id" = ${caseId} FOR UPDATE`; const cases = await tx.shipmentCase.findMany({ where: { id: { in: caseIds }, lifecycle: "OPEN", status: "RECEIVED_IN_DUBAI" } }); if (cases.length !== caseIds.length) throw new TransportError("INELIGIBLE_CASE", "All cases must be open and received in Dubai"); const active = await tx.transportLeg.count({ where: { shipmentCaseId: { in: caseIds }, endedAt: null } }); if (active) throw new TransportError("ACTIVE_LEG", "A case already has an active transport leg"); const result=[]; for(const c of cases){const max=await tx.transportLeg.aggregate({where:{shipmentCaseId:c.id},_max:{sequence:true}});const a=await tx.seaVoyageCaseAssignment.create({data:{voyageId:id,shipmentCaseId:c.id,actorId}}); await tx.transportLeg.create({data:{shipmentCaseId:c.id,mode:"SEA",sequence:(max._max.sequence ?? 0)+1,seaVoyageAssignmentId:a.id}}); result.push(a);} return result; }); },
-  async updateVoyageMilestones(id: string, departure: Date | null | undefined, arrival: Date | null | undefined, actorId: string) { return prisma.$transaction(async tx => { const voyages=await tx.$queryRaw<{actualDepartureAt:Date|null;actualArrivalAt:Date|null}[]>`SELECT "actual_departure_at" AS "actualDepartureAt", "actual_arrival_at" AS "actualArrivalAt" FROM "sea_voyages" WHERE "id" = ${id} FOR UPDATE`;const current=voyages[0];if(!current)throw new TransportError("NOT_FOUND","Voyage not found",404);if(departure&&current.actualDepartureAt)throw new TransportError("ALREADY_DEPARTED","Voyage departure is already recorded");if(arrival&&(!current.actualDepartureAt||current.actualArrivalAt))throw new TransportError("INVALID_ARRIVAL","Record departure first; arrival can only be recorded once");if(arrival&&current.actualDepartureAt&&arrival<current.actualDepartureAt)throw new TransportError("INVALID_ARRIVAL","Arrival cannot precede departure");if(departure===null&&current.actualDepartureAt||arrival===null&&current.actualArrivalAt)throw new TransportError("INVALID_MILESTONE_CORRECTION","Recorded milestones cannot be cleared");const assignments=await tx.seaVoyageCaseAssignment.findMany({where:{voyageId:id,removedAt:null},include:{shipmentCase:true}});if((departure||arrival)&&assignments.length===0)throw new TransportError("EMPTY_MANIFEST","Cannot record a milestone for an empty voyage");if(departure&&assignments.some(a=>a.shipmentCase.status!=="LOADED_ON_VESSEL"))throw new TransportError("INVALID_TRANSITION","Every assigned case must be loaded before departure");if(arrival&&assignments.some(a=>a.shipmentCase.status!=="AT_SEA"))throw new TransportError("INVALID_TRANSITION","Every assigned case must be at sea before arrival");const v=await tx.seaVoyage.update({where:{id},data:{...(departure!==undefined?{actualDepartureAt:departure}:{}),...(arrival!==undefined?{actualArrivalAt:arrival}:{})}});for(const a of assignments){if(departure)await this.transitionInTransaction(tx,a.shipmentCaseId,"AT_SEA",actorId,"Voyage departure");if(arrival){await this.transitionInTransaction(tx,a.shipmentCaseId,"UNLOADED_AT_LENGEH",actorId,"Arrival and unloading at Bandar Lengeh");await tx.transportLeg.updateMany({where:{seaVoyageAssignmentId:a.id,endedAt:null},data:{endedAt:new Date()}});}}return v; }); },
+  async recordVoyageLoading(id:string,actorId:string) {
+    return prisma.$transaction(async tx => {
+      const voyages = await tx.$queryRaw<{ actualDepartureAt: Date | null; actualArrivalAt: Date | null }[]>`
+        SELECT "actual_departure_at" AS "actualDepartureAt", "actual_arrival_at" AS "actualArrivalAt"
+        FROM "sea_voyages" WHERE "id" = ${id} FOR UPDATE`;
+      if (!voyages[0]) throw new TransportError("NOT_FOUND", "Voyage not found", 404);
+      if (voyages[0].actualDepartureAt || voyages[0].actualArrivalAt) throw new TransportError("VOYAGE_DEPARTED", "Loading cannot be recorded after departure");
+      const assignments = await tx.seaVoyageCaseAssignment.findMany({ where: { voyageId: id, removedAt: null }, select: { shipmentCaseId: true } });
+      if (!assignments.length) throw new TransportError("EMPTY_MANIFEST", "Cannot load an empty voyage");
+      await transitionBatchInTransaction(tx, assignments.map(a => a.shipmentCaseId), "LOADED_ON_VESSEL", actorId, "Vessel loading confirmed");
+      return { loadedCount: assignments.length };
+    });
+  },
+  async assignVoyage(id: string, caseIds: string[], actorId: string) {
+    return prisma.$transaction(async tx => {
+      const voyages = await tx.$queryRaw<{ actualDepartureAt: Date | null }[]>`SELECT "actual_departure_at" AS "actualDepartureAt" FROM "sea_voyages" WHERE "id" = ${id} FOR UPDATE`;
+      if (!voyages[0]) throw new TransportError("NOT_FOUND", "Voyage not found", 404);
+      if (voyages[0].actualDepartureAt) throw new TransportError("VOYAGE_DEPARTED", "Cannot assign to a departed voyage");
+      return assignVoyageCasesInTransaction(tx, id, caseIds, actorId);
+    });
+  },
+  async updateVoyageMilestones(id: string, departure: Date | null | undefined, arrival: Date | null | undefined, actorId: string) {
+    return prisma.$transaction(async tx => {
+      const voyages = await tx.$queryRaw<{ actualDepartureAt: Date | null; actualArrivalAt: Date | null }[]>`
+        SELECT "actual_departure_at" AS "actualDepartureAt", "actual_arrival_at" AS "actualArrivalAt"
+        FROM "sea_voyages" WHERE "id" = ${id} FOR UPDATE`;
+      const current = voyages[0];
+      if (!current) throw new TransportError("NOT_FOUND", "Voyage not found", 404);
+      if (departure && current.actualDepartureAt) throw new TransportError("ALREADY_DEPARTED", "Voyage departure is already recorded");
+      if (arrival && (!current.actualDepartureAt || current.actualArrivalAt)) throw new TransportError("INVALID_ARRIVAL", "Record departure first; arrival can only be recorded once");
+      if (arrival && current.actualDepartureAt && arrival < current.actualDepartureAt) throw new TransportError("INVALID_ARRIVAL", "Arrival cannot precede departure");
+      if (departure === null && current.actualDepartureAt || arrival === null && current.actualArrivalAt) throw new TransportError("INVALID_MILESTONE_CORRECTION", "Recorded milestones cannot be cleared");
+      const assignments = await tx.seaVoyageCaseAssignment.findMany({ where: { voyageId: id, removedAt: null }, select: { id: true, shipmentCaseId: true } });
+      if ((departure || arrival) && assignments.length === 0) throw new TransportError("EMPTY_MANIFEST", "Cannot record a milestone for an empty voyage");
+      const voyage = await tx.seaVoyage.update({ where: { id }, data: { ...(departure !== undefined ? { actualDepartureAt: departure } : {}), ...(arrival !== undefined ? { actualArrivalAt: arrival } : {}) } });
+      if (departure) await transitionBatchInTransaction(tx, assignments.map(a => a.shipmentCaseId), "AT_SEA", actorId, "Voyage departure");
+      if (arrival) {
+        await transitionBatchInTransaction(tx, assignments.map(a => a.shipmentCaseId), "UNLOADED_AT_LENGEH", actorId, "Arrival and unloading at Bandar Lengeh");
+        await tx.transportLeg.updateMany({ where: { seaVoyageAssignmentId: { in: assignments.map(a => a.id) }, endedAt: null }, data: { endedAt: new Date() } });
+      }
+      return voyage;
+    });
+  },
   async createCarrier(data: CarrierInput) {
     return prisma.$transaction(async tx => tx.carrier.create({ data: { ...data, identifier: await nextTransportIdentifier(tx, "carrier") } }));
   },
@@ -172,10 +305,77 @@ export const transportService = {
   updateCarrier(id:string,data:Partial<CarrierInput>) { return prisma.carrier.update({where:{id},data}); },
   async removeTripAssignment(tripId:string,assignmentId:string) { return prisma.$transaction(async tx=>{await tx.$queryRaw`SELECT "id" FROM "carrier_trips" WHERE "id" = ${tripId} FOR UPDATE`;const trip=await tx.carrierTrip.findUnique({where:{id:tripId}});if(!trip||trip.actualDepartureAt)throw new TransportError("TRIP_DEPARTED","Assignments can only be removed before departure");const assignment=await tx.carrierTripCaseAssignment.findFirst({where:{id:assignmentId,tripId,removedAt:null}});if(!assignment)throw new TransportError("NOT_FOUND","Active assignment not found",404);const at=new Date();await tx.carrierTripCaseAssignment.update({where:{id:assignment.id},data:{removedAt:at}});await tx.transportLeg.updateMany({where:{carrierTripAssignmentId:assignment.id,endedAt:null},data:{endedAt:at}});return {id:assignment.id,removedAt:at};}); },
   async updateTrip(id:string,data:{destination?:string;plannedDepartureAt?:Date;estimatedArrivalAt?:Date;notes?:string|null}) { return prisma.$transaction(async tx=>{const trip=await tx.carrierTrip.findUnique({where:{id}});if(!trip)throw new TransportError("NOT_FOUND","Trip not found",404);if(trip.actualDepartureAt&&data.destination&&data.destination!==trip.destination)throw new TransportError("TRIP_DEPARTED","Destination cannot change after departure");return tx.carrierTrip.update({where:{id},data});}); },
-  async createTrip(data:TripInput, actorId:string) { return prisma.$transaction(async tx=>{const rows=await tx.$queryRaw<{id:string;isActive:boolean;capacity:number}[]>`SELECT "id", "is_active" AS "isActive", "capacity" FROM "carriers" WHERE "id" = ${data.carrierId} FOR UPDATE`;const carrier=rows[0];if(!carrier)throw new TransportError("NOT_FOUND","Carrier not found",404);if(!carrier.isActive)throw new TransportError("CARRIER_INACTIVE","Select an active carrier");for(const caseId of [...data.shipmentCaseIds].sort())await tx.$queryRaw`SELECT "id" FROM "shipment_cases" WHERE "id" = ${caseId} FOR UPDATE`;const cases=await tx.shipmentCase.findMany({where:{id:{in:data.shipmentCaseIds},lifecycle:"OPEN",status:"WAITING_FOR_CARRIER"},include:{_count:{select:{vehicles:true}}}});if(cases.length!==data.shipmentCaseIds.length)throw new TransportError("INELIGIBLE_CASE","All cases must be open and waiting for a carrier");if(cases.reduce((sum,c)=>sum+c._count.vehicles,0)>carrier.capacity)throw new TransportError("CAPACITY_EXCEEDED","Carrier capacity exceeded");const active=await tx.transportLeg.count({where:{shipmentCaseId:{in:data.shipmentCaseIds},endedAt:null}});if(active)throw new TransportError("ACTIVE_LEG","A case already has an active transport leg");const tripData={carrierId:data.carrierId,destination:data.destination,plannedDepartureAt:data.plannedDepartureAt,estimatedArrivalAt:data.estimatedArrivalAt,notes:data.notes};const trip=await tx.carrierTrip.create({data:tripData});for(const c of cases){const max=await tx.transportLeg.aggregate({where:{shipmentCaseId:c.id},_max:{sequence:true}});const assignment=await tx.carrierTripCaseAssignment.create({data:{tripId:trip.id,shipmentCaseId:c.id,actorId}});await tx.transportLeg.create({data:{shipmentCaseId:c.id,mode:"ROAD",sequence:(max._max.sequence??0)+1,carrierTripAssignmentId:assignment.id}});}return trip;}); },
+  async createTrip(data: TripInput, actorId: string) {
+    return prisma.$transaction(async tx => {
+      const rows = await tx.$queryRaw<{ id: string; isActive: boolean; capacity: number }[]>`
+        SELECT "id", "is_active" AS "isActive", "capacity" FROM "carriers" WHERE "id" = ${data.carrierId} FOR UPDATE`;
+      const carrier = rows[0];
+      if (!carrier) throw new TransportError("NOT_FOUND", "Carrier not found", 404);
+      if (!carrier.isActive) throw new TransportError("CARRIER_INACTIVE", "Select an active carrier");
+      const ids = [...data.shipmentCaseIds].sort();
+      const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "shipment_cases" WHERE "id" = ANY(${ids}::text[]) ORDER BY "id" FOR UPDATE`;
+      if (locked.length !== ids.length) throw new TransportError("INELIGIBLE_CASE", "All cases must be open and waiting for a carrier");
+      const cases = await tx.shipmentCase.findMany({ where: { id: { in: ids }, lifecycle: "OPEN", status: "WAITING_FOR_CARRIER" }, include: { _count: { select: { vehicles: true } } } });
+      if (cases.length !== ids.length) throw new TransportError("INELIGIBLE_CASE", "All cases must be open and waiting for a carrier");
+      if (cases.reduce((sum, item) => sum + item._count.vehicles, 0) > carrier.capacity) throw new TransportError("CAPACITY_EXCEEDED", "Carrier capacity exceeded");
+      const active = await tx.transportLeg.count({ where: { shipmentCaseId: { in: ids }, endedAt: null } });
+      if (active) throw new TransportError("ACTIVE_LEG", "A case already has an active transport leg");
+      const { shipmentCaseIds, ...tripData } = data;
+      void shipmentCaseIds;
+      const trip = await tx.carrierTrip.create({ data: tripData });
+      await createRoadAssignmentsInTransaction(tx, trip.id, cases, actorId);
+      return trip;
+    });
+  },
   async listTrips(q:string,page:number,pageSize:number) { const where=q?{OR:[{destination:{contains:q,mode:"insensitive" as const}},{carrier:{registrationPlate:{contains:q,mode:"insensitive" as const}}}]}:{};const [items,total]=await Promise.all([prisma.carrierTrip.findMany({where,include:{carrier:true,assignments:{where:{removedAt:null},include:{shipmentCase:{select:{_count:{select:{vehicles:true}}}}}}},orderBy:{createdAt:"desc"},skip:(page-1)*pageSize,take:pageSize}),prisma.carrierTrip.count({where})]);return list(items.map(item=>({...item,vehicleCount:item.assignments.reduce((sum,a)=>sum+a.shipmentCase._count.vehicles,0)})),total,page,pageSize); },
   getTrip(id:string) { return prisma.carrierTrip.findUnique({where:{id},include:{carrier:true,assignments:{include:{shipmentCase:{include:{vehicles:{include:{vehicle:true}}}},},orderBy:{assignedAt:"asc"}}}}); },
-  async assignTrip(id:string,caseIds:string[],actorId:string) { return prisma.$transaction(async tx=>{await tx.$queryRaw`SELECT "id" FROM "carrier_trips" WHERE "id" = ${id} FOR UPDATE`;const trip=await tx.carrierTrip.findUnique({where:{id},include:{carrier:true}});if(!trip)throw new TransportError("NOT_FOUND","Trip not found",404);if(trip.actualDepartureAt)throw new TransportError("TRIP_DEPARTED","Cannot assign to a departed trip");if(!trip.carrier.isActive)throw new TransportError("CARRIER_INACTIVE","Carrier is inactive");for(const caseId of [...new Set(caseIds)].sort())await tx.$queryRaw`SELECT "id" FROM "shipment_cases" WHERE "id" = ${caseId} FOR UPDATE`;const cases=await tx.shipmentCase.findMany({where:{id:{in:caseIds},lifecycle:"OPEN",status:"WAITING_FOR_CARRIER"},include:{_count:{select:{vehicles:true}}}});if(cases.length!==caseIds.length)throw new TransportError("INELIGIBLE_CASE","All cases must be waiting for a carrier");const active=await tx.transportLeg.count({where:{shipmentCaseId:{in:caseIds},endedAt:null}});if(active)throw new TransportError("ACTIVE_LEG","A case already has an active transport leg");const existing=await tx.carrierTripCaseAssignment.findMany({where:{tripId:id,removedAt:null},include:{shipmentCase:{select:{_count:{select:{vehicles:true}}}}}});const vehicleCount=existing.reduce((sum,a)=>sum+a.shipmentCase._count.vehicles,0)+cases.reduce((sum,c)=>sum+c._count.vehicles,0);if(vehicleCount>trip.carrier.capacity)throw new TransportError("CAPACITY_EXCEEDED","Carrier capacity exceeded");const result=[];for(const c of cases){const max=await tx.transportLeg.aggregate({where:{shipmentCaseId:c.id},_max:{sequence:true}});const a=await tx.carrierTripCaseAssignment.create({data:{tripId:id,shipmentCaseId:c.id,actorId}});await tx.transportLeg.create({data:{shipmentCaseId:c.id,mode:"ROAD",sequence:(max._max.sequence??0)+1,carrierTripAssignmentId:a.id}});result.push(a);}return result;}); },
-  async updateTripDeparture(id:string,at:Date,actorId:string) { return prisma.$transaction(async tx=>{await tx.$queryRaw`SELECT "id" FROM "carrier_trips" WHERE "id" = ${id} FOR UPDATE`;const current=await tx.carrierTrip.findUnique({where:{id},select:{actualDepartureAt:true,actualArrivalAt:true}});if(!current)throw new TransportError("NOT_FOUND","Trip not found",404);if(current.actualDepartureAt||current.actualArrivalAt)throw new TransportError("ALREADY_DEPARTED","Trip departure is already recorded");const assignments=await tx.carrierTripCaseAssignment.findMany({where:{tripId:id,removedAt:null},include:{shipmentCase:true}});if(!assignments.length)throw new TransportError("EMPTY_MANIFEST","Cannot depart with an empty manifest");if(assignments.some(a=>a.shipmentCase.status!=="WAITING_FOR_CARRIER"))throw new TransportError("INVALID_TRANSITION","Every assigned case must be waiting for a carrier");const trip=await tx.carrierTrip.update({where:{id},data:{actualDepartureAt:at}});for(const a of assignments)await this.transitionInTransaction(tx,a.shipmentCaseId,"IN_TRANSIT_TO_DESTINATION",actorId,"Carrier trip departure");return trip;}); },
-  async confirmTripArrival(id:string,at:Date,parkingLocation:string|null,actorId:string) { return prisma.$transaction(async tx=>{await tx.$queryRaw`SELECT "id" FROM "carrier_trips" WHERE "id" = ${id} FOR UPDATE`;const current=await tx.carrierTrip.findUnique({where:{id},select:{actualDepartureAt:true,actualArrivalAt:true}});if(!current)throw new TransportError("NOT_FOUND","Trip not found",404);if(!current.actualDepartureAt||current.actualArrivalAt)throw new TransportError("INVALID_ARRIVAL","Record departure first; arrival can only be confirmed once");if(at<current.actualDepartureAt)throw new TransportError("INVALID_ARRIVAL","Arrival cannot precede departure");const assignments=await tx.carrierTripCaseAssignment.findMany({where:{tripId:id,removedAt:null},include:{shipmentCase:true}});if(!assignments.length||assignments.some(a=>a.shipmentCase.status!=="IN_TRANSIT_TO_DESTINATION"))throw new TransportError("INVALID_TRANSITION","Every assigned case must be in transit before arrival");const trip=await tx.carrierTrip.update({where:{id},data:{actualArrivalAt:at,parkingLocation}});for(const a of assignments){await this.transitionInTransaction(tx,a.shipmentCaseId,"ARRIVED_BEHIND_FENCE",actorId,"Confirmed behind-fence arrival");if(parkingLocation)await tx.shipmentParkingHistory.create({data:{shipmentCaseId:a.shipmentCaseId,newValue:parkingLocation,actorId,reason:"Recorded at behind-fence arrival"}});await tx.transportLeg.updateMany({where:{carrierTripAssignmentId:a.id,endedAt:null},data:{endedAt:new Date()}});}return trip;}); },
+  async assignTrip(id: string, caseIds: string[], actorId: string) {
+    return prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT "id" FROM "carrier_trips" WHERE "id" = ${id} FOR UPDATE`;
+      const trip = await tx.carrierTrip.findUnique({ where: { id }, include: { carrier: true } });
+      if (!trip) throw new TransportError("NOT_FOUND", "Trip not found", 404);
+      if (trip.actualDepartureAt) throw new TransportError("TRIP_DEPARTED", "Cannot assign to a departed trip");
+      if (!trip.carrier.isActive) throw new TransportError("CARRIER_INACTIVE", "Carrier is inactive");
+      const ids = [...new Set(caseIds)].sort();
+      const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "shipment_cases" WHERE "id" = ANY(${ids}::text[]) ORDER BY "id" FOR UPDATE`;
+      if (locked.length !== ids.length) throw new TransportError("INELIGIBLE_CASE", "All cases must be waiting for a carrier");
+      const cases = await tx.shipmentCase.findMany({ where: { id: { in: ids }, lifecycle: "OPEN", status: "WAITING_FOR_CARRIER" }, include: { _count: { select: { vehicles: true } } } });
+      if (cases.length !== ids.length) throw new TransportError("INELIGIBLE_CASE", "All cases must be waiting for a carrier");
+      const active = await tx.transportLeg.count({ where: { shipmentCaseId: { in: ids }, endedAt: null } });
+      if (active) throw new TransportError("ACTIVE_LEG", "A case already has an active transport leg");
+      const existing = await tx.carrierTripCaseAssignment.findMany({ where: { tripId: id, removedAt: null }, include: { shipmentCase: { select: { _count: { select: { vehicles: true } } } } } });
+      const vehicleCount = existing.reduce((sum, assignment) => sum + assignment.shipmentCase._count.vehicles, 0) + cases.reduce((sum, item) => sum + item._count.vehicles, 0);
+      if (vehicleCount > trip.carrier.capacity) throw new TransportError("CAPACITY_EXCEEDED", "Carrier capacity exceeded");
+      return createRoadAssignmentsInTransaction(tx, id, cases, actorId);
+    });
+  },
+  async updateTripDeparture(id: string, at: Date, actorId: string) {
+    return prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT "id" FROM "carrier_trips" WHERE "id" = ${id} FOR UPDATE`;
+      const current = await tx.carrierTrip.findUnique({ where: { id }, select: { actualDepartureAt: true, actualArrivalAt: true } });
+      if (!current) throw new TransportError("NOT_FOUND", "Trip not found", 404);
+      if (current.actualDepartureAt || current.actualArrivalAt) throw new TransportError("ALREADY_DEPARTED", "Trip departure is already recorded");
+      const assignments = await tx.carrierTripCaseAssignment.findMany({ where: { tripId: id, removedAt: null }, select: { shipmentCaseId: true } });
+      if (!assignments.length) throw new TransportError("EMPTY_MANIFEST", "Cannot depart with an empty manifest");
+      const trip = await tx.carrierTrip.update({ where: { id }, data: { actualDepartureAt: at } });
+      await transitionBatchInTransaction(tx, assignments.map(a => a.shipmentCaseId), "IN_TRANSIT_TO_DESTINATION", actorId, "Carrier trip departure");
+      return trip;
+    });
+  },
+  async confirmTripArrival(id: string, at: Date, parkingLocation: string | null, actorId: string) {
+    return prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT "id" FROM "carrier_trips" WHERE "id" = ${id} FOR UPDATE`;
+      const current = await tx.carrierTrip.findUnique({ where: { id }, select: { actualDepartureAt: true, actualArrivalAt: true } });
+      if (!current) throw new TransportError("NOT_FOUND", "Trip not found", 404);
+      if (!current.actualDepartureAt || current.actualArrivalAt) throw new TransportError("INVALID_ARRIVAL", "Record departure first; arrival can only be confirmed once");
+      if (at < current.actualDepartureAt) throw new TransportError("INVALID_ARRIVAL", "Arrival cannot precede departure");
+      const assignments = await tx.carrierTripCaseAssignment.findMany({ where: { tripId: id, removedAt: null }, select: { id: true, shipmentCaseId: true } });
+      if (!assignments.length) throw new TransportError("INVALID_TRANSITION", "Every assigned case must be in transit before arrival");
+      const trip = await tx.carrierTrip.update({ where: { id }, data: { actualArrivalAt: at, parkingLocation } });
+      await transitionBatchInTransaction(tx, assignments.map(a => a.shipmentCaseId), "ARRIVED_BEHIND_FENCE", actorId, "Confirmed behind-fence arrival");
+      if (parkingLocation) await tx.shipmentParkingHistory.createMany({ data: assignments.map(a => ({ shipmentCaseId: a.shipmentCaseId, newValue: parkingLocation, actorId, reason: "Recorded at behind-fence arrival" })) });
+      await tx.transportLeg.updateMany({ where: { carrierTripAssignmentId: { in: assignments.map(a => a.id) }, endedAt: null }, data: { endedAt: new Date() } });
+      return trip;
+    });
+  },
 };

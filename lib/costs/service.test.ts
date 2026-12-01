@@ -22,4 +22,8 @@ describe("cost input precision", () => {
     expect(paymentInput.safeParse({ ...payment, paidAt: "2026-11-22T10:00:00Z" }).success).toBe(false);
     expect(paymentInput.safeParse({ amount: "1", paidAt: new Date() }).success).toBe(false);
   });
+  it("accepts an optional initial payment and rejects a malformed one", () => {
+    expect(costInput.safeParse({ ...cost, creationIdempotencyKey: "cost-create-operation-1", initialPayment: { amount: "5", paidAt: "2026-11-22", idempotencyKey: "payment-operation-123" } }).success).toBe(true);
+    expect(costInput.safeParse({ ...cost, initialPayment: { amount: "0", paidAt: "2026-11-22", idempotencyKey: "payment-operation-123" } }).success).toBe(false);
+  });
 });

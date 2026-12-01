@@ -303,6 +303,6 @@ export async function DetailPage({
   );
 }
 
-export function CreateForm({ kind }: { kind: Kind }) {
-  return <CreateFormClient kind={kind} config={transportFormConfig[kind]} />;
+export function CreateForm({ kind, initialCaseSelection = [] }: { kind: Kind; initialCaseSelection?: import("@/components/transport/case-multi-selector").CaseOption[] }) {
+  return <CreateFormClient kind={kind} config={transportFormConfig[kind]} initialCaseSelection={initialCaseSelection} />;
 }

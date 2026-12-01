@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 
-type CaseOption = { id: string; vehicles: { vehicle: { vin: string; manufacturer: string | null; model: string | null } }[] };
+export type CaseOption = { id: string; status?: string; lifecycle?: string; vehicles: { vehicle: { vin: string; manufacturer: string | null; model: string | null } }[] };
 
-export function CaseMultiSelector({ name, label }: { name: string; label: string }) {
+export function CaseMultiSelector({ name, label, initialSelection = [] }: { name: string; label: string; initialSelection?: CaseOption[] }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<CaseOption[]>([]);
-  const [selected, setSelected] = useState<CaseOption[]>([]);
+  const [selected, setSelected] = useState<CaseOption[]>(initialSelection);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {

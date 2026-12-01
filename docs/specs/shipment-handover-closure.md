@@ -11,6 +11,7 @@ Scope: PRD P4-07 through P4-10. No GitHub Issue identifier or separate approved 
 - Handover belongs to one case, requires recipient, date, and authenticated employee, and is unique per case. The recipient is an independent party name and need not be the current customer. No file upload or correction/deletion workflow is provided.
 - Both branches require `ARRIVED_BEHIND_FENCE`, responsibility, and handover before closure. COMPANY additionally requires completed ClearanceProcess and `CLEARED`. CUSTOMER remains `ARRIVED_BEHIND_FENCE` after closure.
 - Closure is a row-locked transaction recording lifecycle, actor, timestamp, and optional reason. A second closure conflicts. Status, transport, customer, clearance, and audit histories are retained.
+- Handover may include an explicit close choice. When selected, handover is created first and the case is closed in the same transaction only if all existing closure guards pass. Without that choice, handover leaves the case open. Closure is never automatic.
 - ETA is a manually entered estimate. Each revision preserves prior/new timestamp, actor, time, and optional reason; no prediction or tracking is implied.
 - Parking is free text, recorded after behind-fence arrival. Each update/correction preserves prior/new value, actor, time, and optional reason. GPS is out of scope.
 
@@ -31,6 +32,7 @@ All routes require the existing authenticated employee session and Zod validatio
 | --- | --- | --- |
 | `PATCH /api/shipment-cases/[id]/clearance-responsibility` | `{ responsibility: CUSTOMER\|COMPANY, reason }` | Updated responsibility history |
 | `POST /api/shipment-cases/[id]/handover` | `{ recipientName, handedOverAt, notes? }` | One handover, 201 |
+| `POST /api/shipment-cases/[id]/handover` | `{ recipientName, handedOverAt, notes?, closeCase?: boolean, closureReason? }` | One handover; optionally closes the case atomically after handover |
 | `POST /api/shipment-cases/[id]/close` | `{ reason? }` | Closed case |
 | `PATCH /api/shipment-cases/[id]/eta` | `{ estimatedArrivalAt, reason? }` | ETA history revision |
 | `PATCH /api/shipment-cases/[id]/parking` | `{ parkingLocation, reason? }` | Parking history revision |
@@ -45,6 +47,7 @@ Validation errors return 400, missing session 401, missing case 404, and busines
 4. Two ETA revisions and parking correction retain both old/new values and actor attribution.
 5. Any operational mutation on a closed case conflicts, and histories remain queryable.
 6. Vehicle, shipment, and clearance details expose the relevant lifecycle, responsibility, ETA, parking, handover, closure, history, and case link in Persian RTL.
+7. Explicit close-after-handover creates exactly one handover before closure; failed closure guards roll back both records. Omitting the close choice preserves the separate open-case path.
 
 ## Open decisions
 

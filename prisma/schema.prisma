@@ -185,6 +185,8 @@ model VehicleCost {
   currency String @db.VarChar(3)
   incurredAt DateTime @map("incurred_at") @db.Date
   notes String? @db.Text
+  creationIdempotencyKey String? @unique @map("creation_idempotency_key") @db.VarChar(100)
+  creationPayloadHash String? @map("creation_payload_hash") @db.Char(64)
   createdById String @map("created_by_id") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -448,7 +450,7 @@ model SmsEvent {
   customer Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
   statusHistory ShipmentStatusHistory? @relation(fields: [statusHistoryId], references: [id], onDelete: Restrict)
   attempts SmsAttempt[]
-  @@unique([statusHistoryId, eventType])
+  @@unique([statusHistoryId, eventType, vehicleId])
   @@index([createdAt])
   @@index([status, createdAt])
   @@index([eventType, createdAt])

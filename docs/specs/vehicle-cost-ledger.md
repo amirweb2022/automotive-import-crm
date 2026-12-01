@@ -16,13 +16,15 @@ Input monetary values are decimal strings. Arithmetic, comparison, aggregation, 
 
 Cost, payment, and category APIs require authentication. Category management is ADMIN-only; cost/payment operations are available to authenticated staff. New costs require an active category; a disabled current category remains valid when editing that historical cost. Cost edits require an audit reason and cannot reduce amount below recorded payments. Payments are immutable. Payment writes lock the parent cost row and run atomically; a composite database uniqueness constraint backs idempotency.
 
+Cost registration may include an optional initial payment. The cost, its creation history, and the initial immutable payment are written atomically. When supplied, the initial payment uses the same validation, outstanding-balance guard, actor attribution, payload hash, and idempotency key behavior as later payments. Omitting it creates an unpaid cost.
+
 For a payment operation, the client creates one key and retains it with the form data across network failures/timeouts. The server hashes canonical amount/date/reference/notes. Repeating the same key and identical payload returns the original payment; reusing it with different data returns 409. A new intentional operation gets a new key. Parent row locking serializes overpayment checks; uniqueness handles concurrent identical requests safely.
 
 Currency values currently accept any three-letter uppercase code with up to four fractional places for every currency. Currency-specific minor units are not enforced pending approval.
 
 ## API contracts
 
-- `GET/POST /api/vehicles/{id}/costs`: list derived balances/totals or create cost.
+- `GET/POST /api/vehicles/{id}/costs`: list derived balances/totals or create cost. Creation accepts an optional `creationIdempotencyKey` and optional nested `initialPayment`; an identical retry returns the existing cost with HTTP 200.
 - `PATCH /api/costs/{id}`: edit supported cost fields; required `reason`.
 - `GET /api/costs/{id}`: cost audit history.
 - `GET/POST /api/costs/{id}/payments`: list/create immutable payments; POST requires `idempotencyKey`.
@@ -40,6 +42,7 @@ After any successful data write from a create, edit, payment, assignment, or wor
 ## Acceptance scenarios
 
 Create costs; edit with audit reason and preserve history; reject edits below paid total; record multiple partial payments then settle fully; verify exact arithmetic, independent currency totals, and derived statuses; reject concurrent overpayment; replay identical idempotency requests, reject changed payloads, and safely handle duplicate concurrent retries; preserve retry key after timeout; reject inactive category for new cost but display its historic costs; enforce staff authentication/admin boundary; verify CSV values and formula-injection protection; complete vehicle UI create/edit/payment/history E2E.
+Create a cost with no payment and with an optional initial payment; reject an overpayment atomically; replay the same initial-payment key without duplicating the cost, history, or payment.
 
 The monetary input accepts Persian/English digits and formatted/unformatted pastes, formats on each edit without losing the intended cursor location, groups existing edit values, and serializes canonical decimal strings. Regression tests verify successful modal close/reset/refresh/notification, failed submission value retention, and duplicate-submit prevention.
 

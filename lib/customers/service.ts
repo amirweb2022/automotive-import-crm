@@ -24,38 +24,23 @@ const customerData = (data: CustomerInput) => ({
 });
 
 export const customerService = {
-  async create(data: CustomerInput) {
+  async createWithin(tx: Prisma.TransactionClient, data: CustomerInput) {
     const normalized = customerData(data);
-
-    const duplicate = await prisma.customer.findFirst({
+    const duplicate = await tx.customer.findFirst({
       where: {
         OR: [
           { phone: normalized.phone },
-          ...(normalized.nationalId
-            ? [
-                {
-                  type: data.type,
-                  nationalId: normalized.nationalId,
-                },
-              ]
-            : []),
+          ...(normalized.nationalId ? [{ type: data.type, nationalId: normalized.nationalId }] : []),
         ],
       },
       select: { id: true },
     });
-
-    if (duplicate) {
-      throw new CustomerError(
-        "DUPLICATE_CUSTOMER",
-        "Customer identity already exists",
-        409
-      );
-    }
-
+    if (duplicate) throw new CustomerError("DUPLICATE_CUSTOMER", "Customer identity already exists", 409);
+    return tx.customer.create({ data: normalized });
+  },
+  async create(data: CustomerInput) {
     try {
-      return await prisma.customer.create({
-        data: normalized,
-      });
+      return await prisma.$transaction(tx => this.createWithin(tx, data));
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&

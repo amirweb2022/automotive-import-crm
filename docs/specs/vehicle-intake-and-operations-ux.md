@@ -5,10 +5,16 @@ Scope: chassis-suffix intake, transport selectors and generated identifiers, CRU
 ## Requirements and contracts
 
 - New manual and Excel vehicle intake accepts exactly six numeric chassis digits, normalizing Persian and Arabic digits while preserving leading zeroes. Suffixes may repeat within a file or in the database.
+- Manual vehicle intake may select an existing service customer or create one inline. Customer creation, vehicle creation, and the current customer relationship are atomic; inline customer data follows the customer duplicate checks and never changes legal ownership.
+- Vehicle intake may explicitly open a ShipmentCase for that vehicle in the same atomic submission. This option is off by default; vehicle records without an active case remain supported. The case begins at `RECEIVED_IN_DUBAI` and keeps the existing case lifecycle and history rules.
 - Existing 17-character VIN values remain unchanged and searchable. The database accepts those legacy values and new six-digit suffixes; the suffix column is indexed but not unique.
 - Shipment-case vehicle selection searches and browses vehicles without an open case. Carrier-trip selection searches and browses active carriers. Both APIs return display data and database IDs; creation endpoints revalidate eligibility.
 - Voyage identifiers are generated as `VOY-YYYY-NNNNNN` from a year-scoped counter. Carrier identifiers are generated as `CAR-NNNNNN` from a global counter. Counter allocation and record creation are transactional; database unique constraints remain authoritative. Existing identifiers are retained and seed matching counters.
 - Voyage and carrier create contracts do not accept an identifier. Vehicle create contracts accept `chassisSuffix` rather than a manually entered database ID or full VIN.
+- Voyage creation may optionally include eligible ShipmentCase IDs and create the voyage manifest in the same transaction. Loading confirmation remains a separate authenticated milestone.
+- Shipment detail offers a contextual carrier-trip creation action with its case preselected. Carrier, shared destination, schedule, and server-side capacity checks remain required.
+- `POST /api/vehicles/intake` accepts the vehicle fields plus optional `customerId` or `newCustomer`, `createShipmentCase`, and case fields. It returns the vehicle ID and optional ShipmentCase ID; selecting both customer choices is invalid.
+- `POST /api/voyages` accepts optional unique `shipmentCaseIds`; the voyage and selected assignments/legs are created atomically. No manifest is required to create the voyage.
 - Mutable record lists expose edit and delete actions. Edit opens a responsive dialog. Delete is ADMIN-only, confirmed, and restricted when referenced data or operational history exists. Shipment, clearance, employee, and SMS template history is preserved; employees are deactivated and SMS templates are versioned.
 - Each vehicle row provides `مشاهده جزئیات` navigation to that vehicle's details page alongside edit and delete actions. Manufacturing year displays as ungrouped ASCII digits across vehicle surfaces.
 - Vehicle details and embedded customer/cost panels use correct Persian copy and RTL direction. Known operational statuses have Persian labels; unknown values use a Persian fallback.
@@ -29,6 +35,8 @@ Scope: chassis-suffix intake, transport selectors and generated identifiers, CRU
 8. Sidebar groups collapse, navigation scrolls independently, account/logout remains visible, and compact/mobile states preserve RTL navigation. See `components/app-shell.test.tsx` and responsive E2E coverage.
 9. Vehicle rows link to their matching details page; vehicle details and embedded panels present Persian RTL labels/statuses, a Persian unknown-status fallback, and ungrouped ASCII manufacturing years. See `components/vehicles/vehicle-list.test.tsx`, `components/vehicles/vehicle-costs.test.tsx`, and `lib/vehicles/presentation.test.ts`.
 10. Optional vehicle, customer, transport, clearance, cost, and filter values accept the absent/blank/null representation allowed by each contract, while required fields still reject empty values. See `lib/vehicles/validation.test.ts`, `lib/customers/optional-fields.test.ts`, `lib/transport/optional-fields.test.ts`, `lib/clearance/optional-fields.test.ts`, `lib/costs/optional-fields.test.ts`, `lib/reports/validation.test.ts`, and `lib/reports/finance-validation.test.ts`.
+11. Vehicle intake can select an existing customer or atomically create and assign a new service customer; optional case creation is all-or-nothing and does not change ownership. See vehicle intake service/API and form tests.
+12. Voyage creation with a manifest preserves assignment and leg history atomically; shipment contextual trip creation preselects the selected eligible case and still enforces trip capacity. See transport service/API and component tests.
 
 ## Database migration
 

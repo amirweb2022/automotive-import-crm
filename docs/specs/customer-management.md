@@ -12,6 +12,7 @@ Issue: Phase 3 — Customer Management and Vehicle Ownership (requested scope; n
 - Customer records with relationships cannot be deleted. This phase exposes no delete operation.
 - Authenticated staff can create, read, search, paginate, and edit customers. Related vehicle lists show links and current ShipmentCase status when present.
 - ShipmentCase details show the vehicle's current customer as a live relation; customer data is not copied onto the case.
+- Manual vehicle intake can create a customer inline through the same duplicate checks as standalone customer creation. The new customer, vehicle, and active customer relationship are one transaction and attribute the relationship to the authenticated employee.
 
 ## Acceptance criteria
 

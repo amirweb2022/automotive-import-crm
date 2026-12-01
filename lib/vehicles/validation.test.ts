@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { vehicleInputSchema, vehicleSearchSchema, vehicleUpdateSchema } from "./validation";
+import { vehicleInputSchema, vehicleIntakeSchema, vehicleSearchSchema, vehicleUpdateSchema } from "./validation";
 
 describe("vehicle validation", () => {
   it("normalizes VIN to uppercase and accepts valid vehicle data", () => {
@@ -34,6 +34,16 @@ describe("vehicle validation", () => {
     expect(vehicleUpdateSchema.parse({})).toEqual({});
     expect(vehicleUpdateSchema.parse({ manufacturer: "  ", notes: "  " })).toEqual({ manufacturer: null, notes: null });
     expect(vehicleUpdateSchema.parse({ manufacturer: null, modelYear: null })).toMatchObject({ manufacturer: null, modelYear: null });
+  });
+
+  it("supports optional service-customer and shipment-case creation during intake", () => {
+    const base = { chassisSuffix: "004352", manufacturer: "", model: "", modelYear: "" };
+    const unlinked = vehicleIntakeSchema.parse(base);
+    expect(unlinked.createShipmentCase).toBe(false);
+    expect("customerId" in unlinked || "newCustomer" in unlinked).toBe(false);
+    expect(vehicleIntakeSchema.safeParse({ ...base, customerId: "customer-1", newCustomer: { type: "INDIVIDUAL", displayName: "Buyer", phone: "09121234567" } }).success).toBe(false);
+    expect(vehicleIntakeSchema.parse({ ...base, newCustomer: { type: "INDIVIDUAL", displayName: "Buyer", phone: "09121234567" }, createShipmentCase: true, estimatedArrivalAt: "2026-12-10" }))
+      .toMatchObject({ newCustomer: { phone: "+989121234567" }, createShipmentCase: true, estimatedArrivalAt: new Date("2026-12-10T00:00:00.000Z") });
   });
 
   it("parses default paging and search terms", () => {

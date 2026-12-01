@@ -11,11 +11,11 @@ export const pageSchema = z.object({ q: z.string().trim().max(100).transform(nor
 export const caseSchema = z.object({ vehicleIds: z.array(z.string().min(1).max(40)).min(1).max(100).refine(ids => new Set(ids).size === ids.length, "Duplicate vehicles are not allowed"), estimatedArrivalAt: optionalNullableDate(date), clearanceResponsibility: z.preprocess((value) => value === "" ? null : value, z.enum(["CUSTOMER", "COMPANY"]).optional().nullable()), notes });
 export const transitionSchema = z.object({ status: z.enum(statusValues), reason: optionalText(1000) });
 export const responsibilitySchema = z.object({ responsibility: z.enum(["CUSTOMER", "COMPANY"]), reason: z.string().trim().min(1).max(1000) });
-export const handoverSchema = z.object({ recipientName: z.string().trim().min(1).max(160), handedOverAt: date, notes: optionalText(1000) });
+export const handoverSchema = z.object({ recipientName: z.string().trim().min(1).max(160), handedOverAt: date, notes: optionalText(1000), closeCase: z.boolean().default(false), closureReason: optionalText(1000) });
 export const closeCaseSchema = z.object({ reason: optionalText(1000) });
 export const etaSchema = z.object({ estimatedArrivalAt: date, reason: optionalText(1000) });
 export const parkingSchema = z.object({ parkingLocation: z.string().trim().min(1).max(500), reason: optionalText(1000) });
-export const voyageSchema = z.object({ vesselName: z.string().trim().min(1).max(160), estimatedDepartureAt: date, actualDepartureAt: optionalNullableDate(date), estimatedArrivalAt: date, actualArrivalAt: optionalNullableDate(date), notes });
+export const voyageSchema = z.object({ vesselName: z.string().trim().min(1).max(160), estimatedDepartureAt: date, actualDepartureAt: optionalNullableDate(date), estimatedArrivalAt: date, actualArrivalAt: optionalNullableDate(date), notes, shipmentCaseIds: z.array(z.string().min(1).max(40)).max(100).refine(ids => new Set(ids).size === ids.length, "Duplicate shipment cases are not allowed").optional() });
 export const voyageUpdateSchema = z.object({ vesselName: optionalNonEmptyText(160), estimatedDepartureAt: optionalDate(date), estimatedArrivalAt: optionalDate(date), notes });
 export const assignmentSchema = z.object({ shipmentCaseIds: z.array(z.string().min(1).max(40)).min(1).max(100).refine(ids => new Set(ids).size === ids.length, "Duplicate shipment cases are not allowed") });
 export const carrierSchema = z.object({ registrationPlate: z.string().trim().min(1).max(40), driverName: z.string().trim().min(1).max(160), driverPhone: optionalText(40), capacity: z.coerce.number().int().min(1).max(100), isActive: z.boolean().default(true), notes });

@@ -63,3 +63,17 @@ describe("shipment case creation form", () => {
     expect(JSON.parse(createRequest[1].body)).toMatchObject({ vehicleIds: ["vehicle-1", "vehicle-2"] });
   });
 });
+
+describe("optional voyage manifest preselection", () => {
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+  it("submits the case supplied by the contextual voyage action", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ data: { id: "voyage-1" } }) });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<CreateFormClient kind="voyages" config={{ title: "Voyage", endpoint: "/api/voyages", fields: [["shipmentCaseIds", "پرونده‌های واجد شرایط", "case-multi-selector-optional"]] }} initialCaseSelection={[{ id: "case-1", status: "RECEIVED_IN_DUBAI", lifecycle: "OPEN", vehicles: [{ vehicle: { vin: "004352", manufacturer: "Honda", model: "Civic" } }] }]} />);
+
+    fireEvent.submit(screen.getByRole("button", { name: /ثبت اطلاعات/ }).closest("form")!);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/voyages", expect.objectContaining({ method: "POST" })));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({ shipmentCaseIds: ["case-1"] });
+  });
+});

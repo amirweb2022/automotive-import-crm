@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { dateOnlyText } from "@/lib/date-only";
-import { optionalQuery, optionalText } from "@/lib/optional-fields";
+import { dateOnly, dateOnlyText } from "@/lib/date-only";
+import { optionalNullableDate, optionalQuery, optionalText } from "@/lib/optional-fields";
 import { normalizeSearchDigits } from "./search";
+import { customerInputSchema } from "@/lib/customers/validation";
 
 export const vehicleInputSchema = z.object({
   chassisSuffix: z.string().trim().transform((value) => value.replace(/[۰-۹٠-٩]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩".indexOf(digit) % 10))).pipe(
@@ -21,6 +22,17 @@ export const vehicleUpdateSchema = z.object({
   notes: optionalText(5000),
 });
 
+export const vehicleIntakeSchema = vehicleInputSchema.extend({
+  customerId: z.string().min(1).max(40).optional().nullable(),
+  newCustomer: customerInputSchema.optional(),
+  createShipmentCase: z.boolean().default(false),
+  estimatedArrivalAt: optionalNullableDate(dateOnly),
+  clearanceResponsibility: z.enum(["CUSTOMER", "COMPANY"]).optional().nullable(),
+  caseNotes: optionalText(5000),
+}).superRefine((value, context) => {
+  if (value.customerId && value.newCustomer) context.addIssue({ code: "custom", path: ["newCustomer"], message: "Choose an existing or new customer, not both" });
+});
+
 export const vehicleSearchSchema = z.object({
   q: z.string().trim().max(100).transform(normalizeSearchDigits).default(""),
   page: z.coerce.number().int().min(1).default(1),
@@ -30,3 +42,4 @@ export const vehicleSearchSchema = z.object({
 
 export type VehicleInput = z.infer<typeof vehicleInputSchema>;
 export type VehicleInputFormData = z.input<typeof vehicleInputSchema>;
+export type VehicleIntakeInput = z.infer<typeof vehicleIntakeSchema>;
