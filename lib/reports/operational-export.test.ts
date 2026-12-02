@@ -2,13 +2,11 @@ import { describe, expect, it } from "vitest";
 import { operationalColumns } from "./operational-export";
 
 describe("operational export row mappings", () => {
-  it("exports every vehicle in a grouped shipment case under a plural chassis heading", () => {
+  it("exports a shipment case and its single vehicle by user-facing identifiers", () => {
+    const row = { id: "case-db-id", identifier: "SHP-000001", status: "AT_SEA", lifecycle: "OPEN", vehicle: { identifier: "VEH-000001", vin: "000123", manufacturer: "A", model: "One" } };
     const column = operationalColumns.shipments;
-    const row = { id: "case-1", status: "AT_SEA", lifecycle: "OPEN", vehicles: [{ vehicle: { vin: "000123", manufacturer: "A", model: "One" } }, { vehicle: { vin: "000124", manufacturer: "B", model: "Two" } }] };
-    expect(column.headers[1]).toMatch(/شاسی/);
-    expect(column.values(row)[1]).toBe("000123، 000124");
-    expect(column.values(row)[2]).toBe("A، B");
-    expect(column.values(row)[3]).toBe("One، Two");
+    expect(column.values(row).slice(0, 5)).toEqual(["SHP-000001", "VEH-000001", "000123", "A", "One"]);
+    expect(column.headers[2]).not.toBe("");
   });
 
   it("exports vehicle counts rather than case assignment counts for sea and land reports", () => {
@@ -17,11 +15,10 @@ describe("operational export row mappings", () => {
     expect(operationalColumns.land.values(row).at(-1)).toBe(5);
   });
 
-  it("uses grouped vehicle data in clearance exports", () => {
-    const row = { id: "case-1", status: "IN_CLEARANCE", clearanceResponsibility: "COMPANY", vehicles: [{ vehicle: { vin: "000123" } }, { vehicle: { vin: "000124" } }], clearance: { startedAt: new Date("2026-11-22T00:00:00Z") } };
+  it("uses singleton vehicle and generated identifiers in clearance exports", () => {
+    const row = { status: "IN_CLEARANCE", clearanceResponsibility: "COMPANY", shipmentCase: { identifier: "SHP-000001" }, vehicle: { identifier: "VEH-000001", vin: "000123" }, clearance: { identifier: "CLR-000001", startedAt: new Date("2026-11-22T00:00:00Z") } };
     const values = operationalColumns.clearance.values(row);
-    expect(values[1]).toBe("000123، 000124");
-    expect(operationalColumns.clearance.headers[1]).toMatch(/شاسی/);
-    expect(values[4]).toEqual(row.clearance.startedAt);
+    expect(values.slice(0, 4)).toEqual(["SHP-000001", "CLR-000001", "VEH-000001", "000123"]);
+    expect(values[6]).toEqual(row.clearance.startedAt);
   });
 });

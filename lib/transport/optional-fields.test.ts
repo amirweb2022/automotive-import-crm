@@ -13,7 +13,7 @@ describe("optional transport form fields", () => {
     expect(assignmentSchema.safeParse({ shipmentCaseIds: ["case-1", "case-2"] }).success).toBe(true);
   });
   it("accepts blank notes and normalizes them to null", () => {
-    expect(caseSchema.parse({ vehicleIds: ["v1"], notes: "   " }).notes).toBeNull();
+    expect(caseSchema.parse({ vehicleId: "v1", notes: "   " }).notes).toBeNull();
     expect(carrierSchema.parse({ registrationPlate: "P1", driverName: "Driver", capacity: 1, notes: "" }).notes).toBeNull();
   });
 
@@ -30,7 +30,7 @@ describe("optional transport form fields", () => {
   });
 
   it("accepts empty optional date and choice controls as null", () => {
-    const parsed = caseSchema.parse({ vehicleIds: ["v1"], estimatedArrivalAt: "", clearanceResponsibility: "" });
+    const parsed = caseSchema.parse({ vehicleId: "v1", estimatedArrivalAt: "", clearanceResponsibility: "" });
     expect(parsed.estimatedArrivalAt).toBeNull();
     expect(parsed.clearanceResponsibility).toBeNull();
   });

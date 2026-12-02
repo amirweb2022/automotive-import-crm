@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { nextTransportIdentifier } from "@/lib/transport/identifiers";
 import type { z } from "zod";
 import type { costInput } from "./validation";
 
@@ -46,7 +47,7 @@ export const costService = {
       delete costData.initialPayment;
       delete costData.creationIdempotencyKey;
       const creationIdempotencyKey = data.creationIdempotencyKey;
-      const cost = await tx.vehicleCost.create({ data: { ...costData, amount, vehicleId, createdById: actorId, ...(creationIdempotencyKey ? { creationIdempotencyKey, creationPayloadHash } : {}) } });
+      const cost = await tx.vehicleCost.create({ data: { ...costData, identifier: await nextTransportIdentifier(tx, "cost"), amount, vehicleId, createdById: actorId, ...(creationIdempotencyKey ? { creationIdempotencyKey, creationPayloadHash } : {}) } });
       await tx.costHistory.create({ data: { vehicleCostId: cost.id, actorId, action: "CREATED", reason: "Cost recorded", after: { ...costData, amount: data.amount } } });
       if (payment) {
         const paymentAmount = new Prisma.Decimal(payment.amount);

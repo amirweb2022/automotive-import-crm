@@ -2,9 +2,12 @@ import { z } from "zod";
 import { optionalQuery } from "@/lib/optional-fields";
 import { ShipmentStatus } from "@/generated/prisma/client";
 import { normalizeSearchDigits } from "@/lib/vehicles/search";
+import { shipmentStatusLabels } from "@/lib/transport/presentation";
 
 const allowedVariables = new Set(["customerName", "vehicleIdentifier", "shipmentStatus", "eventDate"]);
 export function validateTemplateBody(body: string) {
+  const rawStatuses = Object.keys(shipmentStatusLabels).filter(status => new RegExp(`(^|[^A-Z0-9_])${status}($|[^A-Z0-9_])`).test(body));
+  if (rawStatuses.length) throw new Error(`Shipment statuses must use Persian labels: ${rawStatuses.join(", ")}`);
   const variables = [...body.matchAll(/{{\s*([^{}\s]+)\s*}}/g)].map(match => match[1]);
   const unknown = variables.filter(variable => !allowedVariables.has(variable));
   if (unknown.length) throw new Error(`Unknown template variables: ${unknown.join(", ")}`);

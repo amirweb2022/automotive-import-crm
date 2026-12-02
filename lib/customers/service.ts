@@ -1,6 +1,7 @@
 
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { nextTransportIdentifier } from "@/lib/transport/identifiers";
 import type { CustomerInput } from "./validation";
 import { tehranDateTimeRange } from "@/lib/date-only";
 
@@ -36,7 +37,7 @@ export const customerService = {
       select: { id: true },
     });
     if (duplicate) throw new CustomerError("DUPLICATE_CUSTOMER", "Customer identity already exists", 409);
-    return tx.customer.create({ data: normalized });
+    return tx.customer.create({ data: { ...normalized, identifier: await nextTransportIdentifier(tx, "customer") } });
   },
   async create(data: CustomerInput) {
     try {
@@ -123,10 +124,10 @@ export const customerService = {
             vehicle: {
               include: {
                 shipmentCases: {
-                  where: { shipmentCase: { lifecycle: "OPEN" } },
-                  include: { shipmentCase: { include: { clearanceProcess: { select: { id: true, completedAt: true } } } } },
+                  where: { lifecycle: "OPEN" },
+                  include: { clearanceProcess: { select: { id: true, identifier: true, completedAt: true } } },
                   take: 1,
-                  orderBy: { assignedAt: "desc" },
+                  orderBy: { createdAt: "desc" },
                 },
               },
             },
@@ -141,6 +142,7 @@ export const customerService = {
     const where: Prisma.CustomerWhereInput = { ...(q
       ? {
           OR: [
+            { identifier: { contains: q, mode: "insensitive" } },
             {
               displayName: {
                 contains: q,

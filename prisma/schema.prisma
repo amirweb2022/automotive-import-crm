@@ -13,34 +13,34 @@ enum EmployeeRole {
 }
 
 model Employee {
-  id           String            @id @default(uuid()) @db.Uuid
-  fullName     String            @map("full_name") @db.VarChar(160)
-  username     String            @unique @db.VarChar(80)
-  passwordHash String            @map("password_hash") @db.Text
-  role         EmployeeRole      @default(EMPLOYEE)
-  isActive     Boolean           @default(true) @map("is_active")
-  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
-  lastLoginAt  DateTime?         @map("last_login_at") @db.Timestamptz(3)
-  sessions     EmployeeSession[]
-  statusChanges ShipmentStatusHistory[]
-  voyageAssignments SeaVoyageCaseAssignment[]
-  tripAssignments CarrierTripCaseAssignment[]
-  shipmentCaseMemberships ShipmentCaseVehicle[]
-  createdCustomerRelationships VehicleCustomerRelationship[] @relation("CustomerRelationshipCreator")
-  assignedClearanceProcesses ClearanceProcess[] @relation("ClearanceAssignee")
-  clearanceStepCompletions ClearanceStepProgress[] @relation("ClearanceStepCompleter")
-  clearanceHistory ClearanceHistory[]
-  createdHandovers DocumentHandover[]
-  responsibilityChanges ClearanceResponsibilityHistory[]
-  etaChanges ShipmentEtaHistory[]
-  parkingChanges ShipmentParkingHistory[]
-  closedShipmentCases ShipmentCase[] @relation("ShipmentCaseCloser")
-  vehicleImportBatches VehicleImportBatch[]
-  createdCosts VehicleCost[] @relation("CostCreator")
-  costPayments CostPayment[] @relation("CostPaymentCreator")
-  costHistory CostHistory[] @relation("CostHistoryActor")
-  recordDeletions RecordDeletion[]
+  id                           String                           @id @default(uuid()) @db.Uuid
+  fullName                     String                           @map("full_name") @db.VarChar(160)
+  username                     String                           @unique @db.VarChar(80)
+  passwordHash                 String                           @map("password_hash") @db.Text
+  role                         EmployeeRole                     @default(EMPLOYEE)
+  isActive                     Boolean                          @default(true) @map("is_active")
+  createdAt                    DateTime                         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                    DateTime                         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  lastLoginAt                  DateTime?                        @map("last_login_at") @db.Timestamptz(3)
+  sessions                     EmployeeSession[]
+  statusChanges                ShipmentStatusHistory[]
+  voyageAssignments            SeaVoyageCaseAssignment[]
+  tripAssignments              CarrierTripCaseAssignment[]
+  assignedShipmentCases        ShipmentCase[]                   @relation("ShipmentCaseVehicleAssigner")
+  createdCustomerRelationships VehicleCustomerRelationship[]    @relation("CustomerRelationshipCreator")
+  assignedClearanceProcesses   ClearanceProcess[]               @relation("ClearanceAssignee")
+  clearanceStepCompletions     ClearanceStepProgress[]          @relation("ClearanceStepCompleter")
+  clearanceHistory             ClearanceHistory[]
+  createdHandovers             DocumentHandover[]
+  responsibilityChanges        ClearanceResponsibilityHistory[]
+  etaChanges                   ShipmentEtaHistory[]
+  parkingChanges               ShipmentParkingHistory[]
+  closedShipmentCases          ShipmentCase[]                   @relation("ShipmentCaseCloser")
+  vehicleImportBatches         VehicleImportBatch[]
+  createdCosts                 VehicleCost[]                    @relation("CostCreator")
+  costPayments                 CostPayment[]                    @relation("CostPaymentCreator")
+  costHistory                  CostHistory[]                    @relation("CostHistoryActor")
+  recordDeletions              RecordDeletion[]
 
   @@map("employees")
 }
@@ -53,6 +53,7 @@ model RecordDeletion {
   snapshot   Json
   occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
   actor      Employee @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
   @@index([entityType, entityId, occurredAt], map: "record_deletions_entity_time_idx")
   @@index([actorId, occurredAt], map: "record_deletions_actor_time_idx")
   @@map("record_deletions")
@@ -61,6 +62,7 @@ model RecordDeletion {
 model IdentifierCounter {
   scope String @id @db.VarChar(32)
   value BigInt @default(0)
+
   @@map("identifier_counters")
 }
 
@@ -78,33 +80,34 @@ model EmployeeSession {
 }
 
 model LoginAttempt {
-  key         String   @id @db.VarChar(64)
-  failures    Int      @default(0)
-  windowStart DateTime @map("window_start") @db.Timestamptz(3)
+  key          String    @id @db.VarChar(64)
+  failures     Int       @default(0)
+  windowStart  DateTime  @map("window_start") @db.Timestamptz(3)
   blockedUntil DateTime? @map("blocked_until") @db.Timestamptz(3)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("login_attempts")
 }
 
 model Vehicle {
-  id          String   @id @default(cuid())
-  vin         String   @db.VarChar(17)
-  manufacturer String? @db.VarChar(100)
-  model       String?  @db.VarChar(100)
-  modelYear   Int?     @map("model_year")
-  exteriorColor String? @map("exterior_color") @db.VarChar(60)
-  notes       String?  @db.Text
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
-  shipmentCases ShipmentCaseVehicle[]
+  id                    String                        @id @default(cuid())
+  identifier            String                        @unique @db.VarChar(32)
+  vin                   String                        @db.VarChar(17)
+  manufacturer          String?                       @db.VarChar(100)
+  model                 String?                       @db.VarChar(100)
+  modelYear             Int?                          @map("model_year")
+  exteriorColor         String?                       @map("exterior_color") @db.VarChar(60)
+  notes                 String?                       @db.Text
+  createdAt             DateTime                      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime                      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  shipmentCases         ShipmentCase[]
   customerRelationships VehicleCustomerRelationship[]
-  importRows VehicleImportRow[]
-  costs VehicleCost[]
-  smsEvents SmsEvent[]
+  importRows            VehicleImportRow[]
+  costs                 VehicleCost[]
+  smsEvents             SmsEvent[]
 
-    @@index([manufacturer, model])
-    @@index([vin])
+  @@index([manufacturer, model])
+  @@index([vin])
   @@map("vehicles")
 }
 
@@ -129,105 +132,112 @@ enum VehicleImportOutcome {
 }
 
 model VehicleImportBatch {
-  id             String @id @default(cuid())
-  filename       String @db.VarChar(255)
-  uploadedById   String @map("uploaded_by_id") @db.Uuid
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  confirmedAt    DateTime? @map("confirmed_at") @db.Timestamptz(3)
-  processingStartedAt DateTime? @map("processing_started_at") @db.Timestamptz(3)
-  totalRows      Int @map("total_rows")
-  importedRows   Int @default(0) @map("imported_rows")
-  rejectedRows   Int @default(0) @map("rejected_rows")
-  status         VehicleImportBatchStatus @default(PREVIEWED)
-  previewTokenHash String? @unique @map("preview_token_hash") @db.Char(64)
-  uploadedBy     Employee @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
-  rows           VehicleImportRow[]
+  id                  String                   @id @default(cuid())
+  filename            String                   @db.VarChar(255)
+  uploadedById        String                   @map("uploaded_by_id") @db.Uuid
+  createdAt           DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  confirmedAt         DateTime?                @map("confirmed_at") @db.Timestamptz(3)
+  processingStartedAt DateTime?                @map("processing_started_at") @db.Timestamptz(3)
+  totalRows           Int                      @map("total_rows")
+  importedRows        Int                      @default(0) @map("imported_rows")
+  rejectedRows        Int                      @default(0) @map("rejected_rows")
+  status              VehicleImportBatchStatus @default(PREVIEWED)
+  previewTokenHash    String?                  @unique @map("preview_token_hash") @db.Char(64)
+  uploadedBy          Employee                 @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  rows                VehicleImportRow[]
+
   @@index([createdAt])
   @@map("vehicle_import_batches")
 }
 
 model VehicleImportRow {
-  id             String @id @default(cuid())
-  batchId        String @map("batch_id")
-  excelRowNumber Int @map("excel_row_number")
-  vin            String? @db.VarChar(17)
-  vehicleData    Json? @map("vehicle_data")
+  id             String                      @id @default(cuid())
+  batchId        String                      @map("batch_id")
+  excelRowNumber Int                         @map("excel_row_number")
+  vin            String?                     @db.VarChar(17)
+  vehicleData    Json?                       @map("vehicle_data")
   classification VehicleImportClassification
-  outcome        VehicleImportOutcome @default(PENDING)
+  outcome        VehicleImportOutcome        @default(PENDING)
   errors         Json?
-  vehicleId      String? @map("vehicle_id")
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  batch          VehicleImportBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
-  vehicle        Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  vehicleId      String?                     @map("vehicle_id")
+  createdAt      DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
+  batch          VehicleImportBatch          @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  vehicle        Vehicle?                    @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+
   @@unique([batchId, excelRowNumber])
   @@index([batchId, classification])
   @@map("vehicle_import_rows")
 }
 
 model CostCategory {
-  id String @id @default(cuid())
-  name String @unique @db.VarChar(120)
-  isActive Boolean @default(true) @map("is_active")
-  sortOrder Int @default(0) @map("sort_order")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
-  costs VehicleCost[]
+  id        String        @id @default(cuid())
+  name      String        @unique @db.VarChar(120)
+  isActive  Boolean       @default(true) @map("is_active")
+  sortOrder Int           @default(0) @map("sort_order")
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  costs     VehicleCost[]
+
   @@index([isActive, sortOrder])
   @@map("cost_categories")
 }
 
 model VehicleCost {
-  id String @id @default(cuid())
-  vehicleId String @map("vehicle_id")
-  categoryId String @map("category_id")
-  description String @db.VarChar(500)
-  amount Decimal @db.Decimal(20, 4)
-  currency String @db.VarChar(3)
-  incurredAt DateTime @map("incurred_at") @db.Date
-  notes String? @db.Text
-  creationIdempotencyKey String? @unique @map("creation_idempotency_key") @db.VarChar(100)
-  creationPayloadHash String? @map("creation_payload_hash") @db.Char(64)
-  createdById String @map("created_by_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
-  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
-  category CostCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  createdBy Employee @relation("CostCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  payments CostPayment[]
-  history CostHistory[]
+  id                     String        @id @default(cuid())
+  identifier             String        @unique @db.VarChar(32)
+  vehicleId              String        @map("vehicle_id")
+  categoryId             String        @map("category_id")
+  description            String        @db.VarChar(500)
+  amount                 Decimal       @db.Decimal(20, 4)
+  currency               String        @db.VarChar(3)
+  incurredAt             DateTime      @map("incurred_at") @db.Date
+  notes                  String?       @db.Text
+  creationIdempotencyKey String?       @unique @map("creation_idempotency_key") @db.VarChar(100)
+  creationPayloadHash    String?       @map("creation_payload_hash") @db.Char(64)
+  createdById            String        @map("created_by_id") @db.Uuid
+  createdAt              DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  vehicle                Vehicle       @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  category               CostCategory  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  createdBy              Employee      @relation("CostCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  payments               CostPayment[]
+  history                CostHistory[]
+
   @@index([vehicleId, incurredAt])
   @@map("vehicle_costs")
 }
 
 model CostPayment {
-  id String @id @default(cuid())
-  vehicleCostId String @map("vehicle_cost_id")
-  amount Decimal @db.Decimal(20, 4)
-  paidAt DateTime @map("paid_at") @db.Date
-  reference String? @db.VarChar(160)
-  notes String? @db.Text
-  idempotencyKey String @map("idempotency_key") @db.VarChar(100)
-  payloadHash String @map("payload_hash") @db.Char(64)
-  createdById String @map("created_by_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  cost VehicleCost @relation(fields: [vehicleCostId], references: [id], onDelete: Restrict)
-  createdBy Employee @relation("CostPaymentCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  id             String      @id @default(cuid())
+  vehicleCostId  String      @map("vehicle_cost_id")
+  amount         Decimal     @db.Decimal(20, 4)
+  paidAt         DateTime    @map("paid_at") @db.Date
+  reference      String?     @db.VarChar(160)
+  notes          String?     @db.Text
+  idempotencyKey String      @map("idempotency_key") @db.VarChar(100)
+  payloadHash    String      @map("payload_hash") @db.Char(64)
+  createdById    String      @map("created_by_id") @db.Uuid
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  cost           VehicleCost @relation(fields: [vehicleCostId], references: [id], onDelete: Restrict)
+  createdBy      Employee    @relation("CostPaymentCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
   @@unique([vehicleCostId, idempotencyKey])
   @@index([vehicleCostId, paidAt])
   @@map("cost_payments")
 }
 
 model CostHistory {
-  id String @id @default(cuid())
-  vehicleCostId String @map("vehicle_cost_id")
-  actorId String @map("actor_id") @db.Uuid
-  action String @db.VarChar(40)
-  reason String @db.VarChar(1000)
-  before Json? @map("before_data")
-  after Json? @map("after_data")
-  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
-  cost VehicleCost @relation(fields: [vehicleCostId], references: [id], onDelete: Restrict)
-  actor Employee @relation("CostHistoryActor", fields: [actorId], references: [id], onDelete: Restrict)
+  id            String      @id @default(cuid())
+  vehicleCostId String      @map("vehicle_cost_id")
+  actorId       String      @map("actor_id") @db.Uuid
+  action        String      @db.VarChar(40)
+  reason        String      @db.VarChar(1000)
+  before        Json?       @map("before_data")
+  after         Json?       @map("after_data")
+  occurredAt    DateTime    @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  cost          VehicleCost @relation(fields: [vehicleCostId], references: [id], onDelete: Restrict)
+  actor         Employee    @relation("CostHistoryActor", fields: [actorId], references: [id], onDelete: Restrict)
+
   @@index([vehicleCostId, occurredAt])
   @@map("cost_history")
 }
@@ -236,10 +246,12 @@ enum ShipmentLifecycle {
   OPEN
   CLOSED
 }
+
 enum ClearanceResponsibility {
   CUSTOMER
   COMPANY
 }
+
 enum ShipmentStatus {
   RECEIVED_IN_DUBAI
   LOADED_ON_VESSEL
@@ -251,105 +263,107 @@ enum ShipmentStatus {
   IN_CLEARANCE
   CLEARED
 }
+
 enum TransportMode {
   SEA
   ROAD
 }
 
 model ShipmentCase {
-  id String @id @default(cuid())
-  lifecycle ShipmentLifecycle @default(OPEN)
-  status ShipmentStatus @default(RECEIVED_IN_DUBAI)
-  estimatedArrivalAt DateTime? @map("estimated_arrival_at") @db.Date
-  clearanceResponsibility ClearanceResponsibility? @map("clearance_responsibility")
-  closedAt DateTime? @map("closed_at") @db.Timestamptz(3)
-  closedById String? @map("closed_by_id") @db.Uuid
-  closureReason String? @map("closure_reason") @db.VarChar(1000)
-  notes String? @db.Text
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
-  vehicles ShipmentCaseVehicle[]
-  transportLegs TransportLeg[]
-  statusHistory ShipmentStatusHistory[]
-  seaAssignments SeaVoyageCaseAssignment[]
-  roadAssignments CarrierTripCaseAssignment[]
-  clearanceProcess ClearanceProcess?
-  closedBy Employee? @relation("ShipmentCaseCloser", fields: [closedById], references: [id], onDelete: Restrict)
-  handovers DocumentHandover[]
+  id                             String                           @id @default(cuid())
+  identifier                     String                           @unique @db.VarChar(32)
+  vehicleId                      String                           @map("vehicle_id")
+  vehicleAssignedAt              DateTime                         @default(now()) @map("vehicle_assigned_at") @db.Timestamptz(3)
+  vehicleAssignedById            String?                          @map("vehicle_assigned_by_id") @db.Uuid
+  splitFromCaseId                String?                          @map("split_from_case_id")
+  lifecycle                      ShipmentLifecycle                @default(OPEN)
+  status                         ShipmentStatus                   @default(RECEIVED_IN_DUBAI)
+  estimatedArrivalAt             DateTime?                        @map("estimated_arrival_at") @db.Date
+  clearanceResponsibility        ClearanceResponsibility?         @map("clearance_responsibility")
+  closedAt                       DateTime?                        @map("closed_at") @db.Timestamptz(3)
+  closedById                     String?                          @map("closed_by_id") @db.Uuid
+  closureReason                  String?                          @map("closure_reason") @db.VarChar(1000)
+  notes                          String?                          @db.Text
+  createdAt                      DateTime                         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                      DateTime                         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  vehicle                        Vehicle                          @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  vehicleAssignedBy              Employee?                        @relation("ShipmentCaseVehicleAssigner", fields: [vehicleAssignedById], references: [id], onDelete: Restrict)
+  splitFromCase                  ShipmentCase?                    @relation("ShipmentCaseSplit", fields: [splitFromCaseId], references: [id], onDelete: Restrict)
+  splitCases                     ShipmentCase[]                   @relation("ShipmentCaseSplit")
+  transportLegs                  TransportLeg[]
+  statusHistory                  ShipmentStatusHistory[]
+  seaAssignments                 SeaVoyageCaseAssignment[]
+  roadAssignments                CarrierTripCaseAssignment[]
+  clearanceProcess               ClearanceProcess?
+  closedBy                       Employee?                        @relation("ShipmentCaseCloser", fields: [closedById], references: [id], onDelete: Restrict)
+  handovers                      DocumentHandover[]
   clearanceResponsibilityHistory ClearanceResponsibilityHistory[]
-  etaHistory ShipmentEtaHistory[]
-  parkingHistory ShipmentParkingHistory[]
-  smsEvents SmsEvent[]
+  etaHistory                     ShipmentEtaHistory[]
+  parkingHistory                 ShipmentParkingHistory[]
+  smsEvents                      SmsEvent[]
+
+  @@index([vehicleId, lifecycle])
+  @@index([splitFromCaseId])
   @@map("shipment_cases")
 }
 
-model ShipmentCaseVehicle {
-  id String @id @default(cuid())
-  shipmentCaseId String @map("shipment_case_id")
-  vehicleId String @map("vehicle_id")
-  actorId String? @map("actor_id") @db.Uuid
-  assignedAt DateTime @default(now()) @map("assigned_at") @db.Timestamptz(3)
-  shipmentCase ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
-  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
-  actor Employee? @relation(fields: [actorId], references: [id], onDelete: Restrict)
-  @@unique([shipmentCaseId, vehicleId])
-  @@index([vehicleId, shipmentCaseId])
-  @@map("shipment_case_vehicles")
-}
-
 model DocumentHandover {
-  id String @id @default(cuid())
-  shipmentCaseId String @map("shipment_case_id")
-  recipientName String @map("recipient_name") @db.VarChar(160)
-  handedOverAt DateTime @map("handed_over_at") @db.Date
-  notes String? @db.VarChar(1000)
-  createdById String @map("created_by_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  shipmentCase ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
-  createdBy Employee @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  id             String       @id @default(cuid())
+  shipmentCaseId String       @map("shipment_case_id")
+  recipientName  String       @map("recipient_name") @db.VarChar(160)
+  handedOverAt   DateTime     @map("handed_over_at") @db.Date
+  notes          String?      @db.VarChar(1000)
+  createdById    String       @map("created_by_id") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  shipmentCase   ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
+  createdBy      Employee     @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
   @@unique([shipmentCaseId])
   @@index([handedOverAt])
   @@map("document_handovers")
 }
 
 model ClearanceResponsibilityHistory {
-  id String @id @default(cuid())
-  shipmentCaseId String @map("shipment_case_id")
-  previousValue ClearanceResponsibility? @map("previous_value")
-  newValue ClearanceResponsibility @map("new_value")
-  reason String @db.VarChar(1000)
-  actorId String @map("actor_id") @db.Uuid
-  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
-  shipmentCase ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
-  actor Employee @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  id             String                   @id @default(cuid())
+  shipmentCaseId String                   @map("shipment_case_id")
+  previousValue  ClearanceResponsibility? @map("previous_value")
+  newValue       ClearanceResponsibility  @map("new_value")
+  reason         String                   @db.VarChar(1000)
+  actorId        String                   @map("actor_id") @db.Uuid
+  occurredAt     DateTime                 @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  shipmentCase   ShipmentCase             @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
+  actor          Employee                 @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
   @@index([shipmentCaseId, occurredAt])
   @@map("clearance_responsibility_history")
 }
 
 model ShipmentEtaHistory {
-  id String @id @default(cuid())
-  shipmentCaseId String @map("shipment_case_id")
-  previousValue DateTime? @map("previous_value") @db.Date
-  newValue DateTime @map("new_value") @db.Date
-  reason String? @db.VarChar(1000)
-  actorId String @map("actor_id") @db.Uuid
-  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
-  shipmentCase ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
-  actor Employee @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  id             String       @id @default(cuid())
+  shipmentCaseId String       @map("shipment_case_id")
+  previousValue  DateTime?    @map("previous_value") @db.Date
+  newValue       DateTime     @map("new_value") @db.Date
+  reason         String?      @db.VarChar(1000)
+  actorId        String       @map("actor_id") @db.Uuid
+  occurredAt     DateTime     @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  shipmentCase   ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
+  actor          Employee     @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
   @@index([shipmentCaseId, occurredAt])
   @@map("shipment_eta_history")
 }
 
 model ShipmentParkingHistory {
-  id String @id @default(cuid())
-  shipmentCaseId String @map("shipment_case_id")
-  previousValue String? @map("previous_value") @db.VarChar(500)
-  newValue String @map("new_value") @db.VarChar(500)
-  reason String? @db.VarChar(1000)
-  actorId String @map("actor_id") @db.Uuid
-  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
-  shipmentCase ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
-  actor Employee @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  id             String       @id @default(cuid())
+  shipmentCaseId String       @map("shipment_case_id")
+  previousValue  String?      @map("previous_value") @db.VarChar(500)
+  newValue       String       @map("new_value") @db.VarChar(500)
+  reason         String?      @db.VarChar(1000)
+  actorId        String       @map("actor_id") @db.Uuid
+  occurredAt     DateTime     @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  shipmentCase   ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
+  actor          Employee     @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
   @@index([shipmentCaseId, occurredAt])
   @@map("shipment_parking_history")
 }
@@ -360,52 +374,56 @@ enum CustomerType {
 }
 
 model Customer {
-  id String @id @default(cuid())
-  type CustomerType
-  displayName String @map("display_name") @db.VarChar(200)
-  phone String @db.VarChar(30)
-  alternatePhone String? @map("alternate_phone") @db.VarChar(30)
-  nationalId String? @map("national_id") @db.VarChar(40)
-  registrationNumber String? @map("registration_number") @db.VarChar(40)
-  contactPerson String? @map("contact_person") @db.VarChar(160)
-  notes String? @db.Text
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
-  relationships VehicleCustomerRelationship[]
-  smsEvents SmsEvent[]
+  id                 String                        @id @default(cuid())
+  identifier         String                        @unique @db.VarChar(32)
+  type               CustomerType
+  displayName        String                        @map("display_name") @db.VarChar(200)
+  phone              String                        @db.VarChar(30)
+  alternatePhone     String?                       @map("alternate_phone") @db.VarChar(30)
+  nationalId         String?                       @map("national_id") @db.VarChar(40)
+  registrationNumber String?                       @map("registration_number") @db.VarChar(40)
+  contactPerson      String?                       @map("contact_person") @db.VarChar(160)
+  notes              String?                       @db.Text
+  createdAt          DateTime                      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime                      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  relationships      VehicleCustomerRelationship[]
+  smsEvents          SmsEvent[]
+
   @@index([displayName])
   @@index([phone])
   @@map("customers")
 }
 
 model VehicleCustomerRelationship {
-  id String @id @default(cuid())
-  vehicleId String @map("vehicle_id")
-  customerId String @map("customer_id")
-  startedAt DateTime @default(now()) @map("started_at") @db.Timestamptz(3)
-  endedAt DateTime? @map("ended_at") @db.Timestamptz(3)
-  changeReason String? @map("change_reason") @db.VarChar(1000)
-  createdById String @map("created_by_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
-  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  createdBy Employee @relation("CustomerRelationshipCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  id           String    @id @default(cuid())
+  vehicleId    String    @map("vehicle_id")
+  customerId   String    @map("customer_id")
+  startedAt    DateTime  @default(now()) @map("started_at") @db.Timestamptz(3)
+  endedAt      DateTime? @map("ended_at") @db.Timestamptz(3)
+  changeReason String?   @map("change_reason") @db.VarChar(1000)
+  createdById  String    @map("created_by_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  vehicle      Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  customer     Customer  @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  createdBy    Employee  @relation("CustomerRelationshipCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
   @@index([vehicleId, startedAt])
   @@index([customerId, endedAt])
   @@map("vehicle_customer_relationships")
 }
 
 model ShipmentStatusHistory {
-  id String @id @default(cuid())
-  shipmentCaseId String @map("shipment_case_id")
-  fromStatus ShipmentStatus? @map("from_status")
-  toStatus ShipmentStatus @map("to_status")
-  actorId String @map("actor_id") @db.Uuid
-  reason String? @db.VarChar(1000)
-  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
-  shipmentCase ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
-  actor Employee @relation(fields: [actorId], references: [id], onDelete: Restrict)
-  smsEvents SmsEvent[]
+  id             String          @id @default(cuid())
+  shipmentCaseId String          @map("shipment_case_id")
+  fromStatus     ShipmentStatus? @map("from_status")
+  toStatus       ShipmentStatus  @map("to_status")
+  actorId        String          @map("actor_id") @db.Uuid
+  reason         String?         @db.VarChar(1000)
+  occurredAt     DateTime        @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  shipmentCase   ShipmentCase    @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
+  actor          Employee        @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  smsEvents      SmsEvent[]
+
   @@index([shipmentCaseId, occurredAt])
   @@map("shipment_status_history")
 }
@@ -416,223 +434,239 @@ enum SmsEventStatus {
   FAILED
   SENT
 }
+
 model SmsTemplate {
-  id String @id @default(cuid())
+  id        String         @id @default(cuid())
   eventType ShipmentStatus @map("event_type")
-  name String @db.VarChar(160)
-  body String @db.VarChar(1000)
-  isActive Boolean @default(false) @map("is_active")
-  version Int @default(1)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  name      String         @db.VarChar(160)
+  body      String         @db.VarChar(1000)
+  isActive  Boolean        @default(false) @map("is_active")
+  version   Int            @default(1)
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
   @@unique([eventType, version])
   @@index([eventType, isActive])
   @@map("sms_templates")
 }
+
 model SmsEvent {
-  id String @id @default(cuid())
-  shipmentCaseId String @map("shipment_case_id")
-  vehicleId String @map("vehicle_id")
-  customerId String? @map("customer_id")
-  statusHistoryId String? @map("status_history_id")
-  eventType ShipmentStatus @map("event_type")
-  recipientPhone String? @map("recipient_phone") @db.VarChar(40)
-  renderedMessage String? @map("rendered_message") @db.VarChar(1000)
-  templateVersion Int? @map("template_version")
-  status SmsEventStatus @default(PENDING)
-  skipReason String? @map("skip_reason") @db.VarChar(500)
-  failureReason String? @map("failure_reason") @db.VarChar(1000)
-  idempotencyKey String @unique @map("idempotency_key") @db.VarChar(180)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
-  shipmentCase ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
-  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
-  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  statusHistory ShipmentStatusHistory? @relation(fields: [statusHistoryId], references: [id], onDelete: Restrict)
-  attempts SmsAttempt[]
+  id              String                 @id @default(cuid())
+  shipmentCaseId  String                 @map("shipment_case_id")
+  vehicleId       String                 @map("vehicle_id")
+  customerId      String?                @map("customer_id")
+  statusHistoryId String?                @map("status_history_id")
+  eventType       ShipmentStatus         @map("event_type")
+  recipientPhone  String?                @map("recipient_phone") @db.VarChar(40)
+  renderedMessage String?                @map("rendered_message") @db.VarChar(1000)
+  templateVersion Int?                   @map("template_version")
+  status          SmsEventStatus         @default(PENDING)
+  skipReason      String?                @map("skip_reason") @db.VarChar(500)
+  failureReason   String?                @map("failure_reason") @db.VarChar(1000)
+  idempotencyKey  String                 @unique @map("idempotency_key") @db.VarChar(180)
+  createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+  shipmentCase    ShipmentCase           @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
+  vehicle         Vehicle                @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  customer        Customer?              @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  statusHistory   ShipmentStatusHistory? @relation(fields: [statusHistoryId], references: [id], onDelete: Restrict)
+  attempts        SmsAttempt[]
+
   @@unique([statusHistoryId, eventType, vehicleId])
   @@index([createdAt])
   @@index([status, createdAt])
   @@index([eventType, createdAt])
   @@map("sms_events")
 }
+
 model SmsAttempt {
-  id String @id @default(cuid())
-  smsEventId String @map("sms_event_id")
-  providerName String? @map("provider_name") @db.VarChar(120)
-  status String @db.VarChar(40)
-  errorMessage String? @map("error_message") @db.VarChar(1000)
-  attemptedAt DateTime @default(now()) @map("attempted_at") @db.Timestamptz(3)
-  smsEvent SmsEvent @relation(fields: [smsEventId], references: [id], onDelete: Restrict)
+  id           String   @id @default(cuid())
+  smsEventId   String   @map("sms_event_id")
+  providerName String?  @map("provider_name") @db.VarChar(120)
+  status       String   @db.VarChar(40)
+  errorMessage String?  @map("error_message") @db.VarChar(1000)
+  attemptedAt  DateTime @default(now()) @map("attempted_at") @db.Timestamptz(3)
+  smsEvent     SmsEvent @relation(fields: [smsEventId], references: [id], onDelete: Restrict)
+
   @@index([smsEventId, attemptedAt])
   @@map("sms_attempts")
 }
 
 model ClearanceStepDefinition {
-  id          String   @id @default(cuid())
-  name        String   @db.VarChar(160)
-  description String?  @db.Text
-  sortOrder   Int      @map("sort_order")
-  isRequired  Boolean  @default(true) @map("is_required")
-  isActive    Boolean  @default(true) @map("is_active")
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id          String                  @id @default(cuid())
+  name        String                  @db.VarChar(160)
+  description String?                 @db.Text
+  sortOrder   Int                     @map("sort_order")
+  isRequired  Boolean                 @default(true) @map("is_required")
+  isActive    Boolean                 @default(true) @map("is_active")
+  createdAt   DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
   progress    ClearanceStepProgress[]
+
   @@index([isActive, sortOrder])
   @@map("clearance_step_definitions")
 }
 
 model ClearanceProcess {
-  id                 String    @id @default(cuid())
-  shipmentCaseId     String    @unique @map("shipment_case_id")
-  assignedEmployeeId String?   @map("assigned_employee_id") @db.Uuid
-  startedAt          DateTime  @default(now()) @map("started_at") @db.Timestamptz(3)
-  completedAt        DateTime? @map("completed_at") @db.Timestamptz(3)
-  notes              String?   @db.Text
-  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
-  shipmentCase       ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
-  assignedEmployee  Employee? @relation("ClearanceAssignee", fields: [assignedEmployeeId], references: [id], onDelete: Restrict)
+  id                 String                  @id @default(cuid())
+  identifier         String                  @unique @db.VarChar(32)
+  shipmentCaseId     String                  @unique @map("shipment_case_id")
+  assignedEmployeeId String?                 @map("assigned_employee_id") @db.Uuid
+  startedAt          DateTime                @default(now()) @map("started_at") @db.Timestamptz(3)
+  completedAt        DateTime?               @map("completed_at") @db.Timestamptz(3)
+  notes              String?                 @db.Text
+  createdAt          DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
+  shipmentCase       ShipmentCase            @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
+  assignedEmployee   Employee?               @relation("ClearanceAssignee", fields: [assignedEmployeeId], references: [id], onDelete: Restrict)
   steps              ClearanceStepProgress[]
   history            ClearanceHistory[]
+
   @@index([assignedEmployeeId, completedAt])
   @@map("clearance_processes")
 }
 
 model ClearanceStepProgress {
-  id                 String    @id @default(cuid())
-  clearanceProcessId String    @map("clearance_process_id")
-  stepDefinitionId   String    @map("step_definition_id")
-  name               String   @db.VarChar(160)
-  description        String?  @db.Text
-  sortOrder          Int      @map("sort_order")
-  isRequired         Boolean  @map("is_required")
-  startedAt          DateTime? @map("started_at") @db.Timestamptz(3)
-  completedAt        DateTime? @map("completed_at") @db.Timestamptz(3)
-  completedById      String?   @map("completed_by_id") @db.Uuid
-  notes              String?   @db.Text
-  process            ClearanceProcess @relation(fields: [clearanceProcessId], references: [id], onDelete: Restrict)
+  id                 String                  @id @default(cuid())
+  clearanceProcessId String                  @map("clearance_process_id")
+  stepDefinitionId   String                  @map("step_definition_id")
+  name               String                  @db.VarChar(160)
+  description        String?                 @db.Text
+  sortOrder          Int                     @map("sort_order")
+  isRequired         Boolean                 @map("is_required")
+  startedAt          DateTime?               @map("started_at") @db.Timestamptz(3)
+  completedAt        DateTime?               @map("completed_at") @db.Timestamptz(3)
+  completedById      String?                 @map("completed_by_id") @db.Uuid
+  notes              String?                 @db.Text
+  process            ClearanceProcess        @relation(fields: [clearanceProcessId], references: [id], onDelete: Restrict)
   definition         ClearanceStepDefinition @relation(fields: [stepDefinitionId], references: [id], onDelete: Restrict)
-  completedBy        Employee? @relation("ClearanceStepCompleter", fields: [completedById], references: [id], onDelete: Restrict)
+  completedBy        Employee?               @relation("ClearanceStepCompleter", fields: [completedById], references: [id], onDelete: Restrict)
+
   @@unique([clearanceProcessId, stepDefinitionId])
   @@index([clearanceProcessId, sortOrder])
   @@map("clearance_step_progress")
 }
 
 model ClearanceHistory {
-  id                 String   @id @default(cuid())
-  clearanceProcessId String   @map("clearance_process_id")
-  actorId            String   @map("actor_id") @db.Uuid
-  action             String   @db.VarChar(60)
-  stepProgressId     String?  @map("step_progress_id")
+  id                 String           @id @default(cuid())
+  clearanceProcessId String           @map("clearance_process_id")
+  actorId            String           @map("actor_id") @db.Uuid
+  action             String           @db.VarChar(60)
+  stepProgressId     String?          @map("step_progress_id")
   details            Json?
-  occurredAt         DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  occurredAt         DateTime         @default(now()) @map("occurred_at") @db.Timestamptz(3)
   process            ClearanceProcess @relation(fields: [clearanceProcessId], references: [id], onDelete: Restrict)
-  actor              Employee @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  actor              Employee         @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
   @@index([clearanceProcessId, occurredAt])
   @@map("clearance_history")
 }
 
 model SeaVoyage {
-  id String @id @default(cuid())
-  identifier String @unique @db.VarChar(80)
-  vesselName String @map("vessel_name") @db.VarChar(160)
-  originPort String @default("Dubai") @map("origin_port") @db.VarChar(120)
-  destinationPort String @default("Bandar Lengeh") @map("destination_port") @db.VarChar(120)
-  estimatedDepartureAt DateTime @map("estimated_departure_at") @db.Date
-  actualDepartureAt DateTime? @map("actual_departure_at") @db.Date
-  estimatedArrivalAt DateTime @map("estimated_arrival_at") @db.Date
-  actualArrivalAt DateTime? @map("actual_arrival_at") @db.Date
-  notes String? @db.Text
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
-  assignments SeaVoyageCaseAssignment[]
+  id                   String                    @id @default(cuid())
+  identifier           String                    @unique @db.VarChar(80)
+  vesselName           String                    @map("vessel_name") @db.VarChar(160)
+  originPort           String                    @default("Dubai") @map("origin_port") @db.VarChar(120)
+  destinationPort      String                    @default("Bandar Lengeh") @map("destination_port") @db.VarChar(120)
+  estimatedDepartureAt DateTime                  @map("estimated_departure_at") @db.Date
+  actualDepartureAt    DateTime?                 @map("actual_departure_at") @db.Date
+  estimatedArrivalAt   DateTime                  @map("estimated_arrival_at") @db.Date
+  actualArrivalAt      DateTime?                 @map("actual_arrival_at") @db.Date
+  notes                String?                   @db.Text
+  createdAt            DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  assignments          SeaVoyageCaseAssignment[]
+
   @@map("sea_voyages")
 }
 
 model Carrier {
-  id String @id @default(cuid())
-  identifier String @unique @db.VarChar(80)
-  registrationPlate String @unique @map("registration_plate") @db.VarChar(40)
-  driverName String @map("driver_name") @db.VarChar(160)
-  driverPhone String? @map("driver_phone") @db.VarChar(40)
-  capacity Int
-  isActive Boolean @default(true) @map("is_active")
-  notes String? @db.Text
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
-  trips CarrierTrip[]
+  id                String        @id @default(cuid())
+  identifier        String        @unique @db.VarChar(80)
+  registrationPlate String        @unique @map("registration_plate") @db.VarChar(40)
+  driverName        String        @map("driver_name") @db.VarChar(160)
+  driverPhone       String?       @map("driver_phone") @db.VarChar(40)
+  capacity          Int
+  isActive          Boolean       @default(true) @map("is_active")
+  notes             String?       @db.Text
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  trips             CarrierTrip[]
+
   @@map("carriers")
 }
 
 model CarrierTrip {
-  id String @id @default(cuid())
-  carrierId String @map("carrier_id")
-  origin String @default("Bandar Lengeh") @db.VarChar(120)
-  destination String @db.VarChar(120)
-  plannedDepartureAt DateTime @map("planned_departure_at") @db.Date
-  actualDepartureAt DateTime? @map("actual_departure_at") @db.Date
-  estimatedArrivalAt DateTime @map("estimated_arrival_at") @db.Date
-  actualArrivalAt DateTime? @map("actual_arrival_at") @db.Date
-  parkingLocation String? @map("parking_location") @db.VarChar(500)
-  notes String? @db.Text
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
-  carrier Carrier @relation(fields: [carrierId], references: [id], onDelete: Restrict)
-  assignments CarrierTripCaseAssignment[]
+  id                 String                      @id @default(cuid())
+  identifier         String                      @unique @db.VarChar(32)
+  carrierId          String                      @map("carrier_id")
+  origin             String                      @default("Bandar Lengeh") @db.VarChar(120)
+  destination        String                      @db.VarChar(120)
+  plannedDepartureAt DateTime                    @map("planned_departure_at") @db.Date
+  actualDepartureAt  DateTime?                   @map("actual_departure_at") @db.Date
+  estimatedArrivalAt DateTime                    @map("estimated_arrival_at") @db.Date
+  actualArrivalAt    DateTime?                   @map("actual_arrival_at") @db.Date
+  parkingLocation    String?                     @map("parking_location") @db.VarChar(500)
+  notes              String?                     @db.Text
+  createdAt          DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  carrier            Carrier                     @relation(fields: [carrierId], references: [id], onDelete: Restrict)
+  assignments        CarrierTripCaseAssignment[]
+
   @@index([carrierId, actualDepartureAt])
   @@map("carrier_trips")
 }
 
 model TransportLeg {
-  id String @id @default(cuid())
-  shipmentCaseId String @map("shipment_case_id")
-  mode TransportMode
-  sequence Int
-  seaVoyageAssignmentId String? @unique @map("sea_voyage_assignment_id")
-  carrierTripAssignmentId String? @unique @map("carrier_trip_assignment_id")
-  startedAt DateTime? @map("started_at") @db.Timestamptz(3)
-  endedAt DateTime? @map("ended_at") @db.Timestamptz(3)
-  shipmentCase ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
-  seaAssignment SeaVoyageCaseAssignment? @relation(fields: [seaVoyageAssignmentId], references: [id], onDelete: Restrict)
-  roadAssignment CarrierTripCaseAssignment? @relation(fields: [carrierTripAssignmentId], references: [id], onDelete: Restrict)
+  id                      String                     @id @default(cuid())
+  shipmentCaseId          String                     @map("shipment_case_id")
+  mode                    TransportMode
+  sequence                Int
+  seaVoyageAssignmentId   String?                    @unique @map("sea_voyage_assignment_id")
+  carrierTripAssignmentId String?                    @unique @map("carrier_trip_assignment_id")
+  startedAt               DateTime?                  @map("started_at") @db.Timestamptz(3)
+  endedAt                 DateTime?                  @map("ended_at") @db.Timestamptz(3)
+  shipmentCase            ShipmentCase               @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
+  seaAssignment           SeaVoyageCaseAssignment?   @relation(fields: [seaVoyageAssignmentId], references: [id], onDelete: Restrict)
+  roadAssignment          CarrierTripCaseAssignment? @relation(fields: [carrierTripAssignmentId], references: [id], onDelete: Restrict)
+
   @@unique([shipmentCaseId, sequence])
   @@index([shipmentCaseId, endedAt])
   @@map("transport_legs")
 }
 
 model SeaVoyageCaseAssignment {
-  id String @id @default(cuid())
-  voyageId String @map("voyage_id")
-  shipmentCaseId String @map("shipment_case_id")
-  actorId String @map("actor_id") @db.Uuid
-  assignedAt DateTime @default(now()) @map("assigned_at") @db.Timestamptz(3)
-  removedAt DateTime? @map("removed_at") @db.Timestamptz(3)
-  voyage SeaVoyage @relation(fields: [voyageId], references: [id], onDelete: Restrict)
-  shipmentCase ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
-  actor Employee @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  id             String       @id @default(cuid())
+  voyageId       String       @map("voyage_id")
+  shipmentCaseId String       @map("shipment_case_id")
+  actorId        String       @map("actor_id") @db.Uuid
+  assignedAt     DateTime     @default(now()) @map("assigned_at") @db.Timestamptz(3)
+  removedAt      DateTime?    @map("removed_at") @db.Timestamptz(3)
+  voyage         SeaVoyage    @relation(fields: [voyageId], references: [id], onDelete: Restrict)
+  shipmentCase   ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
+  actor          Employee     @relation(fields: [actorId], references: [id], onDelete: Restrict)
 
   leg TransportLeg?
+
   @@index([voyageId, removedAt])
   @@index([shipmentCaseId, removedAt])
   @@map("sea_voyage_case_assignments")
 }
 
 model CarrierTripCaseAssignment {
-  id String @id @default(cuid())
-  tripId String @map("trip_id")
-  shipmentCaseId String @map("shipment_case_id")
-  actorId String @map("actor_id") @db.Uuid
-  assignedAt DateTime @default(now()) @map("assigned_at") @db.Timestamptz(3)
-  removedAt DateTime? @map("removed_at") @db.Timestamptz(3)
-  trip CarrierTrip @relation(fields: [tripId], references: [id], onDelete: Restrict)
-  shipmentCase ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
-  actor Employee @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  id             String       @id @default(cuid())
+  tripId         String       @map("trip_id")
+  shipmentCaseId String       @map("shipment_case_id")
+  actorId        String       @map("actor_id") @db.Uuid
+  assignedAt     DateTime     @default(now()) @map("assigned_at") @db.Timestamptz(3)
+  removedAt      DateTime?    @map("removed_at") @db.Timestamptz(3)
+  trip           CarrierTrip  @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  shipmentCase   ShipmentCase @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
+  actor          Employee     @relation(fields: [actorId], references: [id], onDelete: Restrict)
 
   leg TransportLeg?
+
   @@index([tripId, removedAt])
   @@index([shipmentCaseId, removedAt])
   @@map("carrier_trip_case_assignments")
 }
-
-

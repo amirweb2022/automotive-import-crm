@@ -1,4 +1,4 @@
-export const transportStatusLabels: Record<string, string> = {
+export const shipmentStatusLabels: Record<string, string> = {
   RECEIVED_IN_DUBAI: "دریافت‌شده در دبی",
   LOADED_ON_VESSEL: "بارگیری روی شناور",
   AT_SEA: "در مسیر دریایی",
@@ -8,9 +8,17 @@ export const transportStatusLabels: Record<string, string> = {
   ARRIVED_BEHIND_FENCE: "رسیده پشت فنس",
   IN_CLEARANCE: "در حال ترخیص",
   CLEARED: "ترخیص‌شده",
+};
+
+export const transportStatusLabels: Record<string, string> = {
+  ...shipmentStatusLabels,
   OPEN: "باز",
   CLOSED: "بسته",
 };
+
+export function shipmentStatusLabel(status: string): string {
+  return shipmentStatusLabels[status] ?? "وضعیت نامشخص";
+}
 
 export const destinationLabels: Record<string, string> = {
   Jolfa: "جلفا",

@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CaseMultiSelector } from "./case-multi-selector";
 
 const cases = [
-  { id: "case-1", vehicles: [{ vehicle: { vin: "001234", manufacturer: "Honda", model: "Accord" } }] },
-  { id: "case-2", vehicles: [{ vehicle: { vin: "001234", manufacturer: "Toyota", model: "Camry" } }] },
+  { id: "case-1", identifier: "SHP-000001", vehicle: { identifier: "VEH-000001", vin: "001234", manufacturer: "Honda", model: "Accord" } },
+  { id: "case-2", identifier: "SHP-000002", vehicle: { identifier: "VEH-000002", vin: "001234", manufacturer: "Toyota", model: "Camry" } },
 ];
 
 describe("CaseMultiSelector", () => {

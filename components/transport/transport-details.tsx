@@ -107,8 +107,8 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
       : `/api/shipment-cases/${data.id}`;
   const assignments: Assignment[] = ("assignments" in data ? data.assignments : []).filter((a) => !a.removedAt);
   const limit: number = isTripData(data) ? data.carrier.capacity : Infinity;
-  const assignedVehicleCount = assignments.reduce((sum, assignment) => sum + assignment.shipmentCase.vehicles.length, 0);
-  const selectedVehicleCount = selected.reduce((sum, item) => sum + item.vehicles.length, 0);
+  const assignedVehicleCount = assignments.length;
+  const selectedVehicleCount = selected.length;
   const left = limit - assignedVehicleCount;
   const departed = (isVoyageData(data) || isTripData(data)) && Boolean(data.actualDepartureAt);
 
@@ -184,7 +184,7 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
     ? `سفر دریایی ${data.identifier}`
     : isTripData(data)
       ? `سفر زمینی به ${destinationLabel(data.destination)}`
-      : isCaseData(data) ? `پرونده ${data.vehicles.map(({ vehicle }) => vehicle.vin).join("، ")}` : "پرونده حمل";
+      : isCaseData(data) ? `پرونده ${data.identifier} · ${data.vehicle.vin}` : "پرونده حمل";
 
   function submitVoyageMilestone(url: string, body: object, message: string) {
     const iso = toIso(moment);
@@ -378,7 +378,7 @@ type SearchBoxProps = {
 };
 
 function SearchBox({ query, setQuery, search, busy, matches, selected, setSelected, max = Infinity }: SearchBoxProps) {
-  const selectedVehicleCount = selected.reduce((sum, item) => sum + item.vehicles.length, 0);
+  const selectedVehicleCount = selected.length;
   return (
     <div className="grid gap-3 border-y border-slate-200 py-4">
       <h3 className="font-bold text-slate-900">جست‌وجو و انتخاب پرونده‌های حمل</h3>
@@ -396,10 +396,10 @@ function SearchBox({ query, setQuery, search, busy, matches, selected, setSelect
               <input
                 type="checkbox"
                 checked={selected.some(item => item.id === c.id)}
-                disabled={!selected.some(item => item.id === c.id) && selectedVehicleCount + c.vehicles.length > max}
+                disabled={!selected.some(item => item.id === c.id) && selectedVehicleCount + 1 > max}
                 onChange={(e) => setSelected(e.target.checked ? [...selected, c] : selected.filter((item) => item.id !== c.id))}
               />
-              {c.vehicles.map(({ vehicle }) => `${vehicle.vin} · ${vehicle.manufacturer ?? ""} ${vehicle.model ?? ""}`).join(" / ")} · {transportStatusLabels[c.status] ?? c.status}
+              <bdi>{c.identifier} · {c.vehicle.identifier} · {c.vehicle.vin}</bdi> · {c.vehicle.manufacturer ?? ""} {c.vehicle.model ?? ""} · {transportStatusLabels[c.status] ?? c.status}
             </label>
           </li>
         ))}
@@ -426,8 +426,8 @@ function Manifest({ assignments, canRemove, busy, onRemove }: ManifestProps) {
         <TableBody>
           {assignments.map((a) => (
             <TableRow key={a.id}>
-              <TableCell dir="ltr">{a.shipmentCase.vehicles.map(({ vehicle }) => vehicle.vin).join("، ")}</TableCell>
-              <TableCell>{a.shipmentCase.vehicles.map(({ vehicle }) => `${vehicle.manufacturer ?? ""} ${vehicle.model ?? ""}`.trim()).join("، ")}</TableCell>
+              <TableCell dir="ltr"><bdi>{a.shipmentCase.identifier} · {a.shipmentCase.vehicle.identifier} · {a.shipmentCase.vehicle.vin}</bdi></TableCell>
+              <TableCell>{a.shipmentCase.vehicle.manufacturer ?? ""} {a.shipmentCase.vehicle.model ?? ""}</TableCell>
               <TableCell><StatusBadge>{transportStatusLabels[a.shipmentCase.status] ?? a.shipmentCase.status}</StatusBadge></TableCell>
               <TableCell>
                 {canRemove && a.shipmentCase.status !== "LOADED_ON_VESSEL" && (
@@ -555,8 +555,8 @@ function CaseDetails({ data, busy, onTransition }: CaseDetailsProps) {
         </ol>
         <h2 className="text-lg font-bold text-slate-900">وضعیت و عملیات پرونده</h2>
         <p className="text-sm leading-7 text-slate-700">وضعیت فعلی: <strong>{transportStatusLabels[data.status] ?? data.status}</strong> · چرخه: {transportStatusLabels[data.lifecycle] ?? data.lifecycle}</p>
-        <h3 className="font-semibold">خودروهای این پرونده ({data.vehicles.length.toLocaleString("fa-IR")})</h3>
-        <ul className="grid gap-2">{data.vehicles.map(({ vehicle }) => <li key={vehicle.id}><Link className="font-semibold text-indigo-700 hover:underline" href={`/vehicles/${vehicle.id}`}><span dir="ltr">{vehicle.vin}</span> · {vehicle.manufacturer} {vehicle.model}</Link>{vehicle.customerRelationships?.[0] && <> · مشتری فعلی: <Link className="font-semibold text-indigo-700 hover:underline" href={`/customers/${vehicle.customerRelationships[0].customer.id}`}>{vehicle.customerRelationships[0].customer.displayName}</Link> · <span dir="ltr">{vehicle.customerRelationships[0].customer.phone}</span></>}</li>)}</ul>
+        <h3 className="font-semibold">خودروی این پرونده</h3>
+        <ul className="grid gap-2"><li><Link className="font-semibold text-indigo-700 hover:underline" href={`/vehicles/${data.vehicle.id}`}><bdi>{data.vehicle.identifier} · {data.vehicle.vin}</bdi> · {data.vehicle.manufacturer} {data.vehicle.model}</Link>{data.vehicle.customerRelationships?.[0] && <> · مشتری فعلی: <Link className="font-semibold text-indigo-700 hover:underline" href={`/customers/${data.vehicle.customerRelationships[0].customer.id}`}>{data.vehicle.customerRelationships[0].customer.displayName}</Link> · <span dir="ltr">{data.vehicle.customerRelationships[0].customer.phone}</span></>}</li></ul>
         {(allowed[data.status] ?? []).map((status) => (
           <Button key={status} disabled={busy} onClick={() => onTransition(status, "تغییر وضعیت دستی")}>
             ثبت «{transportStatusLabels[status]}»

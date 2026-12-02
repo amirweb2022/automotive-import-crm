@@ -31,11 +31,8 @@ describe("batch vessel transitions", () => {
       { id: "assignment-2", shipmentCaseId: "case-2" },
     ]);
     tx.shipmentCase.findMany.mockResolvedValue([
-      { id: "case-1", vehicles: [
-        { vehicle: { id: "vehicle-1", vin: "123456", customerRelationships: [{ customer: { id: "customer-1", displayName: "Customer One", phone: "+989121234567" } }] } },
-        { vehicle: { id: "vehicle-1b", vin: "654322", customerRelationships: [] } },
-      ] },
-      { id: "case-2", vehicles: [{ vehicle: { id: "vehicle-2", vin: "654321", customerRelationships: [] } }] },
+      { id: "case-1", vehicle: { id: "vehicle-1", vin: "123456", customerRelationships: [{ customer: { id: "customer-1", displayName: "Customer One", phone: "+989121234567" } }] } },
+      { id: "case-2", vehicle: { id: "vehicle-2", vin: "654321", customerRelationships: [] } },
     ]);
     tx.shipmentCase.updateMany.mockImplementation(async () => { loaded = true; return { count: 2 }; });
     tx.shipmentStatusHistory.createManyAndReturn.mockImplementation(async ({ data }: { data: { shipmentCaseId: string }[] }) => data.map((row, index) => ({ id: `history-${index + 1}`, shipmentCaseId: row.shipmentCaseId, occurredAt: eventDate })));
@@ -54,10 +51,9 @@ describe("batch vessel transitions", () => {
     expect(tx.shipmentStatusHistory.createManyAndReturn).toHaveBeenCalledOnce();
     expect(tx.shipmentStatusHistory.createManyAndReturn.mock.calls[0][0].data).toHaveLength(2);
     expect(tx.smsEvent.createMany).toHaveBeenCalledOnce();
-    expect(tx.smsEvent.createMany.mock.calls[0][0].data).toHaveLength(3);
+    expect(tx.smsEvent.createMany.mock.calls[0][0].data).toHaveLength(2);
     expect(tx.smsEvent.createMany.mock.calls[0][0].data).toEqual(expect.arrayContaining([
-      expect.objectContaining({ idempotencyKey: "history-1:LOADED_ON_VESSEL:vehicle-1", status: "PENDING", templateVersion: 4 }),
-      expect.objectContaining({ idempotencyKey: "history-1:LOADED_ON_VESSEL:vehicle-1b", status: "SKIPPED", skipReason: "NO_ACTIVE_CUSTOMER" }),
+      expect.objectContaining({ idempotencyKey: "history-1:LOADED_ON_VESSEL:vehicle-1", status: "PENDING", templateVersion: 4, renderedMessage: expect.stringContaining("بارگیری روی شناور") }),
       expect.objectContaining({ idempotencyKey: "history-2:LOADED_ON_VESSEL:vehicle-2", status: "SKIPPED", skipReason: "NO_ACTIVE_CUSTOMER" }),
     ]));
   });
@@ -73,8 +69,8 @@ describe("batch vessel transitions", () => {
 
   it("records invalid recipients and missing templates as skipped events", async () => {
     tx.shipmentCase.findMany.mockResolvedValue([
-      { id: "case-1", vehicles: [{ vehicle: { id: "vehicle-1", vin: "123456", customerRelationships: [{ customer: { id: "customer-1", displayName: "Customer One", phone: "not-a-phone" } }] } }] },
-      { id: "case-2", vehicles: [{ vehicle: { id: "vehicle-2", vin: "654321", customerRelationships: [{ customer: { id: "customer-2", displayName: "Customer Two", phone: "+989121234567" } }] } }] },
+      { id: "case-1", vehicle: { id: "vehicle-1", vin: "123456", customerRelationships: [{ customer: { id: "customer-1", displayName: "Customer One", phone: "not-a-phone" } }] } },
+      { id: "case-2", vehicle: { id: "vehicle-2", vin: "654321", customerRelationships: [{ customer: { id: "customer-2", displayName: "Customer Two", phone: "+989121234567" } }] } },
     ]);
     tx.smsTemplate.findFirst.mockResolvedValue(null);
 
@@ -85,6 +81,14 @@ describe("batch vessel transitions", () => {
       expect.objectContaining({ status: "SKIPPED", skipReason: "INVALID_MOBILE_NUMBER" }),
       expect.objectContaining({ status: "SKIPPED", skipReason: "NO_ACTIVE_TEMPLATE" }),
     ]));
+  });
+
+  it("does not send a legacy template containing an internal English status value", async () => {
+    tx.smsTemplate.findFirst.mockResolvedValue({ body: "Your status is AT_SEA", version: 2 });
+    await transportService.recordVoyageLoading("voyage-1", "employee-1");
+    const events = tx.smsEvent.createMany.mock.calls[0][0].data;
+    expect(events[0]).toMatchObject({ status: "SKIPPED", skipReason: "INVALID_TEMPLATE" });
+    expect(events[0]).not.toHaveProperty("renderedMessage");
   });
 
   it("propagates an outbox failure so the enclosing transaction rolls the milestone back", async () => {

@@ -13,4 +13,12 @@ describe("generated transport identifiers", () => {
     await expect(nextTransportIdentifier({ $queryRaw: query } as never, "carrier")).resolves.toBe("CAR-000001");
     expect(query.mock.calls[0][1]).toBe("carrier");
   });
+  it.each([
+    ["customer", "CUS-000007"], ["vehicle", "VEH-000007"], ["shipmentCase", "SHP-000007"],
+    ["carrierTrip", "TRP-000007"], ["clearance", "CLR-000007"], ["cost", "CST-000007"],
+  ] as const)("generates readable %s identifiers", async (kind, expected) => {
+    const query = vi.fn().mockResolvedValue([{ value: 7n }]);
+    await expect(nextTransportIdentifier({ $queryRaw: query } as never, kind)).resolves.toBe(expected);
+    expect(query.mock.calls[0][1]).toBe(kind);
+  });
 });

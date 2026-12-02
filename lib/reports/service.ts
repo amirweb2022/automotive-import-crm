@@ -22,15 +22,17 @@ function caseWhere(filters: ReportQuery): Prisma.ShipmentCaseWhereInput {
 
   return {
 
+    ...(filters.shipmentCaseId ? { identifier: { contains: filters.shipmentCaseId, mode: "insensitive" } } : {}),
+
     ...(filters.status ? { status: filters.status as ShipmentStatus } : {}),
 
     ...(filters.lifecycle ? { lifecycle: filters.lifecycle } : {}),
 
-    ...(filters.customerId ? { vehicles: { some: { vehicle: { customerRelationships: { some: { customerId: filters.customerId, endedAt: null } } } } } } : {}),
+    ...(filters.customerId ? { vehicle: { customerRelationships: { some: { customer: { identifier: filters.customerId }, endedAt: null } } } } : {}),
 
-    ...(filters.voyageId ? { seaAssignments: { some: { removedAt: null, voyageId: filters.voyageId } } } : {}),
+    ...(filters.voyageId ? { seaAssignments: { some: { removedAt: null, voyage: { identifier: { contains: filters.voyageId, mode: "insensitive" } } } } } : {}),
 
-    ...(filters.carrierId ? { roadAssignments: { some: { removedAt: null, trip: { carrierId: filters.carrierId } } } } : {}),
+    ...(filters.carrierId ? { roadAssignments: { some: { removedAt: null, trip: { carrier: { identifier: { contains: filters.carrierId, mode: "insensitive" } } } } } } : {}),
 
     ...(filters.destination ? { OR: [
 
@@ -80,7 +82,7 @@ export const reportsService = {
     const where = caseWhere(filters);
     const [total, items] = await Promise.all([
       prisma.shipmentCase.count({ where }),
-      prisma.shipmentCase.findMany({ where, select: { id: true, status: true, lifecycle: true, estimatedArrivalAt: true, createdAt: true, updatedAt: true, vehicles: { select: { vehicle: { select: { vin: true, manufacturer: true, model: true } } } } }, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], skip: (filters.page - 1) * filters.pageSize, take: filters.pageSize }),
+      prisma.shipmentCase.findMany({ where, select: { id: true, identifier: true, status: true, lifecycle: true, estimatedArrivalAt: true, createdAt: true, updatedAt: true, vehicle: { select: { identifier: true, vin: true, manufacturer: true, model: true } } }, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], skip: (filters.page - 1) * filters.pageSize, take: filters.pageSize }),
     ]);
     return { items, pagination: pageInfo(total, filters.page, filters.pageSize) };
   },
@@ -117,9 +119,9 @@ export const reportsService = {
 
     const matchingStageAssignments = [
 
-      ...(!filters.carrierId ? [{ status: "AT_SEA" as const, seaAssignments: { some: { removedAt: null, ...(filters.voyageId ? { voyageId: filters.voyageId } : {}), ...(filters.destination ? { voyage: { destinationPort: filters.destination } } : {}) } } }] : []),
+      ...(!filters.carrierId ? [{ status: "AT_SEA" as const, seaAssignments: { some: { removedAt: null, ...(filters.voyageId ? { voyage: { identifier: { contains: filters.voyageId, mode: "insensitive" as const } } } : {}), ...(filters.destination ? { voyage: { destinationPort: filters.destination } } : {}) } } }] : []),
 
-      ...(!filters.voyageId ? [{ status: "IN_TRANSIT_TO_DESTINATION" as const, roadAssignments: { some: { removedAt: null, trip: { ...(filters.carrierId ? { carrierId: filters.carrierId } : {}), ...(filters.destination ? { destination: filters.destination } : {}) } } } }] : []),
+      ...(!filters.voyageId ? [{ status: "IN_TRANSIT_TO_DESTINATION" as const, roadAssignments: { some: { removedAt: null, trip: { ...(filters.carrierId ? { carrier: { identifier: { contains: filters.carrierId, mode: "insensitive" as const } } } : {}), ...(filters.destination ? { destination: filters.destination } : {}) } } } }] : []),
 
     ];
 
@@ -227,7 +229,7 @@ export const reportsService = {
 
     const where = { ...base, lifecycle: "OPEN" as const, status: filters.status ? filters.status as ShipmentStatus : { in: delayStatuses } };
 
-    const include = { vehicles: { include: { vehicle: { select: { vin: true, manufacturer: true, model: true } } } }, statusHistory: { where: { toStatus: { in: delayStatuses } }, orderBy: { occurredAt: "desc" as const }, take: 1, include: { actor: { select: { fullName: true } } } }, clearanceProcess: { include: { assignedEmployee: { select: { fullName: true } }, steps: { select: { isRequired: true, completedAt: true } } } }, seaAssignments: { where: { removedAt: null }, orderBy: { assignedAt: "desc" as const }, take: 1, include: { voyage: true } }, roadAssignments: { where: { removedAt: null }, orderBy: { assignedAt: "desc" as const }, take: 1, include: { trip: { include: { carrier: true } } } } };
+    const include = { vehicle: { select: { identifier: true, vin: true, manufacturer: true, model: true } }, statusHistory: { where: { toStatus: { in: delayStatuses } }, orderBy: { occurredAt: "desc" as const }, take: 1, include: { actor: { select: { fullName: true } } } }, clearanceProcess: { include: { assignedEmployee: { select: { fullName: true } }, steps: { select: { isRequired: true, completedAt: true } } } }, seaAssignments: { where: { removedAt: null }, orderBy: { assignedAt: "desc" as const }, take: 1, include: { voyage: true } }, roadAssignments: { where: { removedAt: null }, orderBy: { assignedAt: "desc" as const }, take: 1, include: { trip: { include: { carrier: true } } } } };
 
     const rows: Record<string, unknown>[] = [];
 
@@ -285,7 +287,7 @@ export const reportsService = {
 
       }
 
-      return alerts.map(alert => ({ ...alert, vehicles: item.vehicles.map(membership => membership.vehicle), status: item.status }));
+      return alerts.map(alert => ({ ...alert, vehicle: item.vehicle, status: item.status }));
 
       })();
 
@@ -358,11 +360,11 @@ export const reportsService = {
 
     const milestone = { ...(filters.from ? { gte: dateOnlyToDate(filters.from) } : {}), ...(filters.to ? { lte: dateOnlyToDate(filters.to) } : {}) };
 
-    const where = { ...(filters.voyageId ? { id: filters.voyageId } : {}), ...(filters.destination ? { destinationPort: filters.destination } : {}), ...((filters.from || filters.to) ? { OR: [{ actualDepartureAt: milestone }, { actualArrivalAt: milestone }, { AND: [{ actualDepartureAt: null }, { actualArrivalAt: null }, { estimatedDepartureAt: milestone }] }] } : {}), assignments: { some: { removedAt: null, shipmentCase: { ...(filters.status ? { status: filters.status as ShipmentStatus } : {}), ...(filters.lifecycle ? { lifecycle: filters.lifecycle } : {}), ...(filters.customerId ? { vehicles: { some: { vehicle: { customerRelationships: { some: { customerId: filters.customerId, endedAt: null } } } } } } : {}) } } } };
+    const where = { ...(filters.voyageId ? { identifier: { contains: filters.voyageId, mode: "insensitive" as const } } : {}), ...(filters.destination ? { destinationPort: filters.destination } : {}), ...((filters.from || filters.to) ? { OR: [{ actualDepartureAt: milestone }, { actualArrivalAt: milestone }, { AND: [{ actualDepartureAt: null }, { actualArrivalAt: null }, { estimatedDepartureAt: milestone }] }] } : {}), assignments: { some: { removedAt: null, shipmentCase: { ...(filters.status ? { status: filters.status as ShipmentStatus } : {}), ...(filters.lifecycle ? { lifecycle: filters.lifecycle } : {}), ...(filters.customerId ? { vehicle: { customerRelationships: { some: { customer: { identifier: filters.customerId }, endedAt: null } } } } : {}) } } } };
 
-    const [total, items] = await Promise.all([prisma.seaVoyage.count({ where }), prisma.seaVoyage.findMany({ where, include: { assignments: { where: { removedAt: null }, include: { shipmentCase: { select: { id: true, status: true, lifecycle: true, _count: { select: { vehicles: true } } } } } } }, orderBy: { estimatedDepartureAt: "desc" }, skip: (filters.page - 1) * filters.pageSize, take: filters.pageSize })]);
+    const [total, items] = await Promise.all([prisma.seaVoyage.count({ where }), prisma.seaVoyage.findMany({ where, include: { assignments: { where: { removedAt: null }, include: { shipmentCase: { select: { id: true, identifier: true, status: true, lifecycle: true, vehicle: { select: { identifier: true, vin: true } } } } } } }, orderBy: { estimatedDepartureAt: "desc" }, skip: (filters.page - 1) * filters.pageSize, take: filters.pageSize })]);
 
-    return { items: items.map(item => ({ ...item, vehicleCount: item.assignments.reduce((sum, assignment) => sum + assignment.shipmentCase._count.vehicles, 0) })), pagination: pageInfo(total, filters.page, filters.pageSize) };
+    return { items: items.map(item => ({ ...item, vehicleCount: item.assignments.length })), pagination: pageInfo(total, filters.page, filters.pageSize) };
 
   },
 
@@ -372,11 +374,11 @@ export const reportsService = {
 
     const milestone = { ...(filters.from ? { gte: dateOnlyToDate(filters.from) } : {}), ...(filters.to ? { lte: dateOnlyToDate(filters.to) } : {}) };
 
-    const where = { ...(filters.destination ? { destination: filters.destination } : {}), ...(filters.carrierId ? { carrierId: filters.carrierId } : {}), ...((filters.from || filters.to) ? { OR: [{ actualDepartureAt: milestone }, { actualArrivalAt: milestone }, { AND: [{ actualDepartureAt: null }, { actualArrivalAt: null }, { plannedDepartureAt: milestone }] }] } : {}), assignments: { some: { removedAt: null, shipmentCase: { ...(filters.status ? { status: filters.status as ShipmentStatus } : {}), ...(filters.lifecycle ? { lifecycle: filters.lifecycle } : {}), ...(filters.customerId ? { vehicles: { some: { vehicle: { customerRelationships: { some: { customerId: filters.customerId, endedAt: null } } } } } } : {}) } } } };
+    const where = { ...(filters.destination ? { destination: filters.destination } : {}), ...(filters.carrierId ? { carrier: { identifier: { contains: filters.carrierId, mode: "insensitive" as const } } } : {}), ...((filters.from || filters.to) ? { OR: [{ actualDepartureAt: milestone }, { actualArrivalAt: milestone }, { AND: [{ actualDepartureAt: null }, { actualArrivalAt: null }, { plannedDepartureAt: milestone }] }] } : {}), assignments: { some: { removedAt: null, shipmentCase: { ...(filters.status ? { status: filters.status as ShipmentStatus } : {}), ...(filters.lifecycle ? { lifecycle: filters.lifecycle } : {}), ...(filters.customerId ? { vehicle: { customerRelationships: { some: { customer: { identifier: filters.customerId }, endedAt: null } } } } : {}) } } } };
 
-    const [total, items] = await Promise.all([prisma.carrierTrip.count({ where }), prisma.carrierTrip.findMany({ where, include: { carrier: true, assignments: { where: { removedAt: null }, include: { shipmentCase: { select: { id: true, status: true, lifecycle: true, _count: { select: { vehicles: true } } } } } } }, orderBy: { plannedDepartureAt: "desc" }, skip: (filters.page - 1) * filters.pageSize, take: filters.pageSize })]);
+    const [total, items] = await Promise.all([prisma.carrierTrip.count({ where }), prisma.carrierTrip.findMany({ where, include: { carrier: true, assignments: { where: { removedAt: null }, include: { shipmentCase: { select: { id: true, identifier: true, status: true, lifecycle: true, vehicle: { select: { identifier: true, vin: true } } } } } } }, orderBy: { plannedDepartureAt: "desc" }, skip: (filters.page - 1) * filters.pageSize, take: filters.pageSize })]);
 
-    return { items: items.map(item => ({ ...item, vehicleCount: item.assignments.reduce((sum, assignment) => sum + assignment.shipmentCase._count.vehicles, 0) })), pagination: pageInfo(total, filters.page, filters.pageSize) };
+    return { items: items.map(item => ({ ...item, vehicleCount: item.assignments.length })), pagination: pageInfo(total, filters.page, filters.pageSize) };
 
   },
 
@@ -384,9 +386,9 @@ export const reportsService = {
 
   async getClearance(filters: ReportQuery) {
 
-    const clearanceWhere = { ...(filters.lifecycle ? { lifecycle: filters.lifecycle } : {}), ...(filters.customerId ? { vehicles: { some: { vehicle: { customerRelationships: { some: { customerId: filters.customerId, endedAt: null } } } } } } : {}), status: { in: filters.status ? [filters.status as ShipmentStatus] : ["ARRIVED_BEHIND_FENCE", "IN_CLEARANCE", "CLEARED"] as ShipmentStatus[] }, ...((filters.from || filters.to) ? { clearanceProcess: { is: { startedAt: tehranDateTimeRange(filters.from, filters.to) } } } : {}) };
+    const clearanceWhere = { ...(filters.lifecycle ? { lifecycle: filters.lifecycle } : {}), ...(filters.customerId ? { vehicle: { customerRelationships: { some: { customer: { identifier: filters.customerId }, endedAt: null } } } } : {}), status: { in: filters.status ? [filters.status as ShipmentStatus] : ["ARRIVED_BEHIND_FENCE", "IN_CLEARANCE", "CLEARED"] as ShipmentStatus[] }, ...((filters.from || filters.to) ? { clearanceProcess: { is: { startedAt: tehranDateTimeRange(filters.from, filters.to) } } } : {}) };
 
-    const [total, items] = await Promise.all([prisma.shipmentCase.count({ where: clearanceWhere }), prisma.shipmentCase.findMany({ where: clearanceWhere, include: { vehicles: { include: { vehicle: { select: { vin: true, manufacturer: true, model: true } } } }, clearanceProcess: { include: { assignedEmployee: { select: { fullName: true } }, steps: { where: { isRequired: true }, orderBy: { sortOrder: "asc" } } } }, handovers: { select: { handedOverAt: true } } }, orderBy: { updatedAt: "desc" }, skip: (filters.page - 1) * filters.pageSize, take: filters.pageSize })]);
+    const [total, items] = await Promise.all([prisma.shipmentCase.count({ where: clearanceWhere }), prisma.shipmentCase.findMany({ where: clearanceWhere, include: { vehicle: { select: { identifier: true, vin: true, manufacturer: true, model: true } }, clearanceProcess: { include: { assignedEmployee: { select: { fullName: true } }, steps: { where: { isRequired: true }, orderBy: { sortOrder: "asc" } } } }, handovers: { select: { handedOverAt: true } } }, orderBy: { updatedAt: "desc" }, skip: (filters.page - 1) * filters.pageSize, take: filters.pageSize })]);
 
     return { items: items.map(item => ({ ...item, clearance: item.clearanceResponsibility === "COMPANY" ? item.clearanceProcess : null, customerResponsibility: item.clearanceResponsibility === "CUSTOMER" })), pagination: pageInfo(total, filters.page, filters.pageSize) };
 

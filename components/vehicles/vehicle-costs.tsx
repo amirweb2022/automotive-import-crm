@@ -15,7 +15,7 @@ import { normalizeMoneyInput } from "@/lib/money-input";
 const jalaliDate=(value:Date|string)=>new Intl.DateTimeFormat("fa-IR",{dateStyle:"medium",timeZone:"UTC",calendar:"persian"}).format(new Date(`${String(value).slice(0,10)}T12:00:00Z`));
 const auditDate=(value:Date|string)=>new Intl.DateTimeFormat("fa-IR",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Tehran",calendar:"persian"}).format(new Date(value));
 type Category={id:string;name:string};
-type Cost={id:string;category:Category;description:string;amount:string;currency:string;incurredAt:string;paidAmount:string;outstandingAmount:string;paymentStatus:string;payments:{id:string;amount:string;paidAt:string;reference:string|null;createdBy:{fullName:string}}[];history:{action:string;reason:string;occurredAt:string;actor:{fullName:string}}[]};
+type Cost={id:string;identifier:string;category:Category;description:string;amount:string;currency:string;incurredAt:string;paidAmount:string;outstandingAmount:string;paymentStatus:string;payments:{id:string;amount:string;paidAt:string;reference:string|null;createdBy:{fullName:string}}[];history:{action:string;reason:string;occurredAt:string;actor:{fullName:string}}[]};
 const labels:Record<string,string>={UNPAID:"پرداخت‌نشده",PARTIALLY_PAID:"پرداخت جزئی",PAID:"تسویه‌شده"};
 const historyActions:Record<string,string>={CREATED:"ثبت هزینه",UPDATED:"ویرایش هزینه"};
 const money=(value:string)=>{const[whole,fraction]=value.split(".");return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g,"٬")}${fraction?`٫${fraction}`:""}`.replace(/[0-9]/g,d=>"۰۱۲۳۴۵۶۷۸۹"[Number(d)]);};

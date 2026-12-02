@@ -42,7 +42,7 @@ Initially approximately six staff members; scalable up or down. All staff may vi
 - New vehicle intake stores the last six numeric chassis digits as a non-unique suffix; existing full 17-character VIN values remain unchanged for legacy records. Use a separate internal immutable vehicle ID and a separate shipment/case ID to allow future repeat shipments.
 - Company-owned vehicles may exist without a buyer; assignment or sale before destination arrival is allowed. Preserve ownership/customer-assignment history and effective dates.
 - Customer, owner, seller, service buyer, and document recipient are distinct concepts even if the same person fills several roles.
-- One shipment case may contain multiple vehicles that share the case lifecycle and move together. A vehicle may have multiple historical shipment cases but at most one open case.
+- Each shipment case belongs to exactly one vehicle and has independent status, status history, clearance process, and lifecycle. A vehicle may have multiple historical shipment cases but at most one open case.
 - One voyage has many vehicle cases; vessels have many voyages. One carrier trip has many vehicle cases with one common destination and vehicle-based capacity.
 - Keep previous voyage/carrier assignments when reassigning a vehicle; prevent conflicting concurrent active assignments.
 - Employees can confirm behind-fence arrival; no separate manager approval is required.
@@ -74,7 +74,7 @@ Initially approximately six staff members; scalable up or down. All staff may vi
 
 ## 7. Conceptual Data Model
 
-Suggested entities: Vehicle, ShipmentCase, ShipmentCaseVehicle, Party, PartyRole, OwnershipHistory, CustomerAssignmentHistory, Vessel, Voyage, VoyageCaseAssignment, TransportLeg, CarrierTrip, CarrierTripCaseAssignment, Driver, Transporter, Destination, VehicleStatusEvent, ParkingRecord, ClearanceRecord, DocumentHandover, VehicleCost, CostPayment, SmsOutbox, SmsDeliveryAttempt, StaffUser, AuditLog, ImportBatch, ImportRow. These are conceptual names; the schema is not yet approved. See [shipment case vehicle grouping](specs/shipment-case-grouping.md) for the approved case grouping behavior.
+Suggested entities: Vehicle, ShipmentCase, Party, PartyRole, OwnershipHistory, CustomerAssignmentHistory, Vessel, Voyage, VoyageCaseAssignment, TransportLeg, CarrierTrip, CarrierTripCaseAssignment, Driver, Transporter, Destination, VehicleStatusEvent, ParkingRecord, ClearanceRecord, DocumentHandover, VehicleCost, CostPayment, SmsOutbox, SmsDeliveryAttempt, StaffUser, AuditLog, ImportBatch, ImportRow. See [shipment case relationship](specs/shipment-case-grouping.md) for the approved one-vehicle-per-case and multi-case transport behavior.
 
 ## 8. Nonfunctional Requirements and Security
 

@@ -15,7 +15,7 @@ describe("confirm vehicle import", () => {
     vi.mocked(prisma.vehicleImportRow.findMany).mockResolvedValue([{ id: "r1", vehicleData: validData, outcome: "PENDING" }] as never);
     vi.mocked(prisma.vehicleImportRow.groupBy).mockResolvedValue([{ outcome: "IMPORTED", _count: { _all: 1 } }] as never);
     vi.mocked(prisma.$transaction).mockImplementation(async (callback) => {
-      const tx = { vehicle: { create: vi.fn().mockResolvedValue({ id: "v1" }) }, vehicleImportRow: { updateMany: vi.fn().mockResolvedValue({ count: 1 }), update: vi.fn(), groupBy: vi.fn().mockResolvedValue([{ outcome: "IMPORTED", _count: { _all: 1 } }]) }, vehicleImportBatch: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) } };
+      const tx = { $queryRaw: vi.fn().mockResolvedValue([{ value: 1n }]), vehicle: { create: vi.fn().mockResolvedValue({ id: "v1" }) }, vehicleImportRow: { updateMany: vi.fn().mockResolvedValue({ count: 1 }), update: vi.fn(), groupBy: vi.fn().mockResolvedValue([{ outcome: "IMPORTED", _count: { _all: 1 } }]) }, vehicleImportBatch: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) } };
       return (callback as unknown as (arg: unknown) => Promise<unknown>)(tx) as never;
     });
     const result = await confirmImport("b1", "token", "e1");
@@ -28,7 +28,7 @@ describe("confirm vehicle import", () => {
     vi.mocked(prisma.vehicleImportBatch.updateMany).mockResolvedValue({ count: 1 } as never);
     vi.mocked(prisma.vehicleImportRow.findMany).mockResolvedValue([{ id: "r-valid", vehicleData: validData, outcome: "PENDING" }] as never);
     const updateMany = vi.fn().mockResolvedValue({ count: 1 });
-    vi.mocked(prisma.$transaction).mockImplementation(async (callback) => (callback as unknown as (arg: unknown) => Promise<unknown>)({ vehicle: { create: vi.fn().mockResolvedValue({ id: "v1" }) }, vehicleImportRow: { updateMany, groupBy: vi.fn().mockResolvedValue([{ outcome: "IMPORTED", _count: { _all: 1 } }, { outcome: "REJECTED", _count: { _all: 1 } }]) }, vehicleImportBatch: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) } }) as never);
+    vi.mocked(prisma.$transaction).mockImplementation(async (callback) => (callback as unknown as (arg: unknown) => Promise<unknown>)({ $queryRaw: vi.fn().mockResolvedValue([{ value: 1n }]), vehicle: { create: vi.fn().mockResolvedValue({ id: "v1" }) }, vehicleImportRow: { updateMany, groupBy: vi.fn().mockResolvedValue([{ outcome: "IMPORTED", _count: { _all: 1 } }, { outcome: "REJECTED", _count: { _all: 1 } }]) }, vehicleImportBatch: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) } }) as never);
 
     await expect(confirmImport("b1", "token", "e1")).resolves.toMatchObject({ imported: 1, rejected: 1 });
     expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { batchId: "b1", outcome: "PENDING", classification: { in: ["INVALID", "DUPLICATE_IN_FILE", "DUPLICATE_IN_DATABASE"] } }, data: { outcome: "REJECTED" } }));
@@ -49,7 +49,7 @@ describe("confirm vehicle import", () => {
     vi.mocked(prisma.vehicleImportBatch.findFirst).mockResolvedValue(makeBatch({ status: "PROCESSING", processingStartedAt: new Date(Date.now() - 11 * 60_000), confirmedAt: new Date() }) as never);
     vi.mocked(prisma.vehicleImportBatch.updateMany).mockResolvedValue({ count: 1 } as never);
     vi.mocked(prisma.vehicleImportRow.findMany).mockResolvedValue([{ id: "r2", vehicleData: validData, outcome: "PENDING" }] as never);
-    vi.mocked(prisma.$transaction).mockImplementation(async (callback) => (callback as unknown as (arg: unknown) => Promise<unknown>)({ vehicle: { create: vi.fn().mockResolvedValue({ id: "v2" }) }, vehicleImportRow: { updateMany: vi.fn().mockResolvedValue({ count: 1 }), update: vi.fn(), groupBy: vi.fn().mockResolvedValue([{ outcome: "IMPORTED", _count: { _all: 1 } }]) }, vehicleImportBatch: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) } }) as never);
+    vi.mocked(prisma.$transaction).mockImplementation(async (callback) => (callback as unknown as (arg: unknown) => Promise<unknown>)({ $queryRaw: vi.fn().mockResolvedValue([{ value: 1n }]), vehicle: { create: vi.fn().mockResolvedValue({ id: "v2" }) }, vehicleImportRow: { updateMany: vi.fn().mockResolvedValue({ count: 1 }), update: vi.fn(), groupBy: vi.fn().mockResolvedValue([{ outcome: "IMPORTED", _count: { _all: 1 } }]) }, vehicleImportBatch: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) } }) as never);
     await expect(confirmImport("b1", "token", "e1")).resolves.toMatchObject({ imported: 1, rejected: 0 });
     expect(prisma.vehicleImportRow.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { batchId: "b1", outcome: "PENDING", classification: "VALID" } }));
   });
@@ -63,7 +63,7 @@ describe("confirm vehicle import", () => {
       if (rowAttempt < 2) {
         const attempt = rowAttempt++;
 
-        return (callback as unknown as (arg: unknown) => Promise<unknown>)({ vehicle: { create: vi.fn().mockImplementation(() => { if (attempt === 0) throw new Prisma.PrismaClientKnownRequestError("Unique", { code: "P2002", clientVersion: "test" }); return Promise.resolve({ id: "v2" }); }) }, vehicleImportRow: { updateMany: vi.fn().mockResolvedValue({ count: 1 }), groupBy: vi.fn().mockResolvedValue([{ outcome: "IMPORTED", _count: { _all: 1 } }]) }, vehicleImportBatch: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) } }) as never;
+        return (callback as unknown as (arg: unknown) => Promise<unknown>)({ $queryRaw: vi.fn().mockResolvedValue([{ value: 1n }]), vehicle: { create: vi.fn().mockImplementation(() => { if (attempt === 0) throw new Prisma.PrismaClientKnownRequestError("Unique", { code: "P2002", clientVersion: "test" }); return Promise.resolve({ id: "v2" }); }) }, vehicleImportRow: { updateMany: vi.fn().mockResolvedValue({ count: 1 }), groupBy: vi.fn().mockResolvedValue([{ outcome: "IMPORTED", _count: { _all: 1 } }]) }, vehicleImportBatch: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) } }) as never;
       }
       return (callback as unknown as (arg: unknown) => Promise<unknown>)({ vehicleImportRow: { updateMany: vi.fn().mockResolvedValue({ count: 1 }), groupBy: vi.fn().mockResolvedValue([{ outcome: "IMPORTED", _count: { _all: 1 } }]) }, vehicleImportBatch: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) } }) as never;
     });

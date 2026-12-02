@@ -2,11 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { prisma, tx, createCustomerWithin } = vi.hoisted(() => {
   const tx = {
+    $queryRaw: vi.fn().mockResolvedValue([{ value: 1n }]),
     vehicle: { create: vi.fn() },
     customer: { findUnique: vi.fn() },
     vehicleCustomerRelationship: { create: vi.fn() },
     shipmentCase: { create: vi.fn() },
-    shipmentCaseVehicle: { create: vi.fn() },
     shipmentStatusHistory: { create: vi.fn() },
     clearanceResponsibilityHistory: { create: vi.fn() },
   };
@@ -45,7 +45,7 @@ describe("atomic vehicle intake", () => {
     expect(prisma.$transaction).toHaveBeenCalledOnce();
     expect(createCustomerWithin).toHaveBeenCalledOnce();
     expect(tx.vehicleCustomerRelationship.create).toHaveBeenCalledWith({ data: { vehicleId: "vehicle-1", customerId: "customer-new", createdById: "employee-1" } });
-    expect(tx.shipmentCaseVehicle.create).toHaveBeenCalledWith({ data: { shipmentCaseId: "case-1", vehicleId: "vehicle-1", actorId: "employee-1" } });
+    expect(tx.shipmentCase.create).toHaveBeenCalledWith({ data: expect.objectContaining({ vehicleId: "vehicle-1", vehicleAssignedById: "employee-1", identifier: "SHP-000001" }) });
     expect(tx.shipmentStatusHistory.create).toHaveBeenCalledOnce();
     expect(tx.clearanceResponsibilityHistory.create).toHaveBeenCalledOnce();
   });

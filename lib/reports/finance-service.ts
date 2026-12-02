@@ -13,9 +13,8 @@ function pageInfo(total: number, page: number, pageSize: number) {
 function whereFor(filters: FinanceQuery) {
   const incurredAt = tehranDateTimeRange(filters.from, filters.to);
   return {
-    ...(filters.vehicleId ? { vehicleId: filters.vehicleId } : {}),
-    ...(filters.vin || filters.customerId ? { vehicle: { ...(filters.vin ? { vin: filters.vin } : {}), ...(filters.customerId ? { customerRelationships: { some: { customerId: filters.customerId, endedAt: null } } } : {}) } } : {}),
-    ...(filters.categoryId ? { categoryId: filters.categoryId } : {}), ...(filters.currency ? { currency: filters.currency } : {}),
+    ...(filters.vehicleId || filters.vin || filters.customerId ? { vehicle: { ...(filters.vehicleId ? { identifier: filters.vehicleId } : {}), ...(filters.vin ? { vin: filters.vin } : {}), ...(filters.customerId ? { customerRelationships: { some: { customer: { identifier: filters.customerId }, endedAt: null } } } : {}) } } : {}),
+    ...(filters.categoryId ? { category: { name: { contains: filters.categoryId, mode: "insensitive" as const } } } : {}), ...(filters.currency ? { currency: filters.currency } : {}),
     ...((filters.from || filters.to) ? { incurredAt } : {}),
   };
 }

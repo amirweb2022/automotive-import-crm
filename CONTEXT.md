@@ -19,11 +19,11 @@ _Avoid_: Chassis suffix
 ## Transport
 
 **ShipmentCase**:
-An initiated transport process that contains one or more vehicles sharing the same status, ETA, clearance path, handover, closure, and transport progression.
+An initiated transport process for exactly one vehicle. Its status, status history, ETA, clearance process, lifecycle, handover, and transport progression belong to that vehicle's case.
 _Avoid_: Vehicle
 
 **Voyage**:
-A vessel journey that may carry many shipment cases and receives a system-generated voyage code.
+A vessel journey that may carry many shipment cases and receives a system-generated voyage code. Each case represents one vehicle.
 
 **Carrier trip**:
-A carrier movement for one destination with a manifest of shipment cases and their vehicles; capacity is counted in vehicles.
+A carrier movement for one destination with a manifest of shipment cases; capacity is counted in vehicles, one per case.

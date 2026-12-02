@@ -2,12 +2,10 @@ import { describe, expect, it } from "vitest";
 import { carrierSchema, caseSchema, pageSchema, voyageSchema } from "./validation";
 
 describe("shipment case creation contract", () => {
-  it("requires a non-empty, unique set of vehicle IDs", () => {
-    const input = { vehicleIds: ["vehicle-1", "vehicle-2"] };
-    expect(caseSchema.parse(input).vehicleIds).toEqual(input.vehicleIds);
-    expect(caseSchema.safeParse({ vehicleIds: [] }).success).toBe(false);
-    expect(caseSchema.safeParse({ vehicleIds: ["vehicle-1", "vehicle-1"] }).success).toBe(false);
-    expect(caseSchema.safeParse({ vehicleId: "vehicle-1" }).success).toBe(false);
+  it("requires exactly one vehicle ID", () => {
+    expect(caseSchema.parse({ vehicleId: "vehicle-1" }).vehicleId).toBe("vehicle-1");
+    expect(caseSchema.safeParse({}).success).toBe(false);
+    expect(caseSchema.safeParse({ vehicleIds: ["vehicle-1", "vehicle-2"] }).success).toBe(false);
   });
 });
 

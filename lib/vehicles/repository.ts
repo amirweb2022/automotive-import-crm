@@ -1,12 +1,13 @@
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { nextTransportIdentifier } from "@/lib/transport/identifiers";
 import type { VehicleInput } from "./validation";
 import { tehranDateTimeRange } from "@/lib/date-only";
 
 export const vehicleRepository = {
   create(data: VehicleInput) {
     const { chassisSuffix, ...vehicleData } = data;
-    return prisma.vehicle.create({ data: { ...vehicleData, vin: chassisSuffix } });
+    return prisma.$transaction(async tx => tx.vehicle.create({ data: { ...vehicleData, vin: chassisSuffix, identifier: await nextTransportIdentifier(tx, "vehicle") } }));
   },
   update(id: string, data: { manufacturer?: string | null; model?: string | null; modelYear?: number | null; exteriorColor?: string | null; notes?: string | null }) {
     return prisma.vehicle.update({ where: { id }, data });
@@ -21,18 +22,13 @@ export const vehicleRepository = {
         },
         shipmentCases: {
           include: {
-            shipmentCase: {
-              include: {
-                vehicles: { include: { vehicle: true } },
-                handovers: true,
-                parkingHistory: { orderBy: { occurredAt: "desc" }, take: 1 },
-                clearanceProcess: { select: { id: true, completedAt: true, steps: { select: { completedAt: true, isRequired: true } } } },
-                statusHistory: { orderBy: { occurredAt: "desc" }, take: 1 },
-                transportLegs: { where: { endedAt: null }, include: { seaAssignment: { include: { voyage: true } }, roadAssignment: { include: { trip: { include: { carrier: true } } } } } },
-              },
-            },
+            handovers: true,
+            parkingHistory: { orderBy: { occurredAt: "desc" }, take: 1 },
+            clearanceProcess: { select: { id: true, identifier: true, completedAt: true, steps: { select: { completedAt: true, isRequired: true } } } },
+            statusHistory: { orderBy: { occurredAt: "desc" }, take: 1 },
+            transportLegs: { where: { endedAt: null }, include: { seaAssignment: { include: { voyage: true } }, roadAssignment: { include: { trip: { include: { carrier: true } } } } } },
           },
-          orderBy: { assignedAt: "desc" },
+          orderBy: { createdAt: "desc" },
         },
       },
     });

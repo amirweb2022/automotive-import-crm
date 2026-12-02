@@ -29,6 +29,7 @@ describe("cost creation with optional initial payment", () => {
     prisma.$transaction.mockImplementation(async (callback: (value: typeof tx) => Promise<unknown>) => callback(tx));
     tx.vehicle.findUnique.mockResolvedValue({ id: "vehicle-1" });
     tx.costCategory.findUnique.mockResolvedValue({ id: "category-1", isActive: true });
+    tx.$queryRaw.mockResolvedValue([{ value: 1n }]);
     tx.vehicleCost.findUnique.mockResolvedValue(null);
     tx.vehicleCost.create.mockResolvedValue({ id: "cost-1", vehicleId: "vehicle-1" });
     tx.costHistory.create.mockResolvedValue({ id: "history-1" });

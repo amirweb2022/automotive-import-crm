@@ -2,26 +2,27 @@
 
 ## Requirements
 
-- Voyage loading, voyage milestones, carrier-trip departure, and carrier-trip arrival remain all-or-nothing transactions across the full active manifest.
-- Batch operations lock the parent voyage/trip and lock affected ShipmentCases in deterministic ID order before validating and applying transitions.
-- Each ShipmentCase transition creates exactly one status-history record. Each associated vehicle receives exactly one SMS outbox event for each customer-notifiable transition, with the existing per-history/status/vehicle idempotency key.
-- Batch transitions load current customer relationships once and retrieve the latest active SMS template once per milestone. All events in one milestone use that template version. Missing or invalid recipients and missing templates continue to produce the existing skipped-event reasons.
-- Status changes, status history, SMS outbox events, milestone timestamps, parking history, and transport-leg completion commit or roll back together. The transaction timeout is not increased as a substitute for reducing query count.
-- Retrying a failed transaction must not leave partial history or SMS records. Replaying a committed transition must be rejected by the current state guards without creating duplicate records.
-- Database uniqueness permits one SMS event per vehicle per status history and event type. The separate unique idempotency key remains authoritative for duplicate prevention.
+- Voyage loading/milestones and trip departure/arrival are all-or-nothing across the active shipment-case manifest.
+- A shipment case represents one vehicle. Lock the parent voyage/trip and affected cases in deterministic ID order before validation and transition.
+- Each transitioned case gets one status-history row. Each customer-notifiable transition produces one SMS outbox event for that case's vehicle, using the existing per-history/status/vehicle idempotency key.
+- Load customer relationships once and the active template once per milestone. Events in one milestone use the same template version.
+- Status, history, outbox, milestone timestamps, parking history, and leg completion commit or roll back together. Keep query count bounded; do not increase timeout as a substitute.
+- Status placeholders are rendered via the centralized Persian status-label map. Template validation rejects literal internal status enum values so they cannot leak to customers.
+- Replays are rejected by state guards and cannot duplicate histories or SMS events. Per-vehicle status history uniqueness and idempotency keys remain database enforced.
 
 ## Acceptance criteria
 
-1. Loading a multi-case manifest uses one locked case-set read, one active-customer read, one template lookup, and batch writes for status history and SMS events.
-2. Multiple vehicles in one case receive distinct SMS events and idempotency keys; no schema uniqueness constraint prevents the second vehicle event.
-3. Missing customer, invalid phone, and missing template cases persist the correct skipped events with no recipient leakage.
-4. Invalid status or closed case in any manifest member prevents all milestone/status/history/outbox changes.
-5. Failure while writing history, SMS events, parking history, or transport legs rolls back the complete transaction.
-6. Voyage departure/arrival and carrier departure/arrival use the same batch transition path and preserve their existing guards and status history semantics.
-7. A repeated committed loading request creates no second status history or SMS event.
+1. A multi-case manifest uses a locked case-set read, one active-customer read, one template lookup, and batched history/outbox writes.
+2. A single case has one vehicle and one per-case SMS event; separate cases for distinct vehicles retain independent histories and events.
+3. Missing customer, invalid phone, or missing template persists the existing skipped-event reason without recipient leakage.
+4. Any invalid or closed case prevents all manifest changes.
+5. Failure in history, SMS, parking, or leg writes rolls back the milestone.
+6. Voyage and trip transitions share the batch path and preserve existing guards.
+7. A committed retry creates no duplicate history or SMS event.
 
 ## Relevant tests
 
 - `lib/transport/batch-transition.test.ts`
-- Transport service/API tests for voyage milestones and carrier-trip departure/arrival
-
+- `lib/transport/sms-policy.test.ts`
+- `lib/transport/status-labels.test.ts`
+- Voyage and carrier trip service/API regression tests

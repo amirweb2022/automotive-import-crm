@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { destinationLabel, portLabel, transportStatusLabels } from "@/lib/transport/presentation";
 import { userFacingError } from "@/lib/http/error-message";
+import { PublicRecordFilter } from "@/components/reports/public-record-filter";
 
 type Payload = Record<string, unknown>;
 const reports = [
@@ -20,7 +21,7 @@ const persianNumber = (value: unknown) => typeof value === "number" ? new Intl.N
 export function ReportBrowser({ initialOverview }: { initialOverview?: Payload }) {
   const [report, setReport] = useState<(typeof reports)[number][0]>("overview");
   const [windowDays, setWindowDays] = useState(30);
-  const [filters, setFilters] = useState({ from: "", to: "", status: "", lifecycle: "", destination: "", customerId: "", carrierId: "", voyageId: "" });
+  const [filters, setFilters] = useState({ from: "", to: "", status: "", lifecycle: "", destination: "", customerId: "", shipmentCaseId: "", carrierId: "", voyageId: "" });
   const [appliedFilters, setAppliedFilters] = useState(filters);
   const [page, setPage] = useState(1);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -72,10 +73,11 @@ export function ReportBrowser({ initialOverview }: { initialOverview?: Payload }
       <label className={fieldClass}>وضعیت فعلی<select className={selectClass} value={filters.status} onChange={event => updateFilter("status", event.target.value)}><option value="">همه وضعیت‌ها</option>{Object.entries(transportStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <label className={fieldClass}>چرخه پرونده<select className={selectClass} value={filters.lifecycle} onChange={event => updateFilter("lifecycle", event.target.value)}><option value="">همه پرونده‌ها</option><option value="OPEN">باز</option><option value="CLOSED">بسته</option></select></label>
       <label className={fieldClass}>مقصد<Input value={filters.destination} onChange={event => updateFilter("destination", event.target.value)} /></label>
-      <label className={fieldClass}>شناسه مشتری<Input dir="ltr" value={filters.customerId} onChange={event => updateFilter("customerId", event.target.value)} /></label>
+      <PublicRecordFilter label="مشتری" endpoint="/api/customers" value={filters.customerId} onChange={value => updateFilter("customerId", value)} />
+      <PublicRecordFilter label="پرونده حمل" endpoint="/api/transport-select/all-cases" value={filters.shipmentCaseId} onChange={value => updateFilter("shipmentCaseId", value)} />
       <label className={fieldClass}>شناسه حامل<Input dir="ltr" value={filters.carrierId} onChange={event => updateFilter("carrierId", event.target.value)} /></label>
       <label className={fieldClass}>شناسه سفر دریایی<Input dir="ltr" value={filters.voyageId} onChange={event => updateFilter("voyageId", event.target.value)} /></label>
-      <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-4"><Button type="button" onClick={() => { setAppliedFilters(filters); setPage(1); setStageCursor(null); }}>اعمال فیلتر</Button><Button type="button" variant="secondary" onClick={() => { const empty = { from: "", to: "", status: "", lifecycle: "", destination: "", customerId: "", carrierId: "", voyageId: "" }; setFilters(empty); setAppliedFilters(empty); setPage(1); setStageCursor(null); }}>حذف فیلترها</Button></div>
+      <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-4"><Button type="button" onClick={() => { setAppliedFilters(filters); setPage(1); setStageCursor(null); }}>اعمال فیلتر</Button><Button type="button" variant="secondary" onClick={() => { const empty = { from: "", to: "", status: "", lifecycle: "", destination: "", customerId: "", shipmentCaseId: "", carrierId: "", voyageId: "" }; setFilters(empty); setAppliedFilters(empty); setPage(1); setStageCursor(null); }}>حذف فیلترها</Button></div>
     </fieldset>
     {report === "stages" && <label className={`${fieldClass} max-w-sm`}>بازه تحلیل
       <select className={selectClass} value={windowDays} onChange={event => { setWindowDays(Number(event.target.value)); setPage(1); setStageCursor(null); }}><option value={30}>۳۰ روز</option><option value={90}>۹۰ روز</option><option value={180}>۱۸۰ روز</option><option value={365}>۳۶۵ روز</option></select>

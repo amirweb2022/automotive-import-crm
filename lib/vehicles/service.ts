@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { customerService } from "@/lib/customers/service";
 import { CustomerError } from "@/lib/customers/service";
 import { vehicleRepository } from "./repository";
+import { nextTransportIdentifier } from "@/lib/transport/identifiers";
 import type { VehicleInput, VehicleIntakeInput } from "./validation";
 
 export const vehicleService = {
@@ -10,7 +11,7 @@ export const vehicleService = {
   update(id: string, data: Parameters<typeof vehicleRepository.update>[1]) { return vehicleRepository.update(id, data); },
   async createWithin(tx: Prisma.TransactionClient, input: VehicleInput) {
     const { chassisSuffix, ...vehicleData } = input;
-    return tx.vehicle.create({ data: { ...vehicleData, vin: chassisSuffix } });
+    return tx.vehicle.create({ data: { ...vehicleData, vin: chassisSuffix, identifier: await nextTransportIdentifier(tx, "vehicle") } });
   },
   async createIntake(input: VehicleIntakeInput, actorId: string) {
     const { customerId, newCustomer, createShipmentCase, estimatedArrivalAt, clearanceResponsibility, caseNotes, ...vehicleInput } = input;
@@ -28,10 +29,9 @@ export const vehicleService = {
       let shipmentCaseId: string | null = null;
       if (createShipmentCase) {
         const shipmentCase = await tx.shipmentCase.create({
-          data: { status: "RECEIVED_IN_DUBAI", estimatedArrivalAt, clearanceResponsibility: clearanceResponsibility ?? null, notes: caseNotes ?? null },
+          data: { vehicleId: vehicle.id, vehicleAssignedById: actorId, identifier: await nextTransportIdentifier(tx, "shipmentCase"), status: "RECEIVED_IN_DUBAI", estimatedArrivalAt, clearanceResponsibility: clearanceResponsibility ?? null, notes: caseNotes ?? null },
         });
         shipmentCaseId = shipmentCase.id;
-        await tx.shipmentCaseVehicle.create({ data: { shipmentCaseId, vehicleId: vehicle.id, actorId } });
         await tx.shipmentStatusHistory.create({ data: { shipmentCaseId, toStatus: "RECEIVED_IN_DUBAI", actorId, reason: "Shipment case created during vehicle intake" } });
         if (clearanceResponsibility) await tx.clearanceResponsibilityHistory.create({ data: { shipmentCaseId, newValue: clearanceResponsibility, actorId, reason: "Selected when case was created" } });
       }
