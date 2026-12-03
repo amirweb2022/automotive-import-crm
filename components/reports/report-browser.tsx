@@ -33,7 +33,7 @@ export function ReportBrowser({ initialOverview }: { initialOverview?: Payload }
   useEffect(() => {
     if (report === "overview" && initialOverview && page === 1 && Object.values(appliedFilters).every(value => !value)) return;
     const controller = new AbortController();
-    const supported = Object.fromEntries(Object.entries(appliedFilters).filter(([key, value]) => value && !(key === "voyageId" && !["overview", "shipments", "delays", "stages", "sea"].includes(report)) && !(key === "carrierId" && !["overview", "shipments", "delays", "stages", "land"].includes(report)) && !(key === "destination" && report === "clearance")));
+    const supported = Object.fromEntries(Object.entries(appliedFilters).filter(([key, value]) => value && !(report === "overview" && ["destination", "carrierId", "voyageId"].includes(key)) && !(key === "voyageId" && !["overview", "shipments", "delays", "stages", "sea"].includes(report)) && !(key === "carrierId" && !["overview", "shipments", "delays", "stages", "land"].includes(report)) && !(key === "destination" && report === "clearance")));
     const params = new URLSearchParams({ report, windowDays: String(windowDays), page: String(page), pageSize: "25", ...supported, ...(report === "overview" && stageCursor ? { cursor: stageCursor } : {}), ...(report === "stages" && stageCursor ? { stageCursor } : {}) });
     const statusTimer = window.setTimeout(() => { setLoading(true); setError(null); }, 0);
     fetch(`/api/reports?${params}`, { signal: controller.signal }).then(async response => {
@@ -59,7 +59,7 @@ export function ReportBrowser({ initialOverview }: { initialOverview?: Payload }
   const overdue = (visiblePayload?.overdue as Array<Record<string, unknown>> | undefined) ?? [];
   const summaries = (visiblePayload?.summaries as Array<Record<string, unknown>> | undefined) ?? [];
 
-  const exportFilters = Object.fromEntries(Object.entries(appliedFilters).filter(([key, value]) => value && !(key === "voyageId" && !["overview", "shipments", "delays", "stages", "sea"].includes(report)) && !(key === "carrierId" && !["overview", "shipments", "delays", "stages", "land"].includes(report)) && !(key === "destination" && report === "clearance")));
+  const exportFilters = Object.fromEntries(Object.entries(appliedFilters).filter(([key, value]) => value && !(report === "overview" && ["destination", "carrierId", "voyageId"].includes(key)) && !(key === "voyageId" && !["overview", "shipments", "delays", "stages", "sea"].includes(report)) && !(key === "carrierId" && !["overview", "shipments", "delays", "stages", "land"].includes(report)) && !(key === "destination" && report === "clearance")));
   const exportQuery = new URLSearchParams({ report, windowDays: String(windowDays), ...exportFilters });
   const selectClass = "min-h-11 w-full rounded-[var(--radius-control)] border border-slate-300 bg-white px-3 text-sm text-slate-800 shadow-sm outline-none focus-visible:border-indigo-500 focus-visible:ring-4 focus-visible:ring-indigo-100";
   const fieldClass = "grid min-w-0 gap-1.5 text-xs font-semibold text-slate-700";
@@ -72,11 +72,13 @@ export function ReportBrowser({ initialOverview }: { initialOverview?: Payload }
       <label className={fieldClass}>تا تاریخ (شامل این روز)<JalaliDatePicker value={filters.to} onChange={value => updateFilter("to", value ?? "")} /></label>
       <label className={fieldClass}>وضعیت فعلی<select className={selectClass} value={filters.status} onChange={event => updateFilter("status", event.target.value)}><option value="">همه وضعیت‌ها</option>{Object.entries(transportStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <label className={fieldClass}>چرخه پرونده<select className={selectClass} value={filters.lifecycle} onChange={event => updateFilter("lifecycle", event.target.value)}><option value="">همه پرونده‌ها</option><option value="OPEN">باز</option><option value="CLOSED">بسته</option></select></label>
+      {report !== "overview" && <>
       <label className={fieldClass}>مقصد<Input value={filters.destination} onChange={event => updateFilter("destination", event.target.value)} /></label>
-      <PublicRecordFilter label="مشتری" endpoint="/api/customers" value={filters.customerId} onChange={value => updateFilter("customerId", value)} />
-      <PublicRecordFilter label="پرونده حمل" endpoint="/api/transport-select/all-cases" value={filters.shipmentCaseId} onChange={value => updateFilter("shipmentCaseId", value)} />
       <label className={fieldClass}>شناسه حامل<Input dir="ltr" value={filters.carrierId} onChange={event => updateFilter("carrierId", event.target.value)} /></label>
       <label className={fieldClass}>شناسه سفر دریایی<Input dir="ltr" value={filters.voyageId} onChange={event => updateFilter("voyageId", event.target.value)} /></label>
+      </>}
+      <PublicRecordFilter label="مشتری" endpoint="/api/customers" value={filters.customerId} onChange={value => updateFilter("customerId", value)} />
+      <PublicRecordFilter label="پرونده حمل" endpoint="/api/transport-select/all-cases" value={filters.shipmentCaseId} onChange={value => updateFilter("shipmentCaseId", value)} />
       <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-4"><Button type="button" onClick={() => { setAppliedFilters(filters); setPage(1); setStageCursor(null); }}>اعمال فیلتر</Button><Button type="button" variant="secondary" onClick={() => { const empty = { from: "", to: "", status: "", lifecycle: "", destination: "", customerId: "", shipmentCaseId: "", carrierId: "", voyageId: "" }; setFilters(empty); setAppliedFilters(empty); setPage(1); setStageCursor(null); }}>حذف فیلترها</Button></div>
     </fieldset>
     {report === "stages" && <label className={`${fieldClass} max-w-sm`}>بازه تحلیل

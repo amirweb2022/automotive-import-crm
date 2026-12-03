@@ -50,6 +50,13 @@ Destination filters use persisted destination on applicable carrier trips or per
 - Land report reads `CarrierTrip`, `Carrier`, and active `CarrierTripVehicle` assignments (`removedAt IS NULL`); includes carrier identifier, plate, driver name, route, planned/actual milestones, count, and related current states.
 - Clearance report reads shipment cases and `ClearanceProcess`/step progress. Report active/completed company processes and behind-fence cases separately. Required step counts derive from snapshotted `isRequired`; customer-managed clearance is represented as customer responsibility and is not labeled incomplete company clearance. Duration uses process timestamps; absent process has no fabricated duration.
 
+## Temporary transport module deactivation
+
+- Dashboard overview counts shipment cases directly and does not require active voyage or carrier-trip assignments. Its overdue arrival signal uses the case's recorded ETA while the case remains in a sea-transit or destination-transit status.
+- Overview filters omit destination, voyage, and carrier filters because active ShipmentCases no longer require transport assignments. Historical transport reports and their filters/exports continue to read persisted voyages, trips, carriers, and assignments.
+- Shipment detail and vehicle detail continue to display historical transport records without linking staff into disabled transport module pages.
+- Acceptance checks: manually advanced cases appear in current status metrics and case-ETA alerts without transport assignments; sea/land reports and exports continue returning historical transport data.
+
 ## Authorization and exports
 
 - All report pages and APIs require authentication. Dashboard and shipment, delay, bottleneck, transport, and clearance reports allow ADMIN and EMPLOYEE. Financial reports and exports require ADMIN.

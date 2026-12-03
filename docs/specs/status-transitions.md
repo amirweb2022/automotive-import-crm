@@ -63,3 +63,12 @@ The PRD calls out holds, destination changes, reassignment, cancellation and cor
 ## Status SMS coupling
 
 SMS is generated only for approved customer-notifiable ShipmentCase status transitions, and is addressed to the active case's designated service customer if valid. Metadata changes, location corrections, ETA changes, and historical transitions for a newly assigned service customer do not independently trigger/send status SMS. Missing recipients, provider failures, retries and duplicates must be recorded/handled. The approved transition set, recipient validity, templates, and exception-event rules remain `OPEN DECISION`.
+
+## Manual transport milestone updates
+
+- Authenticated employees may change an open ShipmentCase status through the case detail control without a voyage, carrier trip, or active transport assignment.
+- The control presents the complete Persian status catalog, selects the persisted status, enables only the next status in the existing sequential transition map, and disables all other statuses.
+- `IN_CLEARANCE` and `CLEARED` remain exclusively controlled by the existing company-clearance process. Customer responsibility, clearance process existence/completion, and case lifecycle guards remain server-enforced.
+- Every accepted manual transition uses the existing transactional status transition service: update current status, create one attributed status history entry, and create the existing eligible SMS outbox event with its existing idempotency constraints.
+- Manual transitions do not add status values or change transition order. Transport assignment presence is not a precondition for the transport milestone transitions.
+- Acceptance checks: next transition accepted without transport assignment; skipped/backward transition rejected; closed case rejected; clearance status cannot be changed through the manual endpoint; actor/history/SMS event committed atomically and duplicates rejected.

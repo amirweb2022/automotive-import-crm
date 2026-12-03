@@ -16,6 +16,7 @@ import { TransportCreateDialog } from "@/components/transport/transport-create-d
 import { RecordActions } from "@/components/ui/record-actions";
 import { TransportEditDialog } from "@/components/transport/transport-edit-dialog";
 import { destinationLabel, portLabel, transportStatusLabels } from "@/lib/transport/presentation";
+import { requireFeature } from "@/lib/features-server";
 
 type Kind = "cases" | "voyages" | "carriers" | "trips";
 type CaseRow = Awaited<ReturnType<typeof transportService.listCases>>["items"][number];
@@ -84,6 +85,9 @@ export async function ListPage({
   searchParams,
 }: ListPageProps) {
   const actor = await requireAuth();
+  if (kind === "voyages") requireFeature("seaVoyages");
+  if (kind === "carriers") requireFeature("carriers");
+  if (kind === "trips") { requireFeature("landTrips"); requireFeature("carriers"); }
 
   const params = await searchParams;
 
@@ -239,6 +243,9 @@ export async function DetailPage({
   id,
 }: DetailPageProps) {
   await requireAuth();
+  if (kind === "voyages") requireFeature("seaVoyages");
+  if (kind === "carriers") requireFeature("carriers");
+  if (kind === "trips") { requireFeature("landTrips"); requireFeature("carriers"); }
 
   const data =
     kind === "cases"
@@ -303,6 +310,9 @@ export async function DetailPage({
   );
 }
 
-export function CreateForm({ kind, initialCaseSelection = [] }: { kind: Kind; initialCaseSelection?: import("@/components/transport/case-multi-selector").CaseOption[] }) {
+export async function CreateForm({ kind, initialCaseSelection = [] }: { kind: Kind; initialCaseSelection?: import("@/components/transport/case-multi-selector").CaseOption[] }) {
+  if (kind === "voyages") requireFeature("seaVoyages");
+  if (kind === "carriers") requireFeature("carriers");
+  if (kind === "trips") { requireFeature("landTrips"); requireFeature("carriers"); }
   return <CreateFormClient kind={kind} config={transportFormConfig[kind]} initialCaseSelection={initialCaseSelection} />;
 }

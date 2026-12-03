@@ -5,9 +5,10 @@ import { usePathname } from "next/navigation";
 import { LayoutDashboard, PackageSearch, Users, Ship, Truck, ClipboardList, ContactRound, ShieldCheck, MessageSquareText, ChartNoAxesCombined, Menu, X, PanelRightClose, PanelRightOpen, WalletCards } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ShellControls } from "@/components/shell-controls";
+import { isFeatureEnabled, type OperationalFeature } from "@/lib/features";
 
 type Employee = { fullName: string; role: string };
-type NavItem = { label: string; icon: typeof LayoutDashboard; href: string };
+type NavItem = { label: string; icon: typeof LayoutDashboard; href: string; feature?: OperationalFeature };
 
 export function AppNavigation({ children, employee }: React.PropsWithChildren<{ employee: Employee }>) {
   const pathname = usePathname() ?? "/";
@@ -16,7 +17,7 @@ export function AppNavigation({ children, employee }: React.PropsWithChildren<{ 
   const sections: { title: string; items: NavItem[] }[] = [
     { title: "نمای کلی", items: [{ label: "داشبورد", icon: LayoutDashboard, href: "/" }, { label: "گزارش‌های عملیاتی", icon: ChartNoAxesCombined, href: "/reports" }] },
     { title: "خودرو و مشتری", items: [{ label: "خودروها", icon: PackageSearch, href: "/vehicles" }, { label: "ورود گروهی", icon: PackageSearch, href: "/vehicles/import" }, { label: "مشتریان", icon: ContactRound, href: "/customers" }] },
-    { title: "حمل و ترخیص", items: [{ label: "پرونده‌های حمل", icon: ClipboardList, href: "/shipments" }, { label: "سفرهای دریایی", icon: Ship, href: "/voyages" }, { label: "حامل‌ها", icon: Truck, href: "/carriers" }, { label: "سفرهای زمینی", icon: Truck, href: "/carrier-trips" }, { label: "مدیریت ترخیص", icon: ShieldCheck, href: "/clearance" }] },
+    { title: "حمل و ترخیص", items: [{ label: "پرونده‌های حمل", icon: ClipboardList, href: "/shipments" }, { label: "سفرهای دریایی", icon: Ship, href: "/voyages", feature: "seaVoyages" }, { label: "حامل‌ها", icon: Truck, href: "/carriers", feature: "carriers" }, { label: "سفرهای زمینی", icon: Truck, href: "/carrier-trips", feature: "landTrips" }, { label: "مدیریت ترخیص", icon: ShieldCheck, href: "/clearance" }] },
     { title: "مالی و پیامک", items: [{ label: "دسته‌بندی هزینه", icon: WalletCards, href: "/cost-categories" }, { label: "رویدادهای پیامک", icon: MessageSquareText, href: "/sms" }, ...(employee.role === "ADMIN" ? [{ label: "گزارش مالی", icon: ChartNoAxesCombined, href: "/reports/finance" }] : [])] },
     ...(employee.role === "ADMIN" ? [{ title: "مدیریت سامانه", items: [{ label: "کارمندان", icon: Users, href: "/employees" }] }] : []),
   ];
@@ -26,9 +27,12 @@ export function AppNavigation({ children, employee }: React.PropsWithChildren<{ 
       {sections.map(section => <details key={section.title} open className="mb-2 last:mb-0">
         <summary className={`cursor-pointer list-none rounded-lg px-3 py-2 text-xs font-semibold text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${collapsed ? "lg:hidden" : ""}`}>{section.title}</summary>
         <div className="grid gap-1">
-          {section.items.map(({ label, icon: Icon, href }) => {
+          {section.items.map(({ label, icon: Icon, href, feature }) => {
+            const disabled = feature !== undefined && !isFeatureEnabled(feature);
             const active = href === "/" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
-            return <Link key={href} href={href} title={collapsed ? label : undefined} onClick={() => setOpen(false)} aria-current={active ? "page" : undefined} aria-label={collapsed ? label : undefined} className={`flex min-h-11 min-w-0 items-center gap-3 rounded-lg border border-transparent px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${collapsed ? "lg:justify-center lg:px-2" : ""} ${active ? "border-indigo-200 bg-indigo-50 text-indigo-800 shadow-sm" : "text-slate-600 hover:border-slate-200 hover:bg-slate-50 hover:text-slate-950"}`}><Icon size={18} aria-hidden="true"/><span className={`min-w-0 flex-1 text-start leading-6 ${collapsed ? "lg:hidden" : ""}`}>{label}</span></Link>;
+            const className = `flex min-h-11 min-w-0 items-center gap-3 rounded-lg border border-transparent px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${collapsed ? "lg:justify-center lg:px-2" : ""} ${disabled ? "cursor-not-allowed text-slate-400" : active ? "border-indigo-200 bg-indigo-50 text-indigo-800 shadow-sm" : "text-slate-600 hover:border-slate-200 hover:bg-slate-50 hover:text-slate-950"}`;
+            if (disabled) return <button key={href} type="button" disabled aria-disabled="true" title={collapsed ? `${label}، به‌زودی` : undefined} aria-label={collapsed ? `${label}، به‌زودی` : undefined} className={className}><Icon size={18} aria-hidden="true"/><span className={`min-w-0 flex-1 text-start leading-6 ${collapsed ? "lg:hidden" : ""}`}>{label}</span><span className={`shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ${collapsed ? "lg:hidden" : ""}`}>به‌زودی</span></button>;
+            return <Link key={href} href={href} title={collapsed ? label : undefined} onClick={() => setOpen(false)} aria-current={active ? "page" : undefined} aria-label={collapsed ? label : undefined} className={className}><Icon size={18} aria-hidden="true"/><span className={`min-w-0 flex-1 text-start leading-6 ${collapsed ? "lg:hidden" : ""}`}>{label}</span></Link>;
           })}
         </div>
       </details>)}

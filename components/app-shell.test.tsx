@@ -12,6 +12,10 @@ describe("application shell", () => {
     render(<>{shell}</>);
     expect(screen.getByRole("navigation", { name: "\u0646\u0627\u0648\u0628\u0631\u06cc \u0627\u0635\u0644\u06cc" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /\u062e\u0648\u062f\u0631\u0648\u0647\u0627/ })).toHaveAttribute("href", "/vehicles");
+    expect(screen.getAllByText("به‌زودی")).toHaveLength(3);
+    expect(screen.getByRole("button", { name: /سفرهای دریایی/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /حامل‌ها/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /سفرهای زمینی/ })).toBeDisabled();
     expect(screen.getByRole("heading", { name: "\\u0645\\u062d\\u062a\\u0648\\u0627\\u06cc \\u0635\\u0641\\u062d\\u0647" })).toBeInTheDocument();
   });
 });

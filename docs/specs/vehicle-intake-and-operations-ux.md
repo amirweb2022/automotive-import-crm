@@ -41,3 +41,11 @@ Scope: chassis-suffix intake, transport selectors and generated identifiers, CRU
 ## Database migration
 
 Drop the unique VIN index, add a non-unique search index and a check allowing existing 17-character values or six-digit suffixes, and create transactional identifier counters seeded from matching existing generated codes. Do not rewrite existing vehicle identifiers or cascade-delete operational history.
+
+## Temporary transport module deactivation
+
+- Central feature configuration has independent sea-voyage, land-trip, and carrier flags, each disabled by default. The same configuration controls navigation, direct module pages, contextual actions, transport selectors, and operational API writes.
+- Sidebar entries remain visible with a Persian `به‌زودی` badge and are not navigable while their flag is disabled. Direct module pages are unavailable during that period.
+- Disabled modules remain in source and database. Their records, relationships, and historical assignments are retained; shipment details and reports may display historical transport data read-only.
+- Vehicle registration and shipment-case creation remain usable without transport records or assignments. Shipment status progression through transport milestones is manual and follows the existing sequential transition policy.
+- Acceptance checks cover independent flag behavior, blocked module pages/API writes/selectors, hidden contextual operations, vehicle/case intake without transport, and retained historical detail/report data.

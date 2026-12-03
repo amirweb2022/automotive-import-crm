@@ -1,9 +1,9 @@
-import { authorized, transportErrorResponse } from "@/lib/transport/http";
+import { authorizedForFeature, transportErrorResponse } from "@/lib/transport/http";
 import { transportService } from "@/lib/transport/service";
 import { pageSchema } from "@/lib/transport/validation";
 
 export async function GET(request: Request) {
-  const auth = await authorized(request);
+  const auth = await authorizedForFeature(request, "seaVoyages");
   if (auth.response) return auth.response;
   try {
     const params = new URL(request.url).searchParams;

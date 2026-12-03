@@ -17,6 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { PageHeader } from "@/components/ui/page-header";
 import { useToast } from "@/components/ui/toast-provider";
 import { destinationLabel, portLabel, transportStatusLabels } from "@/lib/transport/presentation";
+import { ShipmentStatusControl } from "@/components/transport/shipment-status-control";
 import { userFacingError } from "@/lib/http/error-message";
 import { canStartClearance } from "@/lib/clearance/rules";
 
@@ -355,13 +356,7 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
         </>
       )}
 
-      {isCaseData(data) && (
-        <CaseDetails data={data} busy={busy} onTransition={(status, reason) => {
-          if (window.confirm(`وضعیت پرونده به «${transportStatusLabels[status]}» تغییر کند؟`)) {
-            void call(`/api/shipment-cases/${data.id}/status`, "POST", { status, reason });
-          }
-        }} />
-      )}
+      {isCaseData(data) && <CaseDetails data={data} />}
     </main>
   );
 }
@@ -494,11 +489,9 @@ function MilestoneControls({ data, moment, setMoment, busy, onSubmit }: Mileston
 
 type CaseDetailsProps = {
   data: CaseData;
-  busy: boolean;
-  onTransition: (status: string, reason: string) => void;
 };
 
-function CaseDetails({ data, busy, onTransition }: CaseDetailsProps) {
+function CaseDetails({ data }: CaseDetailsProps) {
   const toast = useToast();
   const router = useRouter();
   const [responsibility, setResponsibility] = useState(data.clearanceResponsibility ?? "");
@@ -513,9 +506,6 @@ function CaseDetails({ data, busy, onTransition }: CaseDetailsProps) {
   const [caseBusy, setCaseBusy] = useState(false);
   const [caseError, setCaseError] = useState("");
   const [caseNotice, setCaseNotice] = useState("");
-  const allowed: Record<string, string[]> = {
-    UNLOADED_AT_LENGEH: ["WAITING_FOR_CARRIER"],
-  };
   const legs = data.transportLegs;
   const history = data.statusHistory;
   const active = legs.find((leg) => !leg.endedAt);
@@ -557,13 +547,9 @@ function CaseDetails({ data, busy, onTransition }: CaseDetailsProps) {
         <p className="text-sm leading-7 text-slate-700">وضعیت فعلی: <strong>{transportStatusLabels[data.status] ?? data.status}</strong> · چرخه: {transportStatusLabels[data.lifecycle] ?? data.lifecycle}</p>
         <h3 className="font-semibold">خودروی این پرونده</h3>
         <ul className="grid gap-2"><li><Link className="font-semibold text-indigo-700 hover:underline" href={`/vehicles/${data.vehicle.id}`}><bdi>{data.vehicle.identifier} · {data.vehicle.vin}</bdi> · {data.vehicle.manufacturer} {data.vehicle.model}</Link>{data.vehicle.customerRelationships?.[0] && <> · مشتری فعلی: <Link className="font-semibold text-indigo-700 hover:underline" href={`/customers/${data.vehicle.customerRelationships[0].customer.id}`}>{data.vehicle.customerRelationships[0].customer.displayName}</Link> · <span dir="ltr">{data.vehicle.customerRelationships[0].customer.phone}</span></>}</li></ul>
-        {(allowed[data.status] ?? []).map((status) => (
-          <Button key={status} disabled={busy} onClick={() => onTransition(status, "تغییر وضعیت دستی")}>
-            ثبت «{transportStatusLabels[status]}»
-          </Button>
-        ))}
+        <ShipmentStatusControl shipmentCaseId={data.id} status={data.status} lifecycle={data.lifecycle} />
         <p>مسئول ترخیص: {responsibilityLabel}</p>
-        {!closed && data.status === "RECEIVED_IN_DUBAI" && <Link className="inline-flex min-h-10 items-center justify-center self-start rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600" href={`/voyages/new?shipmentCaseId=${data.id}`}>ایجاد سفر دریایی برای این پرونده</Link>}{!closed && data.status === "WAITING_FOR_CARRIER" && <Link className="inline-flex min-h-10 items-center justify-center self-start rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600" href={`/carrier-trips/new?shipmentCaseId=${data.id}`}>ایجاد سفر حمل برای این پرونده</Link>}{data.estimatedArrivalAt && <p>زمان تخمینی رسیدن (برآورد دستی، نه رهگیری زنده): {date(data.estimatedArrivalAt)}</p>}
+        {data.estimatedArrivalAt && <p>زمان تخمینی رسیدن (برآورد دستی، نه رهگیری زنده): {date(data.estimatedArrivalAt)}</p>}
         {latestParking && <p>آخرین محل پارک ثبت‌شده: {latestParking}</p>}
         {handover && <p>تحویل مدارک به {handover.recipientName} در {date(handover.handedOverAt)} · ثبت‌کننده: {handover.createdBy?.fullName}</p>}
         {closed && <p role="status">پرونده در {dateTime(data.closedAt)} توسط {data.closedBy?.fullName} بسته شد{data.closureReason ? ` · دلیل: ${data.closureReason}` : ""}</p>}
@@ -604,23 +590,7 @@ function CaseDetails({ data, busy, onTransition }: CaseDetailsProps) {
       </article>
       <article className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
         <h2 className="font-bold text-slate-900">مسیرهای حمل</h2>
-        {active && (
-          <p>
-            حمل فعلی: {active.mode === "SEA" ? (
-              active.seaAssignment?.voyage?.id ? (
-                <Link className="font-semibold text-indigo-700 hover:underline" href={`/voyages/${active.seaAssignment.voyage.id}`}>
-                  سفر دریایی {active.seaAssignment.voyage.identifier}
-                </Link>
-              ) : "سفر دریایی"
-            ) : (
-              active.roadAssignment?.trip?.id ? (
-                <Link className="font-semibold text-indigo-700 hover:underline" href={`/carrier-trips/${active.roadAssignment.trip.id}`}>
-                  سفر زمینی به {destinationLabel(active.roadAssignment.trip.destination)}
-                </Link>
-              ) : "سفر زمینی"
-            )}
-          </p>
-        )}
+        {active && <p>آخرین سابقه حمل فعال: {active.mode === "SEA" ? `سفر دریایی ${active.seaAssignment?.voyage?.identifier ?? "نامشخص"}` : `سفر زمینی به ${destinationLabel(active.roadAssignment?.trip?.destination)}`}</p>}
         {legs.length ? (
           <ol className="grid gap-3 border-r-2 border-indigo-100 py-1 pe-5">
             {legs.map((leg) => (

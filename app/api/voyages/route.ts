@@ -1,10 +1,10 @@
 import { transportService } from "@/lib/transport/service";
-import { authorized, transportErrorResponse } from "@/lib/transport/http";
+import { authorizedForFeature, transportErrorResponse } from "@/lib/transport/http";
 import { pageSchema, voyageSchema } from "@/lib/transport/validation";
 import { dateOnlyJsonResponse } from "@/lib/date-only-response";
 
 export async function GET(request: Request) {
-  const auth = await authorized(request);
+  const auth = await authorizedForFeature(request, "seaVoyages");
   if (auth.response) return auth.response;
   try {
     const params = new URL(request.url).searchParams;
@@ -14,7 +14,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await authorized(request);
+  const auth = await authorizedForFeature(request, "seaVoyages");
   if (auth.response) return auth.response;
   try {
     const input = voyageSchema.parse(await request.json());

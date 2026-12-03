@@ -1,6 +1,7 @@
 import { ZodError } from "zod";
 import { TransportError } from "./service";
 import { persianErrorMessage } from "@/lib/http/error-message";
+import { disabledFeatureResponse, type OperationalFeature } from "@/lib/features";
 
 export function transportErrorResponse(error: unknown) {
   if (error instanceof ZodError) return Response.json({ error: { code: "VALIDATION_ERROR", message: persianErrorMessage({ code: "VALIDATION_ERROR", status: 400 }), details: error.flatten().fieldErrors } }, { status: 400 });
@@ -21,4 +22,14 @@ export async function authorized(request: Request) {
   const { getCurrentEmployee } = await import("@/lib/auth");
   const employee = await getCurrentEmployee();
   return employee ? { employee, response: null } : { employee: null, response: Response.json({ error: { code: "UNAUTHORIZED", message: persianErrorMessage({ code: "UNAUTHORIZED", status: 401 }) } }, { status: 401 }) };
+}
+
+export async function authorizedForFeature(request: Request, features: OperationalFeature | OperationalFeature[]) {
+  const auth = await authorized(request);
+  if (auth.response) return auth;
+  for (const feature of Array.isArray(features) ? features : [features]) {
+    const response = disabledFeatureResponse(feature);
+    if (response) return { ...auth, response };
+  }
+  return auth;
 }

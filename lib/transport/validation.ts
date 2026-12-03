@@ -10,6 +10,7 @@ export const statusValues = ["RECEIVED_IN_DUBAI", "LOADED_ON_VESSEL", "AT_SEA", 
 export const pageSchema = z.object({ q: z.string().trim().max(100).transform(normalizeSearchDigits).default(""), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(10) });
 export const caseSchema = z.object({ vehicleId: z.string().min(1).max(40), estimatedArrivalAt: optionalNullableDate(date), clearanceResponsibility: z.preprocess((value) => value === "" ? null : value, z.enum(["CUSTOMER", "COMPANY"]).optional().nullable()), notes });
 export const transitionSchema = z.object({ status: z.enum(statusValues), reason: optionalText(1000) });
+export const manualStatusTransitionSchema = z.object({ status: z.enum(statusValues.slice(0, 7)), reason: optionalText(1000) });
 export const responsibilitySchema = z.object({ responsibility: z.enum(["CUSTOMER", "COMPANY"]), reason: z.string().trim().min(1).max(1000) });
 export const handoverSchema = z.object({ recipientName: z.string().trim().min(1).max(160), handedOverAt: date, notes: optionalText(1000), closeCase: z.boolean().default(false), closureReason: optionalText(1000) });
 export const closeCaseSchema = z.object({ reason: optionalText(1000) });

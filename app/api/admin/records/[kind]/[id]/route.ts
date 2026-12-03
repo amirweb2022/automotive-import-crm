@@ -1,5 +1,6 @@
 import { authorizeAdminApi } from "@/lib/auth/api";
 import { prisma } from "@/lib/prisma";
+import { disabledFeatureResponse } from "@/lib/features";
 
 type Kind = "vehicles" | "customers" | "voyages" | "carriers" | "trips" | "cost-categories";
 const blocked = (message: string) => Response.json({ error: { code: "DELETE_RESTRICTED", message } }, { status: 409 });
@@ -8,6 +9,13 @@ export async function DELETE(_request: Request, context: { params: Promise<{ kin
   const auth = await authorizeAdminApi();
   if (auth.response) return auth.response;
   const { kind, id } = await context.params;
+  const feature = kind === "voyages" ? "seaVoyages" : kind === "carriers" ? "carriers" : kind === "trips" ? ["landTrips", "carriers"] as const : null;
+  if (feature) {
+    for (const name of Array.isArray(feature) ? feature : [feature]) {
+      const response = disabledFeatureResponse(name);
+      if (response) return response;
+    }
+  }
   const supported: Kind[] = ["vehicles", "customers", "voyages", "carriers", "trips", "cost-categories"];
   if (!supported.includes(kind as Kind) || !/^[A-Za-z0-9_-]{1,40}$/.test(id)) return Response.json({ error: { code: "NOT_FOUND", message: "مورد پیدا نشد." } }, { status: 404 });
   try {

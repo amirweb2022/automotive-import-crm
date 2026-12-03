@@ -5,14 +5,11 @@ import { customerNotifiableTransitions } from "./sms-policy";
 import { nextTransportIdentifier } from "./identifiers";
 import { shipmentStatusLabel } from "./presentation";
 import { smsTemplateBodySchema } from "@/lib/sms/validation";
+import { followingShipmentStatus } from "./status-transition";
 export { customerNotifiableTransitions } from "./sms-policy";
 import type { CaseInput, CarrierInput, TripInput, VoyageInput } from "./validation";
 
 export class TransportError extends Error { constructor(public code: string, message: string, public status = 409) { super(message); } }
-const transitions: Partial<Record<ShipmentStatus, ShipmentStatus[]>> = {
-  RECEIVED_IN_DUBAI: ["LOADED_ON_VESSEL"], LOADED_ON_VESSEL: ["AT_SEA"], AT_SEA: ["UNLOADED_AT_LENGEH"],
-  UNLOADED_AT_LENGEH: ["WAITING_FOR_CARRIER"], WAITING_FOR_CARRIER: ["IN_TRANSIT_TO_DESTINATION"], IN_TRANSIT_TO_DESTINATION: ["ARRIVED_BEHIND_FENCE"], ARRIVED_BEHIND_FENCE: ["IN_CLEARANCE"], IN_CLEARANCE: ["CLEARED"],
-};
 const list = <T,>(items: T[], total: number, page: number, pageSize: number) => ({ items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) });
 
 async function transitionBatchInTransaction(
@@ -34,7 +31,7 @@ async function transitionBatchInTransaction(
   `;
   if (locked.length !== caseIds.length) throw new TransportError("NOT_FOUND", "One or more shipment cases were not found", 404);
   for (const current of locked) {
-    if (current.lifecycle !== "OPEN" || !transitions[current.status]?.includes(toStatus)) {
+    if (current.lifecycle !== "OPEN" || followingShipmentStatus(current.status) !== toStatus) {
       throw new TransportError("INVALID_TRANSITION", `Transition from ${current.status} to ${toStatus} is not allowed`);
     }
     if ((toStatus === "IN_CLEARANCE" || toStatus === "CLEARED") && current.clearanceResponsibility !== "COMPANY") {

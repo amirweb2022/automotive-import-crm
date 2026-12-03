@@ -89,7 +89,7 @@ export const reportsService = {
 
   async getOverview(filters: ReportQuery, now = new Date()) {
 
-    const currentFilters = filters.report === "overview" ? { ...filters, report: "overview" as const } : filters;
+    const currentFilters = filters.report === "overview" ? { ...filters, report: "overview" as const, destination: undefined, carrierId: undefined, voyageId: undefined } : filters;
 
     const base = caseWhere(currentFilters);
 
@@ -115,35 +115,16 @@ export const reportsService = {
 
     ]);
 
-    const arrivalBase = caseWhere({ ...currentFilters, destination: undefined, carrierId: undefined, voyageId: undefined });
+    const arrivalBase = caseWhere(currentFilters);
 
-    const matchingStageAssignments = [
+    const overdueWhere: Prisma.ShipmentCaseWhereInput = {
+      ...arrivalBase,
+      lifecycle: "OPEN",
+      status: { in: ["AT_SEA", "IN_TRANSIT_TO_DESTINATION"] as ShipmentStatus[] },
+      estimatedArrivalAt: { lt: now },
+    };
 
-      ...(!filters.carrierId ? [{ status: "AT_SEA" as const, seaAssignments: { some: { removedAt: null, ...(filters.voyageId ? { voyage: { identifier: { contains: filters.voyageId, mode: "insensitive" as const } } } : {}), ...(filters.destination ? { voyage: { destinationPort: filters.destination } } : {}) } } }] : []),
-
-      ...(!filters.voyageId ? [{ status: "IN_TRANSIT_TO_DESTINATION" as const, roadAssignments: { some: { removedAt: null, trip: { ...(filters.carrierId ? { carrier: { identifier: { contains: filters.carrierId, mode: "insensitive" as const } } } : {}), ...(filters.destination ? { destination: filters.destination } : {}) } } } }] : []),
-
-    ];
-
-    const overdueWhere: Prisma.ShipmentCaseWhereInput = { ...arrivalBase, lifecycle: "OPEN", AND: [
-
-      { status: { in: ["AT_SEA", "IN_TRANSIT_TO_DESTINATION"] as ShipmentStatus[] } },
-
-      ...(filters.status ? [{ status: filters.status as ShipmentStatus }] : []),
-
-      ...(filters.lifecycle === "CLOSED" ? [{ lifecycle: "CLOSED" as const }] : []),
-
-      ...((filters.destination || filters.carrierId || filters.voyageId) ? [{ OR: matchingStageAssignments }] : []),
-
-    ], OR: [
-
-      { AND: [{ status: "AT_SEA" }, { OR: [{ estimatedArrivalAt: { lte: now } }, { seaAssignments: { some: { removedAt: null, voyage: { estimatedArrivalAt: { lte: now } } } } }] }] },
-
-      { AND: [{ status: "IN_TRANSIT_TO_DESTINATION" }, { OR: [{ estimatedArrivalAt: { lte: now } }, { roadAssignments: { some: { removedAt: null, trip: { estimatedArrivalAt: { lte: now } } } } }] }] },
-
-    ] };
-
-    const selectArrivalCandidates = { id: true, status: true, estimatedArrivalAt: true, seaAssignments: { where: { removedAt: null }, orderBy: { assignedAt: "desc" as const }, take: 1, select: { voyage: { select: { estimatedArrivalAt: true, actualArrivalAt: true } } } }, roadAssignments: { where: { removedAt: null }, orderBy: { assignedAt: "desc" as const }, take: 1, select: { trip: { select: { estimatedArrivalAt: true, actualArrivalAt: true } } } } } satisfies Prisma.ShipmentCaseSelect;
+    const selectArrivalCandidates = { id: true, status: true, estimatedArrivalAt: true } satisfies Prisma.ShipmentCaseSelect;
 
     const overdue: Array<Record<string, unknown>> = [];
 
@@ -167,17 +148,9 @@ export const reportsService = {
 
       for (const item of batch) {
 
-      const sea = item.seaAssignments[0]?.voyage;
+      const eta = item.estimatedArrivalAt ?? null;
 
-      const land = item.roadAssignments[0]?.trip;
-
-      const useLand = item.status === "IN_TRANSIT_TO_DESTINATION";
-
-      const applicable = useLand ? land : sea;
-
-      const eta = applicable?.estimatedArrivalAt ?? item.estimatedArrivalAt ?? null;
-
-      const arrival = applicable?.actualArrivalAt ?? null;
+      const arrival = null;
 
       if (!isArrivalOverdue(eta, arrival, now)) continue;
 

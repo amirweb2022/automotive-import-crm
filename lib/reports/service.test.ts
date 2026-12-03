@@ -38,21 +38,16 @@ describe("reportsService", () => {
     expect(prisma.seaVoyage.findMany).toHaveBeenCalledWith(expect.objectContaining({ include: expect.objectContaining({ assignments: expect.objectContaining({ where: { removedAt: null } }) }) }));
   });
 
-  it("returns a global arrival exception count while paging rows and uses the active stage assignment ETA", async () => {
+  it("finds overdue manually managed shipments from case ETA without transport assignments", async () => {
     prisma.shipmentCase.findMany.mockResolvedValueOnce([
-      { id: "sea-case", status: "AT_SEA", estimatedArrivalAt: null, seaAssignments: [{ voyage: { estimatedArrivalAt: new Date("2026-11-01T00:00:00Z"), actualArrivalAt: null } }], roadAssignments: [] },
-      { id: "land-case", status: "IN_TRANSIT_TO_DESTINATION", estimatedArrivalAt: null, seaAssignments: [], roadAssignments: [{ trip: { estimatedArrivalAt: new Date("2026-11-02T00:00:00Z"), actualArrivalAt: null } }] },
+      { id: "manual-case", status: "IN_TRANSIT_TO_DESTINATION", estimatedArrivalAt: new Date("2026-11-02T00:00:00Z") },
     ]);
-    const result = await reportsService.getOverview(reportQuerySchema.parse({ pageSize: 1 }), new Date("2026-11-22T00:00:00Z"));
-    expect(result.overdueCount).toBe(2);
-    expect(result.overdue).toHaveLength(1);
-    expect(result.overduePagination).toMatchObject({ hasMore: true, nextCursor: "sea-case" });
+    const result = await reportsService.getOverview(reportQuerySchema.parse({ pageSize: 1, carrierId: "CAR-1", voyageId: "VOY-1", destination: "Qeshm" }), new Date("2026-11-22T00:00:00Z"));
+    expect(result.overdueCount).toBe(1);
+    expect(result.overdue).toEqual([expect.objectContaining({ shipmentCaseId: "manual-case", status: "IN_TRANSIT_TO_DESTINATION" })]);
     expect(prisma.shipmentCase.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({ OR: expect.any(Array) }),
-      select: expect.objectContaining({
-        seaAssignments: expect.objectContaining({ where: { removedAt: null } }),
-        roadAssignments: expect.objectContaining({ where: { removedAt: null } }),
-      }),
+      where: expect.objectContaining({ estimatedArrivalAt: { lt: new Date("2026-11-22T00:00:00Z") }, status: { in: ["AT_SEA", "IN_TRANSIT_TO_DESTINATION"] } }),
+      select: { id: true, status: true, estimatedArrivalAt: true },
       take: 100,
     }));
   });

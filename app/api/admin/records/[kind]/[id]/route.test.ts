@@ -25,4 +25,11 @@ describe("admin record deletion", () => {
     const response = await DELETE(new Request("http://local"), { params: Promise.resolve({ kind: "vehicles", id: "v1" }) });
     expect(response.status).toBe(403); expect(prisma.$transaction).not.toHaveBeenCalled();
   });
+  it("blocks direct deletion of a transport module record while that module is disabled", async () => {
+    vi.stubEnv("NEXT_PUBLIC_FEATURE_SEA_VOYAGES", "false");
+    const response = await DELETE(new Request("http://local"), { params: Promise.resolve({ kind: "voyages", id: "voyage-1" }) });
+    expect(response.status).toBe(404);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
+  });
 });
