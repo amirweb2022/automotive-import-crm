@@ -23,6 +23,7 @@ export const vehicleRepository = {
         },
         shipmentCases: {
           include: {
+            vesselAssignments: { include: { vesselShipment: { select: { id: true, identifier: true, vesselName: true } } } },
             handovers: true,
             parkingHistory: { orderBy: { occurredAt: "desc" }, take: 1 },
             clearanceProcess: { select: { id: true, identifier: true, completedAt: true, steps: { select: { completedAt: true, isRequired: true } } } },

@@ -36,6 +36,22 @@ describe("vehicle import confirmation API", () => {
     expect(body.error.code).toBe("IMPORT_FAILED");
   });
 
+  it("executes confirmation and returns the persisted import receipt", async () => {
+    const deleteCookie = vi.fn();
+    cookies.mockResolvedValue({ get: () => ({ value: "preview-token" }), delete: deleteCookie });
+    confirmImport.mockResolvedValue({ alreadyProcessed: false, imported: 3, skipped: 1, failed: 2, rejected: 3 });
+    const response = await POST(new Request("http://local/api/vehicles/import/confirm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ batchId: "batch-1" }),
+    }));
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ data: { imported: 3, skipped: 1, failed: 2 } });
+    expect(confirmImport).toHaveBeenCalledWith("batch-1", "preview-token", "employee-1");
+    expect(deleteCookie).toHaveBeenCalledWith("vehicle_import_batch-1");
+  });
+
   it("preserves client status for an invalid or expired preview token", async () => {
     confirmImport.mockRejectedValue(new ImportWorkflowError("PREVIEW_TOKEN_INVALID", "Preview token invalid", 400));
 

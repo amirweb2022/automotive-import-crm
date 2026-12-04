@@ -149,6 +149,8 @@ model VehicleImportBatch {
   processingStartedAt DateTime?                @map("processing_started_at") @db.Timestamptz(3)
   totalRows           Int                      @map("total_rows")
   importedRows        Int                      @default(0) @map("imported_rows")
+  skippedRows         Int                      @default(0) @map("skipped_rows")
+  failedRows          Int                      @default(0) @map("failed_rows")
   rejectedRows        Int                      @default(0) @map("rejected_rows")
   status              VehicleImportBatchStatus @default(PREVIEWED)
   previewTokenHash    String?                  @unique @map("preview_token_hash") @db.Char(64)
@@ -408,6 +410,7 @@ model Customer {
 
   @@index([displayName])
   @@index([phone])
+  @@index([type, nationalId], map: "customers_national_id_idx")
   @@map("customers")
 }
 

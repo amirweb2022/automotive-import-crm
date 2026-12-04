@@ -1,62 +1,35 @@
 # Vehicle Excel Import Specification
 
-Status: Approved implementation; automated checks in progress. Database migration is prepared but not applied.
+Status: Approved owner direction, 4 December 2026. Database migrations remain unapplied.
 
-Issue: No GitHub Issue ID was supplied. This specification records the requested phase scope as its authority.
+## Workbook and preview
 
-## Approved workbook format
+`manifest_ramesh14_shamsi.xlsx` is the canonical source. Read only `فهرست خودروها`; ignore all other worksheets. The approved worksheet has 11 columns in source order: ردیف، نام خودرو، شماره شاسی، شماره تلفن، نام مشتری، سال ساخت، رنگ، تاریخ ورود به بندر (شمسی)، هزینه ریکاوری، مقصد، هزینه حمل. Preserve and display every original cell value, including blanks, in a read-only preview table with those exact headers and order. Source row number is data, not an editable control. No field correction, customer selection, or conflict resolution is available.
 
-The inspected workbook has three sheets: Persian vehicle list, English vehicle list, and shipment details. Import reads only the Persian vehicle sheet; the other sheets are ignored. Vessel name comes from the import form. All 11 Persian columns are mapped in order: row number (source metadata), vehicle name (model), chassis, phone, customer, year, color, Jalali port-entry date, recovery cost, destination, shipping cost. Chassis suffix, vehicle name, customer name, and vessel name are required. Year, phone, dates, color, destination, and costs may be blank.
+Require an explicit ISO 4217 three-letter currency selection before file selection/upload. Offer IRR, USD, and the other currencies already used by the application (EUR and AED). Never infer a currency, set a default, or convert costs. Persist imported costs with the selected currency. OPEN DECISION: whether the application should support any additional currencies beyond IRR, USD, EUR, and AED.
 
-Import begins with vessel name and workbook upload, followed by row preview and confirmation. Each confirmed manifest creates one vessel shipment, customers as resolved below, one vehicle per row, and one open shipment case per vehicle. No estimated arrival date is required. Create costs only for unambiguous supplied values and require an employee-selected currency for the import.
+## Validation and duplicate handling
 
-New intake stores exactly six numeric chassis digits, normalizing Persian and Arabic numerals to ASCII. Suffixes are non-unique. Exact repeated chassis rows and previously imported exact chassis values are definite duplicates and are skipped. A matching six-digit suffix with different or unavailable full-chassis context is a collision, not a duplicate vehicle; the row shows the matched vehicle context and requires explicit employee confirmation before it can be created. A same-file row with a different full chassis but the same suffix is also a collision requiring confirmation.
+The sole row validation rule is that the stored chassis suffix contains exactly six ASCII digits after Persian/Arabic digit normalization. A direct six-digit value is retained. For a 17-character alphanumeric VIN whose final six characters include letters, extract the last six numeric digits from the VIN; this matches the five serial formats in the canonical workbook whose final VIN characters are not all numeric. Display the original value unchanged. Values that do not provide six numeric digits fail. Empty or malformed optional fields never invalidate a row; unsupported optional values are retained in preview and omitted from typed operational fields where they cannot be represented. Regression coverage reads all 56 records from `manifest_ramesh14_shamsi.xlsx`; rows 6, 21, 24, 45, and 55 are specifically covered for this VIN serial extraction.
 
-## Template and parsing
+Automatically skip every duplicate vehicle: keep the first occurrence of a chassis suffix in the workbook and skip later occurrences; also skip a suffix already present in the database. There is no collision confirmation. Persist row outcomes and distinguish imported, skipped, and failed counts.
 
-The server generates the canonical workbook using ExcelJS. Import accepts `.xlsx` only, up to `VEHICLE_IMPORT_MAX_BYTES` (default 5 MiB) and `VEHICLE_IMPORT_MAX_ROWS` (default 500 data rows). The Persian vehicle worksheet must be present; all other worksheets are ignored. Malformed headers, incorrect column count, empty files, and row-limit violations reject preview before a batch is created.
+## Customer identification and persistence
 
-Empty data rows are ignored. Whitespace is trimmed and Unicode compatibility forms are normalized. Optional blank attributes are stored as null. Suffixes are retained as strings and validated using `vehicleInputSchema`; they are never silently repaired. Formula, rich text, hyperlink, and other unsupported cell values make their row invalid. The parser does not evaluate formulas. Extra cells in an individual data row make that row invalid.
+When customer name and phone are both present, reuse a customer only when both normalized values match; otherwise create the customer. When phone is absent and name is present, reuse the normalized-name match or create a customer without a phone. Reuse the same created customer for all matching rows in the batch. If both identity fields are absent, import the vehicle without a customer. No employee action is required. Normalization trims whitespace and applies Unicode NFKC; phone digits are normalized to ASCII and comparison ignores formatting punctuation. OPEN DECISION: when a phone is present but the customer name is empty, no usable customer identity exists; current behavior imports without assigning a customer.
 
-## Validation and row outcomes
+Confirmation uses the authenticated uploader, preview token, and atomic batch claim. Each eligible row is persisted idempotently in a transaction containing the vehicle, automatic customer relationship when identifiable, open shipment case and initial history, vessel shipment association, costs, and successful row outcome. The vessel shipment is created once per batch. Each row transaction has an explicit 30-second timeout and a transaction-scoped chassis lock followed by a database duplicate recheck. An unexpected failure leaves the row uncommitted and makes the processing lease immediately recoverable; if the request is interrupted before its error handler runs, the authenticated status check resumes work when the two-minute lease expires. Committed rows are never repeated. Final counts come from persisted row outcomes. No success response appears until persistence is complete. Confirmation may return an in-progress state only while work is active; the client keeps the confirmation button disabled and polls automatically until persisted completion or recovery.
 
-Normalize Persian/Arabic numerals and store only the last six chassis digits. Suffixes are non-unique. A suffix collision warns and requires employee confirmation using vehicle context. Normalize phone numbers for matching. Rows with the same customer name and no phone must be resolved together: staff selects a matching existing customer or explicitly chooses to create one new customer for that name group. Ambiguous customer matches require employee resolution and must never merge silently. Repeated uploads are checked in preview using full-chassis provenance when available and suffix/context otherwise; staff can skip a definite duplicate or explicitly create a valid suffix collision. Missing year and phone are allowed. Blank costs are allowed. Ambiguous financial values (including slash-separated values such as `200/500`) block the row until corrected or explicitly left blank; never infer an amount. Currency is explicitly selected for imported costs and is never inferred.
+## UI, history, and APIs
 
-Preview creates an auditable batch and row snapshots, but no Vehicle records. Invalid rows remain visible with field-level Persian errors. Employees may correct recovery and shipping amounts in the preview; confirmation revalidates those edits and persists the corrected values in the batch snapshot before import. Blank costs remain absent. A supplied cost is independent of the optional port-entry date; imported cost lines use a unique key derived from import row and cost column to prevent retry duplicates. On confirmation, valid rows are imported and invalid rows are skipped and finalized as `REJECTED`; every input row receives an outcome. A row-level unique-constraint conflict is recorded as rejected and processing continues. Unexpected database or infrastructure failures stop processing, leave the batch `PROCESSING` with uncommitted rows pending, and allow recovery after the ten-minute processing lease expires.
+- Currency and the existing vessel name input are required before upload.
+- Preview is an immutable table of the 11 source columns and values. Validation status and errors are presented separately from that source table.
+- Confirmation shows loading, disables repeat submission, and reports progress when processing continues asynchronously. On completion show imported, skipped, and failed counts and refresh vehicle data and import history. Errors are clear and Persian.
+- `POST /api/vehicles/import/preview` accepts an authenticated XLSX and explicit currency, saves the parsed snapshot, and returns source data.
+- `POST /api/vehicles/import/confirm` accepts `{batchId}` and the HttpOnly preview token; return persisted completion counts or an explicit in-progress response.
+- History reports persisted imported, skipped, and failed totals and row outcomes.
+- Preserve file/row limits, reject malformed workbooks, do not trust client preview values during confirmation, and do not retain raw workbooks.
 
-## Confirmation and transaction policy
+## Acceptance and regression coverage
 
-A cryptographically random token is set in an HttpOnly, confirmation-path cookie; only its SHA-256 digest is stored. Confirmation is bound to the authenticated uploader, batch, and token. An atomic conditional update claims a `PREVIEWED` batch; active `PROCESSING` batches reject duplicate workers. A `PROCESSING` lease older than ten minutes can be reclaimed to resume pending rows after interruption. If the cookie expired, the authenticated uploader may resume only a stale `PROCESSING` batch; an unconfirmed `PREVIEWED` batch still requires its token.
-
-Transaction boundaries are per row: one Prisma transaction creates a Vehicle and marks its ImportRow `IMPORTED` atomically. A unique-constraint conflict aborts only that row transaction; its ImportRow is then marked rejected separately. Other rows continue. Finalization uses one short transaction to reject invalid rows, calculate totals, and mark the batch `COMPLETED`. Unexpected failures do not finalize the batch. Stored row outcomes and vehicle creation are atomic, so committed rows are not retried as pending. A very long row operation exceeding the lease remains an operational edge case; lease fencing would further harden it.
-
-The batch preserves every row, original Excel row number, parsed data, errors, and outcome. Raw workbooks are not retained. No customer notification is triggered by vehicle import.
-
-## API contracts
-
-- `GET /api/vehicles/import/template`: authenticated XLSX download.
-- `POST /api/vehicles/import/preview`: authenticated multipart `file` and vessel name; responds with batch ID, duplicate/customer match candidates, per-row parsed fields/errors/classification, and valid/invalid totals. The preview token is placed only in an HttpOnly cookie.
-- `POST /api/vehicles/import/confirm`: authenticated JSON `{batchId}` plus the matching HttpOnly cookie; responds with imported/rejected counts, current processing state, or the stored idempotent receipt.
-- `GET /api/vehicles/import/history`: authenticated list of recent batches.
-- `GET /api/vehicles/import/history/[id]`: authenticated batch and row outcomes.
-
-Invalid files/workbooks and malformed confirmation input return HTTP 400; oversized uploads return 413; unauthenticated requests return 401. A confirmation batch not found for the current uploader returns 404. Unexpected persistence or infrastructure failures return HTTP 500 with a generic Persian message, preserving the distinction between invalid input and a recoverable system failure.
-
-## Acceptance scenarios and test map
-
-1. Template has the exact six Persian headers, a separate Persian instruction sheet, and text-formatted suffix examples. See `lib/vehicles/excel.test.ts`.
-2. The parser accepts the generated two-sheet template after removing its sample row; rejects malformed sheet/header structure; classifies invalid suffixes and unsupported cell values per row. See `lib/vehicles/excel.test.ts`.
-3. Leading zeroes and Persian/Arabic numerals are preserved/normalized; optional fields may be blank; repeated suffixes remain valid. See `lib/vehicles/validation.test.ts` and `lib/vehicles/excel.test.ts`.
-4. Mixed valid and invalid rows preview without vehicle writes; confirmation imports valid rows, records rejected outcomes for invalid rows, skips exact duplicates, and imports suffix collisions only when explicitly confirmed. See `lib/vehicles/excel-confirm.test.ts` and `components/vehicles/vehicle-import.test.tsx`.
-5. A unique-constraint conflict rejects only that row; an unexpected write failure leaves the batch resumable without finalization. See `lib/vehicles/excel-confirm.test.ts`.
-6. A second or concurrent confirmation cannot import a batch twice. See `lib/vehicles/excel-confirm.test.ts`.
-7. Staff can download the canonical workbook, upload, preview, confirm, and inspect the receipt/history. See `e2e/vehicle-import.spec.ts`.
-8. Invalid workbook/token input remains a client error while unexpected preview/confirmation persistence failures return server errors. See `app/api/vehicles/import/preview/route.test.ts` and `app/api/vehicles/import/confirm/route.test.ts`.
-9. Confirming a valid manifest atomically creates/resumes customer, vehicle, shipment-case, vessel-shipment, and assignment records in bounded transactions; no duplicate creation on retry.
-10. Persian/English source headers, missing optional values, suffix collisions, exact repeat-upload duplicates, ambiguous costs, and explicit currency are covered by parser/service tests.
-
-## Security constraints and operational limits
-
-Authenticate all routes; trust no client row data on confirmation. Enforce byte and row limits, reject unknown workbook structure, restrict importable fields to the six documented columns, avoid raw workbook storage, and use atomic batch/row claims. ExcelJS 4.4.0 is locked in the package manifest and lockfile. Hosting must set request-body limits consistent with the configured file limit.
-
-The client has no explicit cancellation operation for abandoned previews. The cookie expires after 30 minutes, and database retention for unconfirmed batches remains an OPEN DECISION. Production retention requirements also remain an OPEN DECISION. Observe processing duration and consider a fenced worker token before production.
+Cover exact worksheet/header order and ignored sheets; full VIN suffix extraction and exact-six-digit validation; first duplicate retention; all-column read-only source preview; explicit supported currency persistence; automatic exact name/phone matching and per-batch reuse; optional empty/invalid fields; complete vehicle/customer/case/history/vessel/cost associations; transaction rollback and recovery; retry idempotency; actual imported/skipped/failed history totals; duplicate confirmation prevention; and Persian loading/success/error states. Run automated tests, TypeScript validation, and ESLint. Do not apply database migrations or perform manual acceptance testing.

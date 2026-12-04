@@ -12,7 +12,7 @@ The project owner authorized completion of the remaining implementation and veri
 
 - Vehicle registration through Excel import is the primary workflow; manual vehicle registration remains available as a secondary action.
 - Vessel shipments are the active sea grouping workflow. Legacy voyage pages and APIs are disabled; existing voyage records and historical references remain preserved.
-- Import skips definite duplicate vehicle records and allows explicit confirmation of valid six-digit suffix collisions. Identical customer names without phone numbers require an employee to select an existing customer or create one customer for the name group.
+- Excel import uses the canonical 11-column Persian vehicle worksheet as a read-only preview, validates only the six-digit chassis suffix, automatically skips duplicates, selects currency explicitly, and identifies customers automatically by normalized name and phone. See [vehicle Excel import specification](specs/vehicle-excel-import.md).
 - SMS screens, navigation, and APIs are disabled. No SMS provider or delivery worker is active. Historical event records remain available to internal audit/reporting code.
 - Schema and migration files may be prepared, but migrations must not be applied by the implementation agent.
 
@@ -71,7 +71,7 @@ Initially approximately six staff members; scalable up or down. All staff may vi
 | --- | --- |
 | FR-01 Vehicle registry | Create/edit/search vehicle by chassis suffix or legacy VIN, validate six-digit suffixes for new intake, optional attributes, customer assignment, detailed timeline, case closure. |
 | FR-02 Parties and ownership | Individual/company customers, sellers, contacts, owner changes with history and effective date. |
-| FR-03 Excel import | Download the approved six-column XLSX template, parse and validate row data, show a preview, import valid rows, report rejected rows, and preserve transactional row outcomes. Repeated chassis suffixes are valid. |
+| FR-03 Excel import | Import the approved 11-column XLSX worksheet, show an exact read-only preview, validate the six-digit chassis suffix only, select cost currency explicitly, automatically identify customers and skip duplicates, and preserve transactional imported/skipped/failed row outcomes. |
 | FR-04 Vessel voyages | Vessels, voyage records, bill of lading reference, schedule, vehicle manifest, group events. |
 | FR-05 Port operations | Bandar Lengeh unloading, holds, staging, exception notes, group confirmation. |
 | FR-06 Transport legs | Drivers, carriers, plate numbers, trip manifests, one destination per carrier trip, reassignment and mixed-mode legs. |
@@ -112,7 +112,7 @@ Design language: modern enterprise operations console. Persian RTL, Vazirmatn, r
 - Create and edit actions open shared responsive dialogs; destructive actions require confirmation and enforce ADMIN authorization and relational-history restrictions.
 - Vehicle, carrier, voyage, and trip selectors search user-facing identifiers and submit database IDs internally. Voyages and carriers receive generated unique readable identifiers.
 - Sidebar navigation groups related destinations, scrolls independently, and keeps account/logout controls in a fixed footer; users can switch between expanded and compact states.
-- Bulk import: template download -> upload -> column validation -> preview -> fix/reject rows -> confirm -> import receipt.
+- Bulk import: select currency and vessel -> upload -> exact read-only worksheet preview -> confirm -> persisted import receipt.
 - Bulk status update: select manifest -> preview affected vehicles and SMS recipients -> confirm once -> per-vehicle result report.
 - Plain-language Persian labels: show what happened, current location as last reported, what is next, and who is responsible.
 - Use empty, loading, error, and success states; never use color alone to convey status.

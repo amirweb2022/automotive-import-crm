@@ -24,6 +24,6 @@ export async function POST(request: Request) {
   const receipt = await savePreview(file.name, employee.id, rows, vesselName, costCurrency);
   (await cookies()).set(`vehicle_import_${receipt.batchId}`, receipt.previewToken, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/api/vehicles/import/confirm", maxAge: 60 * 30 });
   const previewRows = receipt.rows ?? rows;
-  return Response.json({ data: { batchId: receipt.batchId, vesselName, rows: previewRows, totalRows: previewRows.length, validRows: previewRows.filter(row => row.classification === "VALID").length, invalidRows: previewRows.filter(row => row.classification !== "VALID").length } });
+  return Response.json({ data: { batchId: receipt.batchId, vesselName, rows: previewRows, totalRows: previewRows.length, validRows: previewRows.filter(row => row.classification === "VALID").length, skippedRows: previewRows.filter(row => row.classification === "DUPLICATE_IN_FILE" || row.classification === "DUPLICATE_IN_DATABASE").length, invalidRows: previewRows.filter(row => row.classification === "INVALID").length } });
  } catch (error) { console.error("Import preview persistence failed", error); return Response.json({ error: { code: "IMPORT_PREVIEW_FAILED", message: "ثبت پیش‌نمایش انجام نشد." } }, { status: 500 }); }
 }
