@@ -2,6 +2,8 @@
 
 Scope: chassis-suffix intake, transport selectors and generated identifiers, CRUD actions, responsive forms, SMS variable editing, and application navigation.
 
+Owner scope update (4 December 2026): Excel import is the primary vehicle intake path and vessel shipments replace the legacy voyage module. Legacy voyage routes are unavailable. SMS management screens and APIs are disabled. These decisions supersede the older voyage/SMS UI requirements below; historical data remains retained.
+
 ## Requirements and contracts
 
 - New manual and Excel vehicle intake accepts exactly six numeric chassis digits, normalizing Persian and Arabic digits while preserving leading zeroes. Suffixes may repeat within a file or in the database.
@@ -44,7 +46,7 @@ Drop the unique VIN index, add a non-unique search index and a check allowing ex
 
 ## Temporary transport module deactivation
 
-- Central feature configuration has independent sea-voyage, land-trip, and carrier flags, each disabled by default. The same configuration controls navigation, direct module pages, contextual actions, transport selectors, and operational API writes.
+- Central feature configuration controls land-trip and carrier flags, disabled by default. The legacy sea-voyage module remains disabled regardless of environment flags; vessel shipments use their separate active workflow. The configuration controls navigation, direct module pages, contextual actions, selectors, and operational API writes.
 - Sidebar entries remain visible with a Persian `به‌زودی` badge and are not navigable while their flag is disabled. Direct module pages are unavailable during that period.
 - Disabled modules remain in source and database. Their records, relationships, and historical assignments are retained; shipment details and reports may display historical transport data read-only.
 - Vehicle registration and shipment-case creation remain usable without transport records or assignments. Shipment status progression through transport milestones is manual and follows the existing sequential transition policy.

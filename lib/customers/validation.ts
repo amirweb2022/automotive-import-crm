@@ -12,7 +12,7 @@ export function normalizePhone(value: string) {
 }
 const phone = z.string().trim().min(8).max(40).transform(normalizePhone).refine((value) => phonePattern.test(value), "Invalid phone number");
 const optionalPhone = z.preprocess((value) => typeof value === "string" && value.trim() === "" ? null : value, phone.nullable().optional());
-const base = { displayName: z.string().trim().min(1).max(200), phone, alternatePhone: optionalPhone, nationalId: optionalText(40), notes: optionalText(5000) };
+const base = { displayName: z.string().trim().min(1).max(200), phone: z.preprocess((value) => typeof value === "string" && value.trim() === "" ? null : value, phone.nullable().optional()), alternatePhone: optionalPhone, nationalId: optionalText(40), notes: optionalText(5000) };
 export const customerInputSchema = z.discriminatedUnion("type", [
   z.object({ ...base, type: z.literal("INDIVIDUAL"), registrationNumber: z.never().optional(), contactPerson: z.never().optional() }),
   z.object({ ...base, type: z.literal("COMPANY"), registrationNumber: optionalText(40), contactPerson: optionalText(160) }),

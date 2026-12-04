@@ -7,16 +7,18 @@ vi.mock("@/lib/transport/service", () => ({
   TransportError: class TransportError extends Error { code = "MOCK"; status = 409; },
 }));
 
-import { POST } from "./route";
+import { GET, POST } from "./route";
 
 describe("voyage API feature gate", () => {
   afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); });
 
   it("rejects direct voyage creation while its feature is disabled", async () => {
-    vi.stubEnv("NEXT_PUBLIC_FEATURE_SEA_VOYAGES", "false");
+    vi.stubEnv("NEXT_PUBLIC_FEATURE_SEA_VOYAGES", "true");
     const response = await POST(new Request("http://localhost/api/voyages", { method: "POST", body: "{}" }));
+    const listResponse = await GET(new Request("http://localhost/api/voyages"));
 
     expect(response.status).toBe(404);
+    expect(listResponse.status).toBe(404);
     expect(createVoyage).not.toHaveBeenCalled();
   });
 });

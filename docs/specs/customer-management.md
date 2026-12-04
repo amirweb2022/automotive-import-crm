@@ -13,6 +13,7 @@ Issue: Phase 3 — Customer Management and Vehicle Ownership (requested scope; n
 - Authenticated staff can create, read, search, paginate, and edit customers. Related vehicle lists show links and current ShipmentCase status when present.
 - ShipmentCase details show the vehicle's current customer as a live relation; customer data is not copied onto the case.
 - Manual vehicle intake can create a customer inline through the same duplicate checks as standalone customer creation. The new customer, vehicle, and active customer relationship are one transaction and attribute the relationship to the authenticated employee.
+- Excel import groups rows by customer name when phone numbers are missing. Before confirmation, staff must select an exact-name existing customer candidate or explicitly choose to create one customer for the group. All rows in that group share the selection; choices are validated against preview candidates and retained in row data for recovery.
 
 ## Acceptance criteria
 
@@ -25,6 +26,7 @@ Issue: Phase 3 — Customer Management and Vehicle Ownership (requested scope; n
 7. Customer list/create/detail/edit pages support Persian RTL; detail includes related vehicles and status links.
 8. Vehicle detail supports searchable assignment, displays contact and full relationship history. ShipmentCase detail shows current customer link.
 9. Vehicle identifiers follow the chassis-suffix intake rule: new records accept non-unique six-digit suffixes, while existing full VIN values remain searchable. ShipmentCase lifecycle behavior is unchanged.
+10. Excel rows with an identical customer name and no phone require a customer resolution before import; all rows in that name group use the same customer. See `components/vehicles/vehicle-import.test.tsx` and `lib/vehicles/excel-confirm.test.ts`.
 
 ## Checks
 

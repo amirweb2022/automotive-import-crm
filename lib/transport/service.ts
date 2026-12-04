@@ -1,12 +1,7 @@
 import { ClearanceResponsibility, Prisma, ShipmentStatus } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { normalizePhone } from "@/lib/customers/validation";
-import { customerNotifiableTransitions } from "./sms-policy";
 import { nextTransportIdentifier } from "./identifiers";
-import { shipmentStatusLabel } from "./presentation";
-import { smsTemplateBodySchema } from "@/lib/sms/validation";
 import { followingShipmentStatus } from "./status-transition";
-export { customerNotifiableTransitions } from "./sms-policy";
 import type { CaseInput, CarrierInput, TripInput, VoyageInput } from "./validation";
 
 export class TransportError extends Error { constructor(public code: string, message: string, public status = 409) { super(message); } }
@@ -39,55 +34,12 @@ async function transitionBatchInTransaction(
     }
   }
 
-  const notifiable = locked.some(current => customerNotifiableTransitions.some(transition => transition.from === current.status && transition.to === toStatus));
-  const shipments = notifiable ? await tx.shipmentCase.findMany({
-    where: { id: { in: caseIds } },
-    include: { vehicle: { include: { customerRelationships: { where: { endedAt: null }, include: { customer: true }, take: 1 } } } },
-  }) : [];
-  const template = notifiable ? await tx.smsTemplate.findFirst({ where: { eventType: toStatus, isActive: true }, orderBy: { version: "desc" } }) : null;
-
   await tx.shipmentCase.updateMany({ where: { id: { in: caseIds }, lifecycle: "OPEN" }, data: { status: toStatus } });
-  const histories = await tx.shipmentStatusHistory.createManyAndReturn({
+  return tx.shipmentStatusHistory.createManyAndReturn({
     data: locked.map(current => ({ shipmentCaseId: current.id, fromStatus: current.status, toStatus, actorId, reason: reason ?? null })),
     select: { id: true, shipmentCaseId: true, occurredAt: true },
   });
 
-  if (notifiable) {
-    const historyByCase = new Map(histories.map(history => [history.shipmentCaseId, history]));
-    const events: Prisma.SmsEventCreateManyInput[] = [];
-    for (const shipment of shipments) {
-      const history = historyByCase.get(shipment.id);
-      if (!history || !customerNotifiableTransitions.some(transition => transition.from === locked.find(row => row.id === shipment.id)?.status && transition.to === toStatus)) continue;
-      {
-        const vehicle = shipment.vehicle;
-        const customer = vehicle.customerRelationships[0]?.customer;
-        const base = { shipmentCaseId: shipment.id, vehicleId: vehicle.id, statusHistoryId: history.id, eventType: toStatus, idempotencyKey: `${history.id}:${toStatus}:${vehicle.id}` };
-        if (!customer) {
-          events.push({ ...base, status: "SKIPPED", skipReason: "NO_ACTIVE_CUSTOMER" });
-          continue;
-        }
-        let recipientPhone: string | null = null;
-        try { recipientPhone = normalizePhone(customer.phone); } catch { recipientPhone = null; }
-        if (!/^\+[1-9]\d{7,14}$/.test(recipientPhone ?? "")) {
-          events.push({ ...base, customerId: customer.id, status: "SKIPPED", skipReason: "INVALID_MOBILE_NUMBER" });
-          continue;
-        }
-        if (!template) {
-          events.push({ ...base, customerId: customer.id, recipientPhone, status: "SKIPPED", skipReason: "NO_ACTIVE_TEMPLATE" });
-          continue;
-        }
-        if (!smsTemplateBodySchema.safeParse(template.body).success) {
-          events.push({ ...base, customerId: customer.id, recipientPhone, status: "SKIPPED", skipReason: "INVALID_TEMPLATE" });
-          continue;
-        }
-        const variables: Record<string, string> = { customerName: customer.displayName.replace(/[<>]/g, ""), vehicleIdentifier: vehicle.vin.replace(/[<>]/g, ""), shipmentStatus: shipmentStatusLabel(toStatus), eventDate: history.occurredAt.toISOString() };
-        const renderedMessage = template.body.replace(/{{\s*([A-Za-z]+)\s*}}/g, (match, key: string) => Object.hasOwn(variables, key) ? variables[key] : match);
-        events.push({ ...base, customerId: customer.id, recipientPhone, renderedMessage, templateVersion: template.version, status: "PENDING" });
-      }
-    }
-    if (events.length) await tx.smsEvent.createMany({ data: events });
-  }
-  return histories;
 }
 
 async function assignVoyageCasesInTransaction(tx: Prisma.TransactionClient, voyageId: string, caseIds: string[], actorId: string) {
@@ -245,6 +197,16 @@ export const transportService = {
   getCase(id: string) { return prisma.shipmentCase.findUnique({ where: { id }, include: { vehicle: { include: { customerRelationships: { where: { endedAt: null }, include: { customer: true }, take: 1 } } }, closedBy: { select: { fullName: true } }, handovers: { include: { createdBy: { select: { fullName: true } } }, orderBy: { createdAt: "asc" } }, clearanceResponsibilityHistory: { include: { actor: { select: { fullName: true } } }, orderBy: { occurredAt: "asc" } }, etaHistory: { include: { actor: { select: { fullName: true } } }, orderBy: { occurredAt: "asc" } }, parkingHistory: { include: { actor: { select: { fullName: true } } }, orderBy: { occurredAt: "asc" } }, clearanceProcess: { select: { id: true, identifier: true, completedAt: true, steps: { select: { completedAt: true, isRequired: true } } } }, statusHistory: { include: { actor: { select: { fullName: true } } }, orderBy: { occurredAt: "asc" } }, transportLegs: { include: { seaAssignment: { include: { voyage: true } }, roadAssignment: { include: { trip: { include: { carrier: true } } } } }, orderBy: { sequence: "asc" } } } }); },
   async transition(id: string, toStatus: ShipmentStatus, actorId: string, reason?: string | null) {
     return prisma.$transaction((tx) => this.transitionInTransaction(tx, id, toStatus, actorId, reason));
+  },
+  async transitionEligible(ids: string[], toStatus: ShipmentStatus, actorId: string, reason?: string | null) {
+    const updated: string[] = []; const skipped: string[] = [];
+    for (let offset = 0; offset < ids.length; offset += 50) {
+      for (const id of ids.slice(offset, offset + 50)) {
+        try { await this.transition(id, toStatus, actorId, reason); updated.push(id); }
+        catch (error) { if (error instanceof TransportError && ["INVALID_TRANSITION", "COMPANY_CLEARANCE_REQUIRED", "NOT_FOUND"].includes(error.code)) skipped.push(id); else throw error; }
+      }
+    }
+    return { updated, skipped };
   },
   statusHistory(id: string) { return prisma.shipmentStatusHistory.findMany({ where: { shipmentCaseId: id }, include: { actor: { select: { fullName: true } } }, orderBy: { occurredAt: "asc" } }); },
   async createVoyage(data: VoyageInput, actorId?: string) {

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { nextTransportIdentifier } from "@/lib/transport/identifiers";
 import type { CustomerInput } from "./validation";
 import { tehranDateTimeRange } from "@/lib/date-only";
+import { randomBytes } from "node:crypto";
 
 export class CustomerError extends Error {
   constructor(
@@ -30,14 +31,14 @@ export const customerService = {
     const duplicate = await tx.customer.findFirst({
       where: {
         OR: [
-          { phone: normalized.phone },
+          ...(normalized.phone ? [{ phone: normalized.phone }] : []),
           ...(normalized.nationalId ? [{ type: data.type, nationalId: normalized.nationalId }] : []),
         ],
       },
       select: { id: true },
     });
     if (duplicate) throw new CustomerError("DUPLICATE_CUSTOMER", "Customer identity already exists", 409);
-    return tx.customer.create({ data: { ...normalized, identifier: await nextTransportIdentifier(tx, "customer") } });
+    return tx.customer.create({ data: { ...normalized, trackingToken: randomBytes(32).toString("base64url"), identifier: await nextTransportIdentifier(tx, "customer") } });
   },
   async create(data: CustomerInput) {
     try {
@@ -65,7 +66,7 @@ export const customerService = {
       where: {
         id: { not: id },
         OR: [
-          { phone: normalized.phone },
+          ...(normalized.phone ? [{ phone: normalized.phone }] : []),
           ...(normalized.nationalId
             ? [
                 {

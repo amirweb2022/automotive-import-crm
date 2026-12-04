@@ -2,6 +2,8 @@
 
 This specification follows `docs/PRD.md`, the domain glossary, and [ADR-P7-01](../decisions/ADR-P7-01-single-vehicle-shipment-cases.md).
 
+Owner direction (4 December 2026): customer tracking pages use permanent tracking links with status visibility rules. SMS interfaces/APIs and notification enqueueing are disabled; historical SMS data is retained.
+
 ## Registration and case initiation
 
 - Vehicles and shipment cases have separate permanent public identifiers. Internal IDs remain relationship keys only.
@@ -27,11 +29,10 @@ This specification follows `docs/PRD.md`, the domain glossary, and [ADR-P7-01](.
 
 ## Notifications
 
-- SMS is generated only for approved customer-notifiable transitions for that case's designated active service customer.
+- No SMS is generated under the current owner direction. Historical SMS snapshots remain immutable and are never replayed.
 - Status placeholders use centralized Persian labels. Existing sent, skipped, and failed snapshots are immutable; queued events containing an English status may be localized only after the migration dry run identifies them.
 - Metadata, ETA, assignment, and location edits do not independently generate status SMS.
 
 ## Open decisions
 
-- **OPEN DECISION:** Canonical label and approved SMS template for sea transit remain as defined by the status catalog until separately approved.
 - **OPEN DECISION:** Exact responsibility/actor point for recording customer versus company clearance, where not specified by the clearance workflow.

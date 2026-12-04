@@ -4,8 +4,8 @@ import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { userFacingError } from "@/lib/http/error-message";
-type CustomerMatch = { id: string; displayName: string; phone: string };
-export function CustomerRelationshipControl({ vehicleId, current }: { vehicleId: string; current?: { id: string; displayName: string; phone: string } | null }) {
+type CustomerMatch = { id: string; displayName: string; phone: string | null };
+export function CustomerRelationshipControl({ vehicleId, current }: { vehicleId: string; current?: { id: string; displayName: string; phone: string | null } | null }) {
   const [q,setQ]=useState(""); const [matches,setMatches]=useState<CustomerMatch[]>([]); const [error,setError]=useState(""); const [busy,setBusy]=useState(false);
   async function search(value:string){setQ(value);if(value.trim().length<2){setMatches([]);setError("");return;}try{const r=await fetch(`/api/customers?q=${encodeURIComponent(value)}&pageSize=10`,{cache:"no-store"});const b=await r.json().catch(()=>({}));if(!r.ok){setMatches([]);setError(userFacingError(b,r.status));return;}setError("");setMatches(b.data.items);}catch{setMatches([]);setError(userFacingError({},0));}}
   async function assign(customerId:string){setBusy(true);setError("");try{const r=await fetch(`/api/vehicles/${vehicleId}/customer`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({customerId})});const b=await r.json().catch(()=>({}));if(!r.ok){setError(userFacingError(b,r.status));return;}window.location.reload();}catch{setError(userFacingError({},0));}finally{setBusy(false);}}

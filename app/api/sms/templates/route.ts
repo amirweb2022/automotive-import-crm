@@ -1,5 +1,9 @@
 import { getCurrentEmployee } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
-import { templateInputSchema } from "@/lib/sms/validation";
-export async function GET() { const actor = await getCurrentEmployee(); if (!actor) return Response.json({ error: { code: "UNAUTHORIZED" } }, { status: 401 }); return Response.json({ data: await prisma.smsTemplate.findMany({ orderBy: [{ eventType: "asc" }, { version: "desc" }] }) }); }
-export async function POST(request: Request) { const actor = await getCurrentEmployee(); if (!actor) return Response.json({ error: { code: "UNAUTHORIZED", message: "برای ادامه، دوباره وارد سامانه شوید." } }, { status: 401 }); if (actor.role !== "ADMIN") return Response.json({ error: { code: "FORBIDDEN", message: "برای انجام این کار دسترسی ندارید." } }, { status: 403 }); try { const input = templateInputSchema.parse(await request.json()); const latest = await prisma.smsTemplate.findFirst({ where: { eventType: input.eventType }, orderBy: { version: "desc" } }); return Response.json({ data: await prisma.smsTemplate.create({ data: { ...input, version: (latest?.version ?? 0) + 1, isActive: false } }) }, { status: 201 }); } catch (error) { console.error("SMS template creation failed", error); return Response.json({ error: { code: "VALIDATION_ERROR", message: "اطلاعات قالب پیامک معتبر نیست. موارد واردشده را بررسی کنید." } }, { status: 400 }); } }
+export async function GET() {
+ const actor=await getCurrentEmployee(); if(!actor)return Response.json({error:{code:"UNAUTHORIZED"}},{status:401});
+ return Response.json({error:{code:"SMS_DISABLED",message:"مدیریت پیامک غیرفعال است."}},{status:410});
+}
+export async function POST() {
+ const actor=await getCurrentEmployee(); if(!actor)return Response.json({error:{code:"UNAUTHORIZED"}},{status:401});
+ return Response.json({error:{code:"SMS_DISABLED",message:"SMS functionality is disabled."}},{status:410});
+}

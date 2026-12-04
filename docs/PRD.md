@@ -2,9 +2,19 @@
 
 PRODUCT REQUIREMENTS DOCUMENT (PRD) | Version 2.0 | 19 November 2026
 
-Status: Ready for detailed specification and staged implementation. No implementation has started.
+Status: Product scope baseline; implementation is in progress. See the dated owner direction below for approved changes to the MVP workflow.
 
 Document language: English. Product interface language: Persian (RTL).
+
+## Owner direction — 4 December 2026
+
+The project owner authorized completion of the remaining implementation and verification work with these scope decisions, which supersede conflicting earlier MVP wording in this document:
+
+- Vehicle registration through Excel import is the primary workflow; manual vehicle registration remains available as a secondary action.
+- Vessel shipments are the active sea grouping workflow. Legacy voyage pages and APIs are disabled; existing voyage records and historical references remain preserved.
+- Import skips definite duplicate vehicle records and allows explicit confirmation of valid six-digit suffix collisions. Identical customer names without phone numbers require an employee to select an existing customer or create one customer for the name group.
+- SMS screens, navigation, and APIs are disabled. No SMS provider or delivery worker is active. Historical event records remain available to internal audit/reporting code.
+- Schema and migration files may be prepared, but migrations must not be applied by the implementation agent.
 
 ## 1. Product Summary
 

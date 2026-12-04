@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 vi.mock("./repository", () => ({ vehicleRepository: { create: vi.fn(), findById: vi.fn(), search: vi.fn() } }));
 import { vehicleRepository } from "./repository";
 import { vehicleService } from "./service";

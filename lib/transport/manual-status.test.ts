@@ -32,15 +32,14 @@ describe("manual shipment status input", () => {
     expect(manualStatusTransitionSchema.safeParse({ status: "CLEARED" }).success).toBe(false);
   });
 
-  it("updates a case without transport assignments and atomically records its actor, history, and Persian SMS event", async () => {
+  it("updates a case and records its actor and history without creating SMS", async () => {
     await transportService.transition("case-1", "AT_SEA", "employee-1", "تغییر وضعیت دستی");
 
     expect(tx.shipmentCase.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { status: "AT_SEA" } }));
     expect(tx.shipmentStatusHistory.createManyAndReturn).toHaveBeenCalledWith(expect.objectContaining({
       data: [{ shipmentCaseId: "case-1", fromStatus: "LOADED_ON_VESSEL", toStatus: "AT_SEA", actorId: "employee-1", reason: "تغییر وضعیت دستی" }],
     }));
-    expect(tx.smsEvent.createMany).toHaveBeenCalledWith(expect.objectContaining({
-      data: [expect.objectContaining({ statusHistoryId: "history-1", renderedMessage: "وضعیت: در مسیر دریایی", idempotencyKey: "history-1:AT_SEA:vehicle-1" })],
-    }));
+    expect(tx.smsEvent.createMany).not.toHaveBeenCalled();
+    expect(tx.smsTemplate.findFirst).not.toHaveBeenCalled();
   });
 });

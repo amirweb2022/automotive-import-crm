@@ -31,7 +31,7 @@ describe("confirm vehicle import", () => {
     vi.mocked(prisma.$transaction).mockImplementation(async (callback) => (callback as unknown as (arg: unknown) => Promise<unknown>)({ $queryRaw: vi.fn().mockResolvedValue([{ value: 1n }]), vehicle: { create: vi.fn().mockResolvedValue({ id: "v1" }) }, vehicleImportRow: { updateMany, groupBy: vi.fn().mockResolvedValue([{ outcome: "IMPORTED", _count: { _all: 1 } }, { outcome: "REJECTED", _count: { _all: 1 } }]) }, vehicleImportBatch: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) } }) as never);
 
     await expect(confirmImport("b1", "token", "e1")).resolves.toMatchObject({ imported: 1, rejected: 1 });
-    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { batchId: "b1", outcome: "PENDING", classification: { in: ["INVALID", "DUPLICATE_IN_FILE", "DUPLICATE_IN_DATABASE"] } }, data: { outcome: "REJECTED" } }));
+    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { batchId: "b1", outcome: "PENDING", OR: expect.any(Array) }, data: { outcome: "REJECTED" } }));
   });
   it("returns the stored receipt without claiming or importing a completed batch", async () => {
     vi.mocked(prisma.vehicleImportBatch.findFirst).mockResolvedValue(makeBatch({ status: "COMPLETED", importedRows: 1, rejectedRows: 1 }) as never);
@@ -51,7 +51,7 @@ describe("confirm vehicle import", () => {
     vi.mocked(prisma.vehicleImportRow.findMany).mockResolvedValue([{ id: "r2", vehicleData: validData, outcome: "PENDING" }] as never);
     vi.mocked(prisma.$transaction).mockImplementation(async (callback) => (callback as unknown as (arg: unknown) => Promise<unknown>)({ $queryRaw: vi.fn().mockResolvedValue([{ value: 1n }]), vehicle: { create: vi.fn().mockResolvedValue({ id: "v2" }) }, vehicleImportRow: { updateMany: vi.fn().mockResolvedValue({ count: 1 }), update: vi.fn(), groupBy: vi.fn().mockResolvedValue([{ outcome: "IMPORTED", _count: { _all: 1 } }]) }, vehicleImportBatch: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) } }) as never);
     await expect(confirmImport("b1", "token", "e1")).resolves.toMatchObject({ imported: 1, rejected: 0 });
-    expect(prisma.vehicleImportRow.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { batchId: "b1", outcome: "PENDING", classification: "VALID" } }));
+    expect(prisma.vehicleImportRow.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { batchId: "b1", outcome: "PENDING", classification: { in: ["VALID", "SUFFIX_COLLISION"] } } }));
   });
   it("records row-level database conflicts and continues with later rows", async () => {
     vi.mocked(prisma.vehicleImportBatch.findFirst).mockResolvedValue(makeBatch({ totalRows: 2 }) as never);

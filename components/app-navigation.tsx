@@ -2,7 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, PackageSearch, Users, Ship, Truck, ClipboardList, ContactRound, ShieldCheck, MessageSquareText, ChartNoAxesCombined, Menu, X, PanelRightClose, PanelRightOpen, WalletCards } from "lucide-react";
+import { LayoutDashboard, PackageSearch, Users, Ship, Truck, ClipboardList, ContactRound, ShieldCheck, ChartNoAxesCombined, Menu, X, PanelRightClose, PanelRightOpen, WalletCards } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ShellControls } from "@/components/shell-controls";
 import { isFeatureEnabled, type OperationalFeature } from "@/lib/features";
@@ -16,9 +16,9 @@ export function AppNavigation({ children, employee }: React.PropsWithChildren<{ 
   const [collapsed, setCollapsed] = useState(false);
   const sections: { title: string; items: NavItem[] }[] = [
     { title: "نمای کلی", items: [{ label: "داشبورد", icon: LayoutDashboard, href: "/" }, { label: "گزارش‌های عملیاتی", icon: ChartNoAxesCombined, href: "/reports" }] },
-    { title: "خودرو و مشتری", items: [{ label: "خودروها", icon: PackageSearch, href: "/vehicles" }, { label: "ورود گروهی", icon: PackageSearch, href: "/vehicles/import" }, { label: "مشتریان", icon: ContactRound, href: "/customers" }] },
-    { title: "حمل و ترخیص", items: [{ label: "پرونده‌های حمل", icon: ClipboardList, href: "/shipments" }, { label: "سفرهای دریایی", icon: Ship, href: "/voyages", feature: "seaVoyages" }, { label: "حامل‌ها", icon: Truck, href: "/carriers", feature: "carriers" }, { label: "سفرهای زمینی", icon: Truck, href: "/carrier-trips", feature: "landTrips" }, { label: "مدیریت ترخیص", icon: ShieldCheck, href: "/clearance" }] },
-    { title: "مالی و پیامک", items: [{ label: "دسته‌بندی هزینه", icon: WalletCards, href: "/cost-categories" }, { label: "رویدادهای پیامک", icon: MessageSquareText, href: "/sms" }, ...(employee.role === "ADMIN" ? [{ label: "گزارش مالی", icon: ChartNoAxesCombined, href: "/reports/finance" }] : [])] },
+    { title: "خودرو و مشتری", items: [{ label: "ورود خودرو از اکسل", icon: PackageSearch, href: "/vehicles/import" }, { label: "فهرست خودروها", icon: PackageSearch, href: "/vehicles" }, { label: "مشتریان", icon: ContactRound, href: "/customers" }] },
+    { title: "حمل و ترخیص", items: [{ label: "پرونده‌های حمل", icon: ClipboardList, href: "/shipments" }, { label: "سفرهای دریایی", icon: Ship, href: "/vessel-shipments" }, { label: "حامل‌ها", icon: Truck, href: "/carriers", feature: "carriers" }, { label: "سفرهای زمینی", icon: Truck, href: "/carrier-trips", feature: "landTrips" }, { label: "مدیریت ترخیص", icon: ShieldCheck, href: "/clearance" }] },
+    { title: "امور مالی", items: [{ label: "دسته‌بندی هزینه", icon: WalletCards, href: "/cost-categories" }, ...(employee.role === "ADMIN" ? [{ label: "گزارش مالی", icon: ChartNoAxesCombined, href: "/reports/finance" }] : [])] },
     ...(employee.role === "ADMIN" ? [{ title: "مدیریت سامانه", items: [{ label: "کارمندان", icon: Users, href: "/employees" }] }] : []),
   ];
   const sidebar = <aside aria-label="ناوبری اصلی" className={`fixed inset-y-0 right-0 z-50 flex h-full shrink-0 flex-col border-l border-slate-200 bg-white transition-[width,transform] duration-200 motion-reduce:transition-none lg:z-30 ${open ? "translate-x-0" : "translate-x-full lg:translate-x-0"} ${collapsed ? "w-72 lg:w-20" : "w-72"}`}>

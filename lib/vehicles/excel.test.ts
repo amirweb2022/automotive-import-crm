@@ -1,43 +1,45 @@
+import { readFile } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
-vi.mock("@/lib/prisma", () => ({ prisma: { vehicle: { findMany: vi.fn().mockResolvedValue([]), create: vi.fn() } } }));
-import { createTemplate, HEADERS, parseWorkbook } from "./excel";
+vi.mock("@/lib/prisma", () => ({ prisma: { vehicle: { findMany: vi.fn() }, customer: { findMany: vi.fn().mockResolvedValue([]) }, vehicleImportBatch: { create: vi.fn() } } }));
 import { prisma } from "@/lib/prisma";
+import { HEADERS, parseWorkbook, savePreview } from "./excel";
 
-describe("vehicle import workbook", () => {
-  it("creates a two-sheet template with Persian headers and a text chassis suffix", async () => {
-    const bytes = await createTemplate();
-    const ExcelJS = (await import("exceljs")).default;
-    const workbook = new ExcelJS.Workbook(); await workbook.xlsx.load(bytes);
-    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(["خودروها", "راهنما"]);
-    expect(workbook.worksheets[0].getCell("A2").value).toBe("004352");
-    expect(workbook.worksheets[0].getCell("A2").numFmt).toBe("@");
+describe("Persian manifest import", () => {
+  it("uses only the Persian vehicle worksheet and extracts chassis suffixes", async () => {
+    const rows = await parseWorkbook(await readFile("manifest_ramesh14_shamsi.xlsx"));
+    expect(HEADERS).toHaveLength(11);
+    expect(rows).toHaveLength(56);
+    expect(rows[0]).toMatchObject({ chassisSuffix: "415776", classification: "INVALID" });
+    expect(rows[0].errors.recoveryCost?.[0]).toContain("مبلغ هزینه مبهم");
+    expect(rows[1]).toMatchObject({ chassisSuffix: "724646", classification: "VALID" });
+    expect(rows[1].importData).toMatchObject({ customerName: "امیر استرالیا", phone: null });
   });
-  it("rejects malformed suffixes and permits duplicate suffixes in the file", async () => {
+
+  it("does not accept a workbook that lacks the Persian vehicle worksheet", async () => {
     const ExcelJS = (await import("exceljs")).default;
     const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.load(await createTemplate());
-    const sheet = workbook.getWorksheet("خودروها")!;
-    sheet.spliceRows(2, 1);
-    sheet.addRow(["bad"]); sheet.addRow(["004352"]); sheet.addRow(["004352"]);
-    vi.mocked(prisma.vehicle.findMany).mockResolvedValue([] as never);
-    const rows = await parseWorkbook(Buffer.from(await workbook.xlsx.writeBuffer()));
-    expect(rows.map((row) => row.classification)).toEqual(["INVALID", "VALID", "VALID"]);
-    expect(rows[0].errors.chassisSuffix[0]).toContain("۶ رقم");
-    expect(rows[1].vehicle).toMatchObject({ chassisSuffix: "004352", manufacturer: null, model: null, modelYear: null });
-    expect(prisma.vehicle.create).not.toHaveBeenCalled();
+    workbook.addWorksheet("English only");
+    await expect(parseWorkbook(Buffer.from(await workbook.xlsx.writeBuffer()))).rejects.toThrow("Persian vehicle sheet is missing");
   });
-  it("accepts the generated workbook with its Persian instruction sheet", async () => {
-    const workbook = new (await import("exceljs")).default.Workbook();
-    await workbook.xlsx.load(await createTemplate());
-    const sheet = workbook.getWorksheet("خودروها")!;
-    sheet.spliceRows(2, 1);
-    sheet.addRow(["٠٠٤٣٥٢"]);
+
+  it("classifies exact repeated chassis rows as duplicates while keeping their parsed vehicle context", async () => {
+    const ExcelJS = (await import("exceljs")).default;
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet("فهرست خودروها");
+    sheet.addRow([...HEADERS]);
+    sheet.addRow([1, "Honda Accord", "JH4TB2H26CC000001", "", "مشتری", "2020", "سفید", "", "", "", ""]);
+    sheet.addRow([2, "Honda Accord", "JH4TB2H26CC000001", "", "مشتری", "2020", "سفید", "", "", "", ""]);
     const rows = await parseWorkbook(Buffer.from(await workbook.xlsx.writeBuffer()));
-    expect(rows).toHaveLength(1);
-    expect(rows[0].classification).toBe("VALID");
+    expect(rows[0]).toMatchObject({ classification: "VALID", chassisSuffix: "000001" });
+    expect(rows[1]).toMatchObject({ classification: "DUPLICATE_IN_FILE", chassisSuffix: "000001", vehicle: { model: "Honda Accord" } });
   });
-  it("rejects missing required columns", async () => {
-    const ExcelJS = (await import("exceljs")).default; const workbook = new ExcelJS.Workbook(); const sheet = workbook.addWorksheet("خودروها"); sheet.addRow([HEADERS[0]]); sheet.addRow(["x"]);
-    await expect(parseWorkbook(Buffer.from(await workbook.xlsx.writeBuffer()))).rejects.toThrow();
+
+  it("treats an existing suffix match as a collision requiring an explicit decision", async () => {
+    vi.mocked(prisma.vehicle.findMany).mockResolvedValue([{ id: "vehicle-1", vin: "004352", identifier: "VEH-000001", manufacturer: "Honda", model: "Civic", modelYear: 2020, importRows: [] }] as never);
+    vi.mocked(prisma.vehicleImportBatch.create).mockImplementation(async (args: never) => ({ id: "batch-1", rows: (args as { data: { rows: { create: unknown[] } } }).data.rows.create } as never));
+    const rows = [{ excelRowNumber: 2, chassisSuffix: "004352", vehicle: { chassisSuffix: "004352", manufacturer: null, model: "Accord", modelYear: null, exteriorColor: null, notes: null }, importData: { chassis: "JH4TB2H26CC004352", customerName: "A" }, classification: "VALID" as const, errors: {} }];
+    const preview = await savePreview("cars.xlsx", "employee-1", rows);
+    expect(preview.rows[0]).toMatchObject({ classification: "SUFFIX_COLLISION", vehicleData: { model: "Accord" } });
+    expect(preview.rows[0].errors).toMatchObject({ chassis: [expect.stringContaining("مشترک")] });
   });
 });

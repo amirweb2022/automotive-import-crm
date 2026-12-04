@@ -2,7 +2,7 @@ import type { Prisma } from "@/generated/prisma/client";
 
 export async function nextTransportIdentifier(
   tx: Prisma.TransactionClient,
-  kind: "voyage" | "carrier" | "customer" | "vehicle" | "shipmentCase" | "carrierTrip" | "clearance" | "cost",
+  kind: "voyage" | "carrier" | "customer" | "vehicle" | "shipmentCase" | "carrierTrip" | "clearance" | "cost" | "vesselShipment",
   date = new Date(),
 ) {
   const year = date.getUTCFullYear();
@@ -15,6 +15,7 @@ export async function nextTransportIdentifier(
     carrierTrip: { scope: "carrierTrip", prefix: "TRP", yearly: false },
     clearance: { scope: "clearance", prefix: "CLR", yearly: false },
     cost: { scope: "cost", prefix: "CST", yearly: false },
+    vesselShipment: { scope: "vesselShipment", prefix: "VES", yearly: false },
   } as const;
   const definition = definitions[kind];
   const rows = await tx.$queryRaw<{ value: bigint }[]>`

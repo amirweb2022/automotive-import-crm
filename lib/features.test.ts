@@ -13,12 +13,12 @@ describe("operational feature flags", () => {
     expect(operationalFeatures.every(feature => !isFeatureEnabled(feature))).toBe(true);
   });
 
-  it("allows each module to be reactivated independently", () => {
+  it("keeps legacy voyages disabled while allowing other modules to be toggled", () => {
     vi.stubEnv("NEXT_PUBLIC_FEATURE_SEA_VOYAGES", "true");
     vi.stubEnv("NEXT_PUBLIC_FEATURE_LAND_TRIPS", "false");
     vi.stubEnv("NEXT_PUBLIC_FEATURE_CARRIERS", "true");
 
-    expect(isFeatureEnabled("seaVoyages")).toBe(true);
+    expect(isFeatureEnabled("seaVoyages")).toBe(false);
     expect(isFeatureEnabled("landTrips")).toBe(false);
     expect(isFeatureEnabled("carriers")).toBe(true);
   });

@@ -37,10 +37,14 @@ model Employee {
   parkingChanges               ShipmentParkingHistory[]
   closedShipmentCases          ShipmentCase[]                   @relation("ShipmentCaseCloser")
   vehicleImportBatches         VehicleImportBatch[]
+  createdVesselShipments       VesselShipment[]
+  vesselAssignments           VesselShipmentCaseAssignment[]
+  vesselStatusChanges         VesselShipmentStatusHistory[]
   createdCosts                 VehicleCost[]                    @relation("CostCreator")
   costPayments                 CostPayment[]                    @relation("CostPaymentCreator")
   costHistory                  CostHistory[]                    @relation("CostHistoryActor")
   recordDeletions              RecordDeletion[]
+  registeredOwnershipTransfers VehicleOwnershipHistory[]
 
   @@map("employees")
 }
@@ -102,6 +106,7 @@ model Vehicle {
   updatedAt             DateTime                      @updatedAt @map("updated_at") @db.Timestamptz(3)
   shipmentCases         ShipmentCase[]
   customerRelationships VehicleCustomerRelationship[]
+  ownershipHistory     VehicleOwnershipHistory[]
   importRows            VehicleImportRow[]
   costs                 VehicleCost[]
   smsEvents             SmsEvent[]
@@ -122,6 +127,7 @@ enum VehicleImportClassification {
   INVALID
   DUPLICATE_IN_FILE
   DUPLICATE_IN_DATABASE
+    SUFFIX_COLLISION
 }
 
 enum VehicleImportOutcome {
@@ -134,6 +140,9 @@ enum VehicleImportOutcome {
 model VehicleImportBatch {
   id                  String                   @id @default(cuid())
   filename            String                   @db.VarChar(255)
+  vesselName          String                   @map("vessel_name") @db.VarChar(160)
+  costCurrency        String?                  @map("cost_currency") @db.VarChar(3)
+  vesselShipmentId    String?                  @map("vessel_shipment_id")
   uploadedById        String                   @map("uploaded_by_id") @db.Uuid
   createdAt           DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
   confirmedAt         DateTime?                @map("confirmed_at") @db.Timestamptz(3)
@@ -145,6 +154,7 @@ model VehicleImportBatch {
   previewTokenHash    String?                  @unique @map("preview_token_hash") @db.Char(64)
   uploadedBy          Employee                 @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
   rows                VehicleImportRow[]
+  vesselShipment      VesselShipment?          @relation(fields: [vesselShipmentId], references: [id], onDelete: Restrict)
 
   @@index([createdAt])
   @@map("vehicle_import_batches")
@@ -156,6 +166,7 @@ model VehicleImportRow {
   excelRowNumber Int                         @map("excel_row_number")
   vin            String?                     @db.VarChar(17)
   vehicleData    Json?                       @map("vehicle_data")
+  importData     Json?                       @map("import_data")
   classification VehicleImportClassification
   outcome        VehicleImportOutcome        @default(PENDING)
   errors         Json?
@@ -279,6 +290,8 @@ model ShipmentCase {
   lifecycle                      ShipmentLifecycle                @default(OPEN)
   status                         ShipmentStatus                   @default(RECEIVED_IN_DUBAI)
   estimatedArrivalAt             DateTime?                        @map("estimated_arrival_at") @db.Date
+  portEntryAt                    DateTime?                        @map("port_entry_at") @db.Date
+  destination                    String?                          @db.VarChar(120)
   clearanceResponsibility        ClearanceResponsibility?         @map("clearance_responsibility")
   closedAt                       DateTime?                        @map("closed_at") @db.Timestamptz(3)
   closedById                     String?                          @map("closed_by_id") @db.Uuid
@@ -293,6 +306,7 @@ model ShipmentCase {
   transportLegs                  TransportLeg[]
   statusHistory                  ShipmentStatusHistory[]
   seaAssignments                 SeaVoyageCaseAssignment[]
+  vesselAssignments              VesselShipmentCaseAssignment[]
   roadAssignments                CarrierTripCaseAssignment[]
   clearanceProcess               ClearanceProcess?
   closedBy                       Employee?                        @relation("ShipmentCaseCloser", fields: [closedById], references: [id], onDelete: Restrict)
@@ -378,7 +392,8 @@ model Customer {
   identifier         String                        @unique @db.VarChar(32)
   type               CustomerType
   displayName        String                        @map("display_name") @db.VarChar(200)
-  phone              String                        @db.VarChar(30)
+  phone              String?                       @db.VarChar(30)
+  trackingToken      String                        @unique @map("tracking_token") @db.VarChar(64)
   alternatePhone     String?                       @map("alternate_phone") @db.VarChar(30)
   nationalId         String?                       @map("national_id") @db.VarChar(40)
   registrationNumber String?                       @map("registration_number") @db.VarChar(40)
@@ -387,6 +402,8 @@ model Customer {
   createdAt          DateTime                      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime                      @updatedAt @map("updated_at") @db.Timestamptz(3)
   relationships      VehicleCustomerRelationship[]
+  ownershipHistory   VehicleOwnershipHistory[]      @relation("OwnershipCustomer")
+  previousOwnershipHistory VehicleOwnershipHistory[] @relation("PreviousOwnershipCustomer")
   smsEvents          SmsEvent[]
 
   @@index([displayName])
@@ -410,6 +427,25 @@ model VehicleCustomerRelationship {
   @@index([vehicleId, startedAt])
   @@index([customerId, endedAt])
   @@map("vehicle_customer_relationships")
+}
+
+model VehicleOwnershipHistory {
+  id          String   @id @default(cuid())
+  vehicleId   String   @map("vehicle_id")
+  ownerId     String   @map("owner_id")
+  previousOwnerId String? @map("previous_owner_id")
+  effectiveAt DateTime @map("effective_at") @db.Date
+  registeredById String @map("registered_by_id") @db.Uuid
+  notes       String?  @db.VarChar(1000)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  vehicle     Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  owner       Customer @relation("OwnershipCustomer", fields: [ownerId], references: [id], onDelete: Restrict)
+  previousOwner Customer? @relation("PreviousOwnershipCustomer", fields: [previousOwnerId], references: [id], onDelete: Restrict)
+  registeredBy Employee @relation(fields: [registeredById], references: [id], onDelete: Restrict)
+
+  @@index([vehicleId, effectiveAt])
+  @@index([ownerId, effectiveAt])
+  @@map("vehicle_ownership_history")
 }
 
 model ShipmentStatusHistory {
@@ -560,6 +596,60 @@ model ClearanceHistory {
 
   @@index([clearanceProcessId, occurredAt])
   @@map("clearance_history")
+}
+
+enum VesselShipmentStatus {
+  PREPARING
+  LOADED_ON_VESSEL
+  AT_SEA
+  ARRIVED_AT_BANDAR_LENGEH
+}
+
+model VesselShipment {
+  id          String                       @id @default(cuid())
+  identifier  String                       @unique @db.VarChar(32)
+  vesselName  String                       @map("vessel_name") @db.VarChar(160)
+  status      VesselShipmentStatus         @default(PREPARING)
+  createdById String                       @map("created_by_id") @db.Uuid
+  createdAt   DateTime                     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime                     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   Employee                     @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  assignments VesselShipmentCaseAssignment[]
+  history     VesselShipmentStatusHistory[]
+  importBatches VehicleImportBatch[]
+
+  @@index([status, createdAt])
+  @@map("vessel_shipments")
+}
+
+model VesselShipmentCaseAssignment {
+  id               String         @id @default(cuid())
+  vesselShipmentId String         @map("vessel_shipment_id")
+  shipmentCaseId   String         @map("shipment_case_id")
+  assignedById     String         @map("assigned_by_id") @db.Uuid
+  assignedAt       DateTime       @default(now()) @map("assigned_at") @db.Timestamptz(3)
+  arrivedAt        DateTime?      @map("arrived_at") @db.Timestamptz(3)
+  vesselShipment   VesselShipment @relation(fields: [vesselShipmentId], references: [id], onDelete: Restrict)
+  shipmentCase     ShipmentCase   @relation(fields: [shipmentCaseId], references: [id], onDelete: Restrict)
+  assignedBy       Employee       @relation(fields: [assignedById], references: [id], onDelete: Restrict)
+
+  @@unique([vesselShipmentId, shipmentCaseId])
+  @@index([shipmentCaseId, arrivedAt])
+  @@map("vessel_shipment_case_assignments")
+}
+
+model VesselShipmentStatusHistory {
+  id               String               @id @default(cuid())
+  vesselShipmentId String               @map("vessel_shipment_id")
+  fromStatus       VesselShipmentStatus? @map("from_status")
+  toStatus         VesselShipmentStatus @map("to_status")
+  actorId          String               @map("actor_id") @db.Uuid
+  occurredAt       DateTime             @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  vesselShipment   VesselShipment       @relation(fields: [vesselShipmentId], references: [id], onDelete: Restrict)
+  actor            Employee             @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([vesselShipmentId, occurredAt])
+  @@map("vessel_shipment_status_history")
 }
 
 model SeaVoyage {

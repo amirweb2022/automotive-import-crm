@@ -10,6 +10,8 @@ import { VehicleCosts } from "@/components/vehicles/vehicle-costs";
 import { CopyVinButton } from "@/components/vehicles/copy-vin-button";
 import { Card } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { prisma } from "@/lib/prisma";
+import { OwnershipTransfer } from "@/components/vehicles/ownership-transfer";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +31,7 @@ export default async function VehicleDetailsPage({ params }: PageProps<"/vehicle
   const shipmentCases = vehicle.shipmentCases;
   const currentCase = shipmentCases.find(item => item.lifecycle === "OPEN");
   const currentRelationship = vehicle.customerRelationships.find(item => !item.endedAt);
+  const owners = await prisma.customer.findMany({ select: { id: true, displayName: true }, orderBy: { displayName: "asc" }, take: 500 });
 
   return <main className="mx-auto grid max-w-7xl gap-5 p-4 sm:p-6 lg:p-8" dir="rtl">
     <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start"><div className="grid gap-2"><p className="text-sm text-slate-500"><Link className="text-indigo-700 hover:underline" href="/vehicles">خودروها</Link> / جزئیات خودرو</p><h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">{[vehicle.manufacturer, vehicle.model].filter(Boolean).join(" ") || "خودرو"}</h1><div className="flex flex-wrap items-center gap-3"><code className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-800" dir="ltr">{vehicle.vin}</code><CopyVinButton vin={vehicle.vin}/>{currentCase&&<StatusBadge>{vehicleStatusLabel(currentCase.status)}</StatusBadge>}</div></div><Link className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600" href="/vehicles">بازگشت به فهرست</Link></header>
@@ -44,7 +47,7 @@ export default async function VehicleDetailsPage({ params }: PageProps<"/vehicle
       <div className="grid gap-3">{shipmentCases.map(item=><article className="rounded-lg border border-slate-200 p-4 text-sm leading-7" key={item.id}><Link className="font-semibold text-indigo-700 hover:underline" href={`/shipments/${item.id}`}>پرونده <bdi>{item.identifier}</bdi></Link> · {vehicleStatusLabel(item.status)} · خودرو: <bdi>{vehicle.identifier} · {vehicle.vin}</bdi> · {item.lifecycle === "OPEN" ? "باز" : `بسته در ${item.closedAt ? instant(item.closedAt) : ""}`} · مسئول ترخیص: {item.clearanceResponsibility === "COMPANY" ? "شرکت" : item.clearanceResponsibility === "CUSTOMER" ? "مشتری" : "تعیین‌نشده"} · زمان تخمینی: {item.estimatedArrivalAt ? operationalDate(item.estimatedArrivalAt) : notRecorded} · محل پارک: {item.parkingHistory[0]?.newValue ?? notRecorded} · تحویل مدارک: {item.handovers.length ? item.handovers[0].recipientName : notRecorded}{item.clearanceProcess && <> · <Link className="font-semibold text-indigo-700 hover:underline" href={`/clearance/${item.clearanceProcess.id}`}>پیشرفت ترخیص ({item.clearanceProcess.steps.filter(step=>step.completedAt).length.toLocaleString("fa-IR")} از {item.clearanceProcess.steps.length.toLocaleString("fa-IR")})</Link></>}{canStartClearance({ lifecycle: item.lifecycle, status: item.status, clearanceResponsibility: item.clearanceResponsibility, hasProcess: Boolean(item.clearanceProcess) }) && <span> · <StartClearanceButton shipmentCaseId={item.id}/></span>}</article>)}</div>
     </section>
     <VehicleCosts vehicleId={vehicle.id}/>
-  </main>;
+  <OwnershipTransfer vehicleId={vehicle.id} owners={owners} history={vehicle.ownershipHistory}/></main>;
 }
 
 function Detail({ label, value, ltr }: { label: string; value: string; ltr?: boolean }) { return <div className="min-w-0"><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 break-words text-sm font-medium text-slate-900" dir={ltr ? "ltr" : undefined}>{value}</dd></div>; }

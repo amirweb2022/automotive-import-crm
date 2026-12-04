@@ -258,6 +258,14 @@ The project owner authorized a complete reconstruction of the presentation layer
 - Responsive/accessibility acceptance: authenticated browser review across all four listed widths, including keyboard/focus and existing dialog/Sheet/date-picker interactions, against an isolated test database.
 - Completion checks: typecheck, lint, full unit suite, production build, route/style audit, and scoped diff review. Browser acceptance remains open until an authenticated isolated environment is available.
 
+### Owner-requested simplification update (4 December 2026)
+
+- `/vehicles/import` is the primary registration action in navigation and on the vehicle list; individual registration is a secondary action.
+- `/voyages` pages remain in source for retained historical relations but are inaccessible through the feature guard. The legacy `/api/voyages` API remains disabled even if its old environment flag is set. Vessel shipments are the active sea workflow.
+- SMS pages return not-found and authenticated SMS event/template APIs return 410. SMS navigation has been removed and status transitions do not enqueue events.
+- The two `jsx-a11y/role-has-required-aria-props` warnings in `components/reports/public-record-filter.tsx` are fixed with combobox controls and selected-state semantics.
+- Automated checks pass as recorded in the completion report. Browser/device, keyboard, and staff acceptance remain for the project owner to perform.
+
 ### Operational UX changes (25 November 2026)
 
 This addendum records approved workflow changes implemented after the presentation rebuild criteria above. Those earlier entries are historical; the current state is:

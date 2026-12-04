@@ -2,6 +2,8 @@
 
 This specification follows the accepted boundaries in [ADR-P0-01](../decisions/ADR-P0-01-domain-boundaries.md). The PRD identifies workflow milestones but does not provide a complete approved status catalog.
 
+Owner direction (4 December 2026): SMS interfaces and APIs are disabled, and status transitions do not enqueue customer notifications. This supersedes the SMS coupling text below; historical outbox data remains retained.
+
 ## Separate state concepts
 
 - **ShipmentCase operational status** records progress through transport/clearance. It is not stored as Vehicle status.
@@ -60,15 +62,15 @@ The PRD calls out holds, destination changes, reassignment, cancellation and cor
 - Transport legs: Kish/Qeshm may include road and additional sea legs; leg-level status names and transfer events are `OPEN DECISION`.
 - **OPEN DECISION:** policy for optional additional/repeated route legs beyond the common Dubai-to-Lengeh-to-destination route, including which statuses represent transfers. Phase 2 records ordered legs but does not provide a route planner or clearance operations.
 
-## Status SMS coupling
+## SMS behavior
 
-SMS is generated only for approved customer-notifiable ShipmentCase status transitions, and is addressed to the active case's designated service customer if valid. Metadata changes, location corrections, ETA changes, and historical transitions for a newly assigned service customer do not independently trigger/send status SMS. Missing recipients, provider failures, retries and duplicates must be recorded/handled. The approved transition set, recipient validity, templates, and exception-event rules remain `OPEN DECISION`.
+Under the current owner direction, status transitions never enqueue SMS. SMS APIs are disabled, and historical events are not replayed. Provider, recipient, and template decisions are outside the active scope while SMS remains disabled.
 
 ## Manual transport milestone updates
 
 - Authenticated employees may change an open ShipmentCase status through the case detail control without a voyage, carrier trip, or active transport assignment.
 - The control presents the complete Persian status catalog, selects the persisted status, enables only the next status in the existing sequential transition map, and disables all other statuses.
 - `IN_CLEARANCE` and `CLEARED` remain exclusively controlled by the existing company-clearance process. Customer responsibility, clearance process existence/completion, and case lifecycle guards remain server-enforced.
-- Every accepted manual transition uses the existing transactional status transition service: update current status, create one attributed status history entry, and create the existing eligible SMS outbox event with its existing idempotency constraints.
+- Every accepted manual transition uses the transactional status transition service: update current status and create one attributed status history entry. It does not create an SMS outbox event under the current owner direction.
 - Manual transitions do not add status values or change transition order. Transport assignment presence is not a precondition for the transport milestone transitions.
-- Acceptance checks: next transition accepted without transport assignment; skipped/backward transition rejected; closed case rejected; clearance status cannot be changed through the manual endpoint; actor/history/SMS event committed atomically and duplicates rejected.
+- Acceptance checks: next transition accepted without transport assignment; skipped/backward transition rejected; closed case rejected; clearance status cannot be changed through the manual endpoint; actor and status history commit atomically; no SMS event is created.

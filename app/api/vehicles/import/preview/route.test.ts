@@ -21,7 +21,7 @@ function uploadRequest() {
   Object.defineProperty(file, "arrayBuffer", { value: async () => new Uint8Array([1]).buffer });
   return {
     headers: new Headers(),
-    formData: vi.fn().mockResolvedValue({ get: () => file }),
+    formData: vi.fn().mockResolvedValue({ get: (key: string) => key === "file" ? file : key === "vesselName" ? "Test vessel" : key === "costCurrency" ? "IRR" : null }),
   } as unknown as Request;
 }
 
@@ -30,6 +30,7 @@ describe("vehicle import preview API", () => {
     vi.resetAllMocks();
     getCurrentEmployee.mockResolvedValue({ id: "employee-1" });
     parseWorkbook.mockResolvedValue([]);
+    savePreview.mockResolvedValue({ batchId: "batch-1", previewToken: "token", rows: [] });
   });
 
   it("returns a server error when saving a valid preview fails", async () => {

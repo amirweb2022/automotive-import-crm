@@ -2,6 +2,8 @@
 
 Scope: PRD FR-09 and P5-04 through P5-08. No GitHub Issue identifier was supplied. Coverage is in `lib/sms/validation.test.ts`, `lib/transport/sms-policy.test.ts`, `app/api/sms/templates/route.test.ts`, and `e2e/sms-history.spec.ts`.
 
+Owner direction (4 December 2026) disables SMS interfaces and APIs. The notification policy and outbox schema below describe retained historical/implementation artifacts only; shipment status transitions do not enqueue events, SMS pages return not-found, and authenticated SMS APIs return 410. No provider or delivery worker is active. This direction supersedes the active-template and live-event UI requirements in this document.
+
 ## Notification policy
 
 The central `customerNotifiableTransitions` allowlist in `lib/transport/service.ts` contains the eight actual operational transitions:

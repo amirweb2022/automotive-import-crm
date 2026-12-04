@@ -1,17 +1,5 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireAuth } from "@/lib/auth";
-import { smsService } from "@/lib/sms/service";
-const statuses: Record<string, string> = { PENDING: "در صف پایگاه داده · ارسال نشده", SKIPPED: "ارسال انجام نشد", FAILED: "ناموفق", SENT: "پذیرفته‌شده توسط ارائه‌دهنده" };
-const events: Record<string, string> = { LOADED_ON_VESSEL: "بارگیری روی کشتی", AT_SEA: "حرکت دریایی", UNLOADED_AT_LENGEH: "تخلیه در بندر لنگه", WAITING_FOR_CARRIER: "آماده حمل زمینی", IN_TRANSIT_TO_DESTINATION: "حرکت به مقصد", ARRIVED_BEHIND_FENCE: "ورود به محوطه گمرکی", IN_CLEARANCE: "آغاز ترخیص", CLEARED: "پایان ترخیص" };
-export default async function SmsEventPage({ params }: PageProps<"/sms/[id]">) {
-  await requireAuth(); const { id } = await params; const event = await smsService.getEvent(id); if (!event) notFound();
-  const status = statuses[event.status] ?? event.status;
-  return <main className="mx-auto grid w-full max-w-6xl gap-5 p-4 sm:p-6 lg:p-8" dir="rtl"><Link href="/sms" className="w-fit text-sm font-medium text-indigo-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">بازگشت به تاریخچه پیامک</Link><header className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-sm font-medium text-indigo-700">پیگیری پیامک</p><h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-950">جزئیات رویداد پیامکی</h1></div><span className="inline-flex rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm font-medium text-indigo-800">{status}</span></header>
-    <article className="grid gap-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"><dl className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{[
-      ["خودرو", <Link key="vehicle" href={`/shipments/${event.shipmentCaseId}`} className="font-medium text-indigo-700 hover:underline"><bdi>{event.vehicle.vin}</bdi></Link>], ["مشتری", event.customer?.displayName ?? "بدون مشتری"], ["شماره مقصد", <bdi key="phone" dir="ltr">{event.recipientPhone ?? "—"}</bdi>], ["رویداد", events[event.eventType] ?? event.eventType], ["وضعیت", status], ["زمان ثبت", new Intl.DateTimeFormat("fa-IR", { dateStyle: "full", timeStyle: "short", timeZone: "Asia/Tehran", calendar: "persian" }).format(event.createdAt)], ["نسخه قالب", event.templateVersion ?? "—"], ["دلیل رد", event.skipReason ?? "—"], ["دلیل خطا", event.failureReason ?? "—"]
-    ].map(([label, value]) => <div key={String(label)} className="min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-3"><dt className="text-sm text-slate-500">{label}</dt><dd className="mt-1 break-words text-sm font-medium text-slate-900">{value}</dd></div>)}</dl>
-      <section className="grid gap-3"><h2 className="font-semibold text-slate-900">متن ذخیره‌شده</h2>{event.renderedMessage ? <blockquote className="m-0 whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-slate-50 p-4 leading-8 text-slate-800">{event.renderedMessage}</blockquote> : <p className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">برای این رویداد متنی ساخته نشده است.</p>}</section>
-      <section className="grid gap-3 border-t border-slate-200 pt-5"><h2 className="font-semibold text-slate-900">تلاش‌های ارسال</h2><p className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">در این مرحله هیچ تلاشی به ارائه‌دهنده پیامک ارسال نمی‌شود.</p><p className="text-sm text-slate-600">مجموع تلاش ثبت‌شده: {new Intl.NumberFormat("fa-IR").format(0)}</p></section>
-    </article></main>;
+
+export default function SmsEventPage(): never {
+  notFound();
 }

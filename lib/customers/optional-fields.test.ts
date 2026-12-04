@@ -10,8 +10,9 @@ describe("optional customer form fields", () => {
     expect(customerInputSchema.parse({ ...base, alternatePhone: "", nationalId: "   ", notes: "" })).toMatchObject({ alternatePhone: null, nationalId: null, notes: null });
   });
 
-  it("continues to reject blank required customer fields", () => {
+  it("requires a name but allows a customer without a phone number", () => {
     expect(customerInputSchema.safeParse({ ...base, displayName: " " }).success).toBe(false);
-    expect(customerInputSchema.safeParse({ ...base, phone: "" }).success).toBe(false);
+    expect(customerInputSchema.safeParse({ ...base, phone: "" }).success).toBe(true);
+    expect(customerInputSchema.safeParse({ type: "INDIVIDUAL", displayName: "Customer" }).success).toBe(true);
   });
 });

@@ -16,6 +16,7 @@ export const vehicleRepository = {
     return prisma.vehicle.findUnique({
       where: { id },
       include: {
+        ownershipHistory: { include: { owner: { select: { displayName: true } }, previousOwner: { select: { displayName: true } }, registeredBy: { select: { fullName: true } } }, orderBy: [{ effectiveAt: "desc" }, { createdAt: "desc" }] },
         customerRelationships: {
           include: { customer: true, createdBy: { select: { fullName: true } } },
           orderBy: { startedAt: "desc" },
@@ -30,6 +31,7 @@ export const vehicleRepository = {
           },
           orderBy: { createdAt: "desc" },
         },
+        costs: { include: { category: true }, orderBy: { createdAt: "asc" } },
       },
     });
   },
@@ -41,7 +43,7 @@ export const vehicleRepository = {
           { model: { contains: query, mode: "insensitive" } },
         ] } : {}), ...((from || to) ? { createdAt: tehranDateTimeRange(from, to) } : {}) };
     const [items, total] = await Promise.all([
-      prisma.vehicle.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize }),
+      prisma.vehicle.findMany({ where, include: { costs: { include: { category: true }, orderBy: { createdAt: "asc" } }, shipmentCases: { select: { portEntryAt: true }, orderBy: { createdAt: "desc" }, take: 1 } }, orderBy: { createdAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize }),
       prisma.vehicle.count({ where }),
     ]);
     return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
