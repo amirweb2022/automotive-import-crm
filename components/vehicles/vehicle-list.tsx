@@ -8,8 +8,9 @@ import { VehicleEditDialog } from "@/components/vehicles/vehicle-edit-dialog";
 import { SearchInput } from "@/components/ui/search-input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatManufacturingYear } from "@/lib/vehicles/presentation";
+import type { VehicleListItemDTO } from "@/lib/vehicles/dto";
 
-type Result = Awaited<ReturnType<typeof vehicleService.search>>;
+type Result = Omit<Awaited<ReturnType<typeof vehicleService.search>>, "items"> & { items: VehicleListItemDTO[] };
 export function VehicleList({ result, query, canDelete = false }: { result: Result; query: string; canDelete?: boolean }) {
   return <div className="grid gap-4">
     <Card className="grid gap-3">

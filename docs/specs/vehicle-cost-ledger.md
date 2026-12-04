@@ -6,6 +6,8 @@ Scope: PRD P5-01 through P5-03 and FR-08. The user-provided Phase 7 request supp
 
 `CostCategory` can be deactivated without deleting historical references. `VehicleCost` records a vehicle line item, three-letter uppercase currency, exact `Decimal(20,4)` amount, incurred date, creator, and details. `CostPayment` records immutable positive payments in the parent's currency, actor, date, optional reference/notes, idempotency key scoped uniquely to the cost, and SHA-256 hash of canonical payment fields. `CostHistory` records actor-attributed creation/edits with before/after snapshots and required edit reason. Restrictive foreign keys preserve history.
 
+Server-to-client props use explicit DTOs. The vehicle list and edit dialog receive only their declared vehicle fields and never receive cost/payment relations. Wherever financial values cross a server/client boundary, Prisma Decimal values are converted with `toString()` and retained as decimal strings; converting through JavaScript `number` is prohibited.
+
 ## Date input and timezone compatibility
 
 Cost incurred and payment dates are date-only values. APIs use ISO Gregorian `YYYY-MM-DD`; staff select them in the shared Persian Jalali date picker. PostgreSQL stores them as `DATE`. Existing timestamps migrate to their `Asia/Tehran` calendar date. Payment idempotency replay compares canonical amount/date/reference/notes so existing keys remain usable after timestamp precision is removed.
@@ -45,6 +47,8 @@ Create costs; edit with audit reason and preserve history; reject edits below pa
 Create a cost with no payment and with an optional initial payment; reject an overpayment atomically; replay the same initial-payment key without duplicating the cost, history, or payment.
 
 The monetary input accepts Persian/English digits and formatted/unformatted pastes, formats on each edit without losing the intended cursor location, groups existing edit values, and serializes canonical decimal strings. Regression tests verify successful modal close/reset/refresh/notification, failed submission value retention, and duplicate-submit prevention.
+
+Vehicle list regression coverage verifies that the edit DTO contains no financial relations, and financial DTO coverage verifies exact string serialization for high precision Decimal values.
 
 ## Open decisions and limitations
 

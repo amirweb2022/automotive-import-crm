@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { JalaliDatePicker } from "@/components/ui/jalali-date-picker";
 import { isDateOnly } from "@/lib/date-only";
 import { StartClearanceButton } from "@/components/clearance/actions";
@@ -20,6 +20,7 @@ import { destinationLabel, portLabel, transportStatusLabels } from "@/lib/transp
 import { ShipmentStatusControl } from "@/components/transport/shipment-status-control";
 import { userFacingError } from "@/lib/http/error-message";
 import { canStartClearance } from "@/lib/clearance/rules";
+import { readJsonResponse } from "@/lib/http/response-json";
 
 type Kind = "cases" | "voyages" | "trips";
 type Jsonified<T> = T extends Date
@@ -92,6 +93,7 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
   const [matches, setMatches] = useState<CaseSearchResult[]>([]);
   const [selected, setSelected] = useState<CaseSearchResult[]>([]);
   const [busy, setBusy] = useState(false);
+  const mutationLock = useRef(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [moment, setMoment] = useState("");
@@ -115,15 +117,16 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
 
   async function refresh() {
     const response = await fetch(endpoint, { cache: "no-store" });
-    const body: { data?: unknown; error?: { message?: string } } = await response.json();
+    const body: { data?: unknown; error?: { message?: string } } | null = await readJsonResponse(response);
     if (!response.ok) throw new Error(userFacingError(body, response.status));
-    if (body.data && typeof body.data === "object") {
+    if (body?.data && typeof body.data === "object") {
       if ((kind === "cases" && isCaseData(body.data)) || (kind === "voyages" && isVoyageData(body.data)) || (kind === "trips" && isTripData(body.data))) setData(body.data);
     }
   }
 
   async function call(url: string, method: string, body?: object): Promise<boolean> {
-    if (busy) return false;
+    if (mutationLock.current) return false;
+    mutationLock.current = true;
     setBusy(true);
     setError("");
     setNotice("");
@@ -133,9 +136,9 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
         headers: { "Content-Type": "application/json" },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       });
-      const result: { error?: { code?: string; message?: string } } = await response.json().catch(() => ({}));
+      const result: { error?: { code?: string; message?: string } } | null = await readJsonResponse(response);
       if (!response.ok) {
-        const code = result.error?.code;
+        const code = result?.error?.code;
         throw new Error((code ? errorText[code] : undefined) ?? userFacingError(result, response.status));
       }
       setSelected([]);
@@ -151,6 +154,7 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
       toast.error(message);
       return false;
     } finally {
+      mutationLock.current = false;
       setBusy(false);
     }
   }
@@ -163,12 +167,12 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
         `/api/shipment-cases?q=${encodeURIComponent(query)}&pageSize=50`,
         { cache: "no-store" },
       );
-      const body = await response.json();
+      const body = await readJsonResponse<{ data?: { items?: CaseSearchResult[] } }>(response);
       if (!response.ok) throw new Error(userFacingError(body, response.status));
       const eligible = isVoyage ? "RECEIVED_IN_DUBAI" : "WAITING_FOR_CARRIER";
       const currentIds = new Set([...assignments.map((a) => a.shipmentCaseId), ...selected.map(item => item.id)]);
       setMatches(
-        (body.data.items ?? []).filter(
+        (body?.data?.items ?? []).filter(
           (c: CaseSearchResult) => c.lifecycle === "OPEN" && c.status === eligible && !currentIds.has(c.id),
         ),
       );
@@ -528,7 +532,7 @@ function CaseDetails({ data }: CaseDetailsProps) {
     setCaseBusy(true); setCaseError(""); setCaseNotice("");
     try {
       const response = await fetch(`/api/shipment-cases/${data.id}/${path}`, { method: path === "handover" || path === "close" ? "POST" : "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      const result = await response.json();
+      const result = await readJsonResponse(response);
       if (!response.ok) { const message = userFacingError(result, response.status); setCaseError(message); toast.error(message); return; }
       router.refresh();
     } catch (error) { const message = userFacingError({ message: error instanceof Error ? error.message : undefined }, 0); setCaseError(message); toast.error(message); }

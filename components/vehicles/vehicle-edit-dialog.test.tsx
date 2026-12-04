@@ -12,7 +12,7 @@ describe("VehicleEditDialog submission", () => {
   afterEach(() => cleanup());
 
   it("closes, refreshes, and announces success after server confirmation", async () => {
-    vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ data: {} }) } as Response);
+    vi.mocked(fetch).mockResolvedValue({ ok: true, text: async () => JSON.stringify({ data: {} }) } as Response);
     const user = userEvent.setup();
     render(<ToastProvider><VehicleEditDialog vehicle={{ id: "v1", manufacturer: "Honda", model: "Civic", modelYear: 2020, exteriorColor: null, notes: null }} /></ToastProvider>);
     await user.click(screen.getByRole("button", { name: "ویرایش" }));
@@ -24,7 +24,7 @@ describe("VehicleEditDialog submission", () => {
   });
 
   it("keeps the dialog and entered values after a server error", async () => {
-    vi.mocked(fetch).mockResolvedValue({ ok: false, json: async () => ({ error: { message: "اعتبارسنجی ناموفق بود." } }) } as Response);
+    vi.mocked(fetch).mockResolvedValue({ ok: false, text: async () => '{"error":{"message":"Server validation failed."}}' } as Response);
     const user = userEvent.setup();
     render(<ToastProvider><VehicleEditDialog vehicle={{ id: "v1", manufacturer: "Honda", model: "Civic", modelYear: 2020, exteriorColor: null, notes: null }} /></ToastProvider>);
     await user.click(screen.getByRole("button", { name: "ویرایش" }));
@@ -33,7 +33,7 @@ describe("VehicleEditDialog submission", () => {
     await user.clear(manufacturer);
     await user.type(manufacturer, "Toyota");
     fireEvent.click(within(dialog).getByRole("button", { name: "ذخیره تغییرات" }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent("اعتبارسنجی ناموفق بود.");
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Server validation failed.");
     expect(manufacturer.value).toBe("Toyota");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(refresh).not.toHaveBeenCalled();

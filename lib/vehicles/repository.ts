@@ -44,7 +44,7 @@ export const vehicleRepository = {
           { model: { contains: query, mode: "insensitive" } },
         ] } : {}), ...((from || to) ? { createdAt: tehranDateTimeRange(from, to) } : {}) };
     const [items, total] = await Promise.all([
-      prisma.vehicle.findMany({ where, include: { costs: { include: { category: true }, orderBy: { createdAt: "asc" } }, shipmentCases: { select: { portEntryAt: true }, orderBy: { createdAt: "desc" }, take: 1 } }, orderBy: { createdAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize }),
+      prisma.vehicle.findMany({ where, select: { id: true, vin: true, manufacturer: true, model: true, modelYear: true, exteriorColor: true, notes: true }, orderBy: { createdAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize }),
       prisma.vehicle.count({ where }),
     ]);
     return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };

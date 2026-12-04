@@ -5,6 +5,7 @@ import { CustomerError } from "@/lib/customers/service";
 import { vehicleRepository } from "./repository";
 import { nextTransportIdentifier } from "@/lib/transport/identifiers";
 import type { VehicleInput, VehicleIntakeInput } from "./validation";
+import { toVehicleListItemDTO } from "./dto";
 
 export const vehicleService = {
   create(input: VehicleInput) { return vehicleRepository.create(input); },
@@ -41,7 +42,8 @@ export const vehicleService = {
   get(id: string) {
     return vehicleRepository.findById(id);
   },
-  search(query: string, page: number, pageSize: number, from?: string, to?: string) {
-    return vehicleRepository.search(query, page, pageSize, from, to);
+  async search(query: string, page: number, pageSize: number, from?: string, to?: string) {
+    const result = await vehicleRepository.search(query, page, pageSize, from, to);
+    return { ...result, items: result.items.map(toVehicleListItemDTO) };
   },
 };

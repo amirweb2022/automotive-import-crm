@@ -6,7 +6,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (auth.response) return auth.response;
   try {
     const { id } = await context.params;
-    return Response.json({ data: await transportService.recordVoyageLoading(id, auth.employee!.id) });
+    const data = await transportService.recordVoyageLoading(id, auth.employee!.id);
+    return Response.json({ data }, { status: 200 });
   } catch (error) {
     return transportErrorResponse(error);
   }

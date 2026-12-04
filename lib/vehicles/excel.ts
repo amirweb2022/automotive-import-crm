@@ -127,8 +127,10 @@ export async function confirmImport(batchId: string, token: string | null, emplo
     return { alreadyProcessed: latest.status === "COMPLETED", processing: latest.status === "PROCESSING", imported: latest.importedRows, skipped: latest.skippedRows, failed: latest.failedRows, rejected: latest.rejectedRows } as const;
   }
 
+  // A replayed or duplicate-only import must not leave an unassigned vessel card behind.
+  const pending = await prisma.vehicleImportRow.findMany({ where: { batchId, outcome: "PENDING", classification: "VALID" }, orderBy: { excelRowNumber: "asc" } });
   let vesselShipmentId = batch.vesselShipmentId;
-  if (vesselShipmentId === null) {
+  if (vesselShipmentId === null && pending.length > 0) {
     vesselShipmentId = await prisma.$transaction(async tx => {
       const vessel = await tx.vesselShipment.create({ data: { identifier: await nextTransportIdentifier(tx, "vesselShipment"), vesselName: batch.vesselName, createdById: employeeId } });
       await tx.vesselShipmentStatusHistory.create({ data: { vesselShipmentId: vessel.id, toStatus: "PREPARING", actorId: employeeId } });
@@ -139,7 +141,6 @@ export async function confirmImport(batchId: string, token: string | null, emplo
 
   // Claiming a batch is atomic; each pending row is then its own transaction.
   // A crash leaves PROCESSING plus PENDING rows, which a retry can safely resume.
-  const pending = await prisma.vehicleImportRow.findMany({ where: { batchId, outcome: "PENDING", classification: "VALID" }, orderBy: { excelRowNumber: "asc" } });
   const resolvedCustomers = new Map<string, string>();
   for (const row of pending) {
     const details = row.importData && typeof row.importData === "object" ? row.importData as Record<string, unknown> : {};
