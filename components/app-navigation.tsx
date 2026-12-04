@@ -2,7 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, PackageSearch, Users, Ship, Truck, ClipboardList, ContactRound, ShieldCheck, ChartNoAxesCombined, Menu, X, PanelRightClose, PanelRightOpen, WalletCards } from "lucide-react";
+import { LayoutDashboard, PackageSearch, Users, Ship, Truck, ClipboardList, ContactRound, ShieldCheck, ChartNoAxesCombined, Menu, X, PanelRightClose, PanelRightOpen, WalletCards, Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ShellControls } from "@/components/shell-controls";
 import { isFeatureEnabled, type OperationalFeature } from "@/lib/features";
@@ -16,7 +16,7 @@ export function AppNavigation({ children, employee }: React.PropsWithChildren<{ 
   const [collapsed, setCollapsed] = useState(false);
   const sections: { title: string; items: NavItem[] }[] = [
     { title: "نمای کلی", items: [{ label: "داشبورد", icon: LayoutDashboard, href: "/" }, { label: "گزارش‌های عملیاتی", icon: ChartNoAxesCombined, href: "/reports" }] },
-    { title: "خودرو و مشتری", items: [{ label: "ورود خودرو از اکسل", icon: PackageSearch, href: "/vehicles/import" }, { label: "فهرست خودروها", icon: PackageSearch, href: "/vehicles" }, { label: "مشتریان", icon: ContactRound, href: "/customers" }] },
+    { title: "خودرو و مشتری", items: [{ label: "ورود خودرو از اکسل", icon: PackageSearch, href: "/vehicles/import" }, { label: "فهرست خودروها", icon: PackageSearch, href: "/vehicles" }, { label: "مشتریان", icon: ContactRound, href: "/customers" }, { label: "لینک‌های رهگیری", icon: Link2, href: "/tracking-links" }] },
     { title: "حمل و ترخیص", items: [{ label: "پرونده‌های حمل", icon: ClipboardList, href: "/shipments" }, { label: "سفرهای دریایی", icon: Ship, href: "/vessel-shipments" }, { label: "حامل‌ها", icon: Truck, href: "/carriers", feature: "carriers" }, { label: "سفرهای زمینی", icon: Truck, href: "/carrier-trips", feature: "landTrips" }, { label: "مدیریت ترخیص", icon: ShieldCheck, href: "/clearance" }] },
     { title: "امور مالی", items: [{ label: "دسته‌بندی هزینه", icon: WalletCards, href: "/cost-categories" }, ...(employee.role === "ADMIN" ? [{ label: "گزارش مالی", icon: ChartNoAxesCombined, href: "/reports/finance" }] : [])] },
     ...(employee.role === "ADMIN" ? [{ title: "مدیریت سامانه", items: [{ label: "کارمندان", icon: Users, href: "/employees" }] }] : []),

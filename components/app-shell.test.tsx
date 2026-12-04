@@ -12,6 +12,7 @@ describe("application shell", () => {
     render(<AppShell employee={{ fullName: "کارمند", role: "ADMIN" }}><h1>محتوای صفحه</h1></AppShell>);
     expect(screen.getByRole("navigation", { name: "\u0646\u0627\u0648\u0628\u0631\u06cc \u0627\u0635\u0644\u06cc" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /\u062e\u0648\u062f\u0631\u0648\u0647\u0627/ })).toHaveAttribute("href", "/vehicles");
+    expect(screen.getByRole("link", { name: "لینک‌های رهگیری" })).toHaveAttribute("href", "/tracking-links");
     expect(screen.getAllByText("به‌زودی")).toHaveLength(2);
     expect(screen.getByRole("link", { name: /سفرهای دریایی/ })).toHaveAttribute("href", "/vessel-shipments");
     expect(screen.getByRole("button", { name: /حامل‌ها/ })).toBeDisabled();
