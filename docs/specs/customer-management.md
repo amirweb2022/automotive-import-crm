@@ -31,7 +31,7 @@ Issue: Phase 3 — Customer Management and Vehicle Ownership (requested scope; n
 ## Checks
 
 - Relevant tests: customer validation/service/API and ownership transaction tests; UI tests for customer CRUD and vehicle assignment; regression tests for vehicle and ShipmentCase details.
-- Runtime checks are not run as requested. Manual schema execution command: `npx prisma migrate deploy` after reviewing this migration and configuring `DATABASE_URL`.
+- Historical migration note: schema changes are now represented by the standalone SQL files under `database/migrations`; do not use Prisma commands or `DATABASE_URL`.
 
 ## OPEN DECISIONS
 

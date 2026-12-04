@@ -7,7 +7,7 @@ describe("Persian API error messages", () => {
   });
 
   it("never exposes English or technical exception text", () => {
-    expect(persianErrorMessage({ code: "INTERNAL_ERROR", status: 500, message: "Prisma P2025 at /server/path" })).toBe("در پردازش درخواست خطایی رخ داد. دوباره تلاش کنید.");
+    expect(persianErrorMessage({ code: "INTERNAL_ERROR", status: 500, message: "PostgreSQL 23505 at /server/path" })).toBe("در پردازش درخواست خطایی رخ داد. دوباره تلاش کنید.");
   });
 
   it("maps authentication, permission, validation, and network failures to Persian", () => {

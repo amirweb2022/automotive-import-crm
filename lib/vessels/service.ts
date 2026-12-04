@@ -1,6 +1,7 @@
-import { prisma } from "@/lib/prisma";
+import { newId, withTransaction } from "@/lib/db";
 import { followingShipmentStatus } from "@/lib/transport/status-transition";
-import { Prisma, type ShipmentStatus, type VesselShipmentStatus } from "@/generated/prisma/client";
+import type { PoolClient } from "pg";
+type VesselShipmentStatus = "PREPARING"|"LOADED_ON_VESSEL"|"AT_SEA"|"ARRIVED_AT_BANDAR_LENGEH";
 
 const targets: Record<VesselShipmentStatus, "LOADED_ON_VESSEL" | "AT_SEA" | "UNLOADED_AT_LENGEH" | null> = {
   PREPARING: null,
@@ -25,31 +26,26 @@ export class VesselError extends Error {
 type LockedCase = { id: string; status: string; lifecycle: string };
 
 export async function changeStatusWithinTransaction(
-  tx: Prisma.TransactionClient,
+  tx: PoolClient,
   id: string,
   status: VesselShipmentStatus,
   actorId: string,
 ) {
-  const locked = await tx.$queryRaw<{ id: string }[]>`
-    SELECT "id" FROM "vessel_shipments" WHERE "id" = ${id} FOR UPDATE
-  `;
-  if (!locked[0]) throw new VesselError("NOT_FOUND", "Vessel shipment not found", 404);
-
-  const vessel = await tx.vesselShipment.findUnique({ where: { id }, select: { id: true, identifier: true, status: true } });
+  const locked = await tx.query<{id:string;identifier:string;status:VesselShipmentStatus}>(`SELECT id,identifier,status FROM vessel_shipments WHERE id=$1 FOR UPDATE`,[id]);
+  const vessel = locked.rows[0];
   if (!vessel) throw new VesselError("NOT_FOUND", "Vessel shipment not found", 404);
   if (vessel.status === status) throw new VesselError("SAME_STATUS", "Vessel shipment already has this status");
   if (previous[status] !== vessel.status) throw new VesselError("INVALID_TRANSITION", "Invalid vessel status transition");
   const target = targets[status];
   if (!target) throw new VesselError("INVALID_TRANSITION", "Invalid vessel status transition");
 
-  const cases = await tx.$queryRaw<LockedCase[]>`
-    SELECT sc."id", sc."status", sc."lifecycle"
+  const casesResult = await tx.query<LockedCase>(`
+    SELECT sc.id, sc.status, sc.lifecycle
     FROM "vessel_shipment_case_assignments" a
     JOIN "shipment_cases" sc ON sc."id" = a."shipment_case_id"
-    WHERE a."vessel_shipment_id" = ${id} AND a."arrived_at" IS NULL
-    ORDER BY sc."id"
-    FOR UPDATE OF sc
-  `;
+    WHERE a."vessel_shipment_id" = $1 AND a."arrived_at" IS NULL
+    ORDER BY sc."id" FOR UPDATE OF sc`,[id]);
+  const cases=casesResult.rows;
   const invalidCase = cases.find(item => item.lifecycle !== "OPEN" || followingShipmentStatus(item.status) !== target);
   if (invalidCase) {
     throw new VesselError("INVALID_CASE_TRANSITION", "One or more assigned shipment statuses cannot advance with this vessel.");
@@ -57,33 +53,18 @@ export async function changeStatusWithinTransaction(
 
   const caseIds = cases.map(item => item.id);
   if (caseIds.length) {
-    const updated = await tx.shipmentCase.updateMany({
-      where: { id: { in: caseIds }, lifecycle: "OPEN", status: cases[0].status as ShipmentStatus },
-      data: { status: target },
-    });
-    if (updated.count !== caseIds.length) {
+    const updated = await tx.query(`UPDATE shipment_cases SET status=$2,updated_at=now() WHERE id=ANY($1::text[]) AND lifecycle='OPEN'`,[caseIds,target]);
+    if (updated.rowCount !== caseIds.length) {
       throw new VesselError("CONCURRENT_CHANGE", "Vessel or case status changed concurrently; reload and review the manifest.");
     }
-    await tx.shipmentStatusHistory.createMany({
-      data: cases.map(item => ({
-        shipmentCaseId: item.id,
-        fromStatus: item.status as ShipmentStatus,
-        toStatus: target,
-        actorId,
-        reason: `Vessel shipment ${vessel.identifier} status update`,
-      })),
-    });
+    for (const item of cases) await tx.query(`INSERT INTO shipment_status_history (id,shipment_case_id,from_status,to_status,actor_id,reason) VALUES ($1,$2,$3,$4,$5,$6)`,
+      [newId(),item.id,item.status,target,actorId,`Vessel shipment ${vessel.identifier} status update`]);
   }
 
-  await tx.vesselShipment.update({ where: { id }, data: { status } });
-  await tx.vesselShipmentStatusHistory.create({
-    data: { vesselShipmentId: id, fromStatus: vessel.status, toStatus: status, actorId },
-  });
+  await tx.query(`UPDATE vessel_shipments SET status=$2,updated_at=now() WHERE id=$1`,[id,status]);
+  await tx.query(`INSERT INTO vessel_shipment_status_history (id,vessel_shipment_id,from_status,to_status,actor_id) VALUES ($1,$2,$3,$4,$5)`,[newId(),id,vessel.status,status,actorId]);
   if (status === "ARRIVED_AT_BANDAR_LENGEH" && caseIds.length) {
-    await tx.vesselShipmentCaseAssignment.updateMany({
-      where: { vesselShipmentId: id, shipmentCaseId: { in: caseIds }, arrivedAt: null },
-      data: { arrivedAt: new Date() },
-    });
+    await tx.query(`UPDATE vessel_shipment_case_assignments SET arrived_at=now() WHERE vessel_shipment_id=$1 AND shipment_case_id=ANY($2::text[]) AND arrived_at IS NULL`,[id,caseIds]);
   }
   return { changed: caseIds.length, changedCaseIds: caseIds, skipped: [] as string[] };
 }
@@ -91,12 +72,11 @@ export async function changeStatusWithinTransaction(
 export const vesselService = {
   async changeStatus(id: string, status: VesselShipmentStatus, actorId: string) {
     try {
-      return await prisma.$transaction(
+      return await withTransaction(
         tx => changeStatusWithinTransaction(tx, id, status, actorId),
-        { isolationLevel: "Serializable", timeout: 30_000 },
       );
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+      if (typeof error === "object" && error !== null && "code" in error && (error.code === "40001" || error.code === "40P01")) {
         throw new VesselError("CONCURRENT_CHANGE", "Vessel or case status changed concurrently; reload and review the manifest.");
       }
       throw error;

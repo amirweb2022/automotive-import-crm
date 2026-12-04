@@ -31,7 +31,7 @@ export async function GET(_: Request, { params }: RouteContext<"/api/vehicles/[i
       cost.paidAmount.toString(),
       cost.outstandingAmount.toString(),
       paymentStatusLabels[cost.paymentStatus] ?? "نامشخص",
-      cost.incurredAt.toISOString().slice(0, 10),
+      new Date(cost.incurredAt).toISOString().slice(0, 10),
       cost.payments.map(payment => payment.paidAt.toISOString().slice(0, 10)).join("؛ "),
     ]);
     const csv = "\uFEFF" + [headers, ...rows].map(row => row.map(cell).join(",")).join("\r\n");

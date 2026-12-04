@@ -9,7 +9,7 @@ export async function readJsonResponse<T = unknown>(response: Response): Promise
   }
 }
 
-/** Prisma Decimal#toString preserves the stored decimal digits without JS number conversion. */
+/** Preserve database decimal values without converting them through JavaScript numbers. */
 export function decimalDTO(value: { toString(): string }): string {
   return value.toString();
 }

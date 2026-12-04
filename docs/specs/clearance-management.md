@@ -10,7 +10,7 @@ Scope: Phase 4 company-managed customs clearance (PRD P4-08). No GitHub Issue id
 4. Step completion requires a recorded start. Final completion requires every required snapshot step to have started and completed, then records completion and transitions to `CLEARED` atomically.
 5. Step definition management is ADMIN-only. Employee access is authenticated. Definition edits affect newly created processes only.
 6. Persian RTL pages expose searchable process list, eligible start action, progress, step actions, final completion, and history. ShipmentCase and vehicle pages link to process status. Customer displays status only through existing vehicle/case relationships.
-7. A non-destructive migration adds clearance tables, uniqueness, indexes, and foreign keys. Deployment is manual: `npx prisma migrate deploy`.
+7. The standalone PostgreSQL migration contains clearance tables, uniqueness, indexes, and foreign keys. Schema deployment is performed manually with the reviewed SQL migration.
 
 ## Open decisions
 

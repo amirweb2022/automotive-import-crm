@@ -1,73 +1,42 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const { transaction } = vi.hoisted(() => ({ transaction: vi.fn() }));
-vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: transaction } }));
-import { prisma } from "@/lib/prisma";
+const { withTransaction } = vi.hoisted(() => ({ withTransaction: vi.fn() }));
+vi.mock("@/lib/db", () => ({ newId: vi.fn(() => "history-id"), withTransaction }));
 import { VesselError, vesselService } from "./service";
-
-function setup(count = 2) {
-  const cases = Array.from({ length: count }, (_, index) => ({ id: `case-${index + 1}`, status: "RECEIVED_IN_DUBAI", lifecycle: "OPEN" }));
-  const tx = {
-    $queryRaw: vi.fn().mockResolvedValueOnce([{ id: "vessel-1" }]).mockResolvedValueOnce(cases),
-    vesselShipment: {
-      findUnique: vi.fn().mockResolvedValue({ id: "vessel-1", identifier: "VES-1", status: "PREPARING" }),
-      update: vi.fn().mockResolvedValue({}),
-    },
-    shipmentCase: { updateMany: vi.fn().mockResolvedValue({ count }) },
-    shipmentStatusHistory: { createMany: vi.fn().mockResolvedValue({ count }) },
-    vesselShipmentStatusHistory: { create: vi.fn().mockResolvedValue({}) },
-    vesselShipmentCaseAssignment: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
-  };
-  transaction.mockImplementation(async (callback: (tx: typeof tx) => Promise<unknown>) => callback(tx));
-  return { tx, cases };
+const client = { query: vi.fn() };
+function setup(count=2) {
+  const cases=Array.from({length:count},(_,i)=>({id:`case-${i+1}`,status:"RECEIVED_IN_DUBAI",lifecycle:"OPEN"}));
+  client.query.mockReset().mockImplementation(async (sql:string)=>{
+    if(sql.includes("FROM vessel_shipments"))return{rowCount:1,rows:[{id:"vessel-1",identifier:"VES-1",status:"PREPARING"}]};
+    if(sql.includes("FROM \"vessel_shipment_case_assignments\""))return{rowCount:cases.length,rows:cases};
+    return{rowCount:count,rows:[]};
+  });
+  withTransaction.mockImplementation((work:(client:typeof client)=>Promise<unknown>)=>work(client));
+  return{cases};
 }
-
-describe("vessel shipment status transaction", () => {
-  beforeEach(() => vi.resetAllMocks());
-
-  it("transitions a 56-vehicle manifest with one batch status update and one batch history insert", async () => {
-    const { tx, cases } = setup(56);
-    await expect(vesselService.changeStatus("vessel-1", "LOADED_ON_VESSEL", "employee-1"))
-      .resolves.toMatchObject({ changed: 56, changedCaseIds: cases.map(item => item.id), skipped: [] });
-    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(tx.shipmentCase.updateMany).toHaveBeenCalledTimes(1);
-    expect(tx.shipmentStatusHistory.createMany).toHaveBeenCalledTimes(1);
-    expect(tx.shipmentStatusHistory.createMany.mock.calls[0][0].data).toHaveLength(56);
-    expect(tx.vesselShipment.update).toHaveBeenCalledWith({ where: { id: "vessel-1" }, data: { status: "LOADED_ON_VESSEL" } });
-    expect(tx.vesselShipmentStatusHistory.create).toHaveBeenCalledTimes(1);
+describe("vessel shipment status transaction",()=>{
+  beforeEach(()=>vi.clearAllMocks());
+  it("transitions a 56-case manifest and records each case history in the transaction",async()=>{
+    const {cases}=setup(56);await expect(vesselService.changeStatus("vessel-1","LOADED_ON_VESSEL","employee-1")).resolves.toMatchObject({changed:56,changedCaseIds:cases.map(x=>x.id),skipped:[]});
+    const sql=client.query.mock.calls.map(([text])=>String(text));
+    expect(withTransaction).toHaveBeenCalledOnce();expect(sql.filter(x=>x.startsWith("UPDATE shipment_cases"))).toHaveLength(1);expect(sql.filter(x=>x.startsWith("INSERT INTO shipment_status_history"))).toHaveLength(56);expect(sql.some(x=>x.startsWith("UPDATE vessel_shipments"))).toBe(true);expect(sql.some(x=>x.startsWith("INSERT INTO vessel_shipment_status_history"))).toBe(true);
   });
-
-  it("rejects an ineligible assigned case before changing any status", async () => {
-    const { tx } = setup(1);
-    tx.$queryRaw.mockReset().mockResolvedValueOnce([{ id: "vessel-1" }]).mockResolvedValueOnce([{ id: "case-1", status: "AT_SEA", lifecycle: "OPEN" }]);
-    await expect(vesselService.changeStatus("vessel-1", "LOADED_ON_VESSEL", "employee-1"))
-      .rejects.toMatchObject({ code: "INVALID_CASE_TRANSITION" } satisfies Partial<VesselError>);
-    expect(tx.shipmentCase.updateMany).not.toHaveBeenCalled();
-    expect(tx.vesselShipment.update).not.toHaveBeenCalled();
+  it("rejects an ineligible assigned case before changing statuses",async()=>{
+    setup(1);client.query.mockReset().mockResolvedValueOnce({rows:[{id:"vessel-1",identifier:"VES-1",status:"PREPARING"}],rowCount:1}).mockResolvedValueOnce({rows:[{id:"case-1",status:"AT_SEA",lifecycle:"OPEN"}],rowCount:1});
+    await expect(vesselService.changeStatus("vessel-1","LOADED_ON_VESSEL","employee-1")).rejects.toMatchObject({code:"INVALID_CASE_TRANSITION"} satisfies Partial<VesselError>);
+    expect(client.query.mock.calls.some(([sql])=>String(sql).startsWith("UPDATE shipment_cases"))).toBe(false);
   });
-
-  it("does not advance the vessel when a history write fails", async () => {
-    const { tx } = setup(1);
-    tx.shipmentStatusHistory.createMany.mockRejectedValue(new Error("history insert failed"));
-    await expect(vesselService.changeStatus("vessel-1", "LOADED_ON_VESSEL", "employee-1"))
-      .rejects.toThrow("history insert failed");
-    expect(tx.vesselShipment.update).not.toHaveBeenCalled();
-    expect(tx.vesselShipmentStatusHistory.create).not.toHaveBeenCalled();
+  it("does not advance the vessel if writing case history fails",async()=>{
+    setup(1);client.query.mockImplementation(async(sql:string)=>{if(sql.includes("FROM vessel_shipments"))return{rows:[{id:"vessel-1",identifier:"VES-1",status:"PREPARING"}],rowCount:1};if(sql.includes("FROM \"vessel_shipment_case_assignments\""))return{rows:[{id:"case-1",status:"RECEIVED_IN_DUBAI",lifecycle:"OPEN"}],rowCount:1};if(sql.startsWith("INSERT INTO shipment_status_history"))throw new Error("history insert failed");return{rows:[],rowCount:1};});
+    await expect(vesselService.changeStatus("vessel-1","LOADED_ON_VESSEL","employee-1")).rejects.toThrow("history insert failed");
+    expect(client.query.mock.calls.some(([sql])=>String(sql).startsWith("UPDATE vessel_shipments"))).toBe(false);
   });
-
-  it("marks only successfully transitioned cases as arrived", async () => {
-    const { tx } = setup(1);
-    tx.vesselShipment.findUnique.mockResolvedValue({ id: "vessel-1", identifier: "VES-1", status: "AT_SEA" });
-    tx.$queryRaw.mockReset().mockResolvedValueOnce([{ id: "vessel-1" }]).mockResolvedValueOnce([{ id: "case-1", status: "AT_SEA", lifecycle: "OPEN" }]);
-    await vesselService.changeStatus("vessel-1", "ARRIVED_AT_BANDAR_LENGEH", "employee-1");
-    expect(tx.vesselShipmentCaseAssignment.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { vesselShipmentId: "vessel-1", shipmentCaseId: { in: ["case-1"] }, arrivedAt: null } }));
+  it("marks only transitioned cases as arrived",async()=>{
+    setup(1);client.query.mockReset().mockImplementation(async(sql:string)=>{if(sql.includes("FROM vessel_shipments"))return{rows:[{id:"vessel-1",identifier:"VES-1",status:"AT_SEA"}],rowCount:1};if(sql.includes("FROM \"vessel_shipment_case_assignments\""))return{rows:[{id:"case-1",status:"AT_SEA",lifecycle:"OPEN"}],rowCount:1};return{rows:[],rowCount:1};});
+    await vesselService.changeStatus("vessel-1","ARRIVED_AT_BANDAR_LENGEH","employee-1");
+    expect(client.query.mock.calls.some(([sql])=>String(sql).startsWith("UPDATE vessel_shipment_case_assignments"))).toBe(true);
   });
-
-  it("does not update a vessel through an invalid transition", async () => {
-    const { tx } = setup(0);
-    tx.vesselShipment.findUnique.mockResolvedValue({ id: "vessel-1", identifier: "VES-1", status: "PREPARING" });
-    await expect(vesselService.changeStatus("vessel-1", "AT_SEA", "employee-1"))
-      .rejects.toMatchObject({ code: "INVALID_TRANSITION" } satisfies Partial<VesselError>);
-    expect(tx.vesselShipment.update).not.toHaveBeenCalled();
+  it("rejects invalid vessel transitions without updating",async()=>{
+    setup(0);await expect(vesselService.changeStatus("vessel-1","AT_SEA","employee-1")).rejects.toMatchObject({code:"INVALID_TRANSITION"} satisfies Partial<VesselError>);
+    expect(client.query.mock.calls.some(([sql])=>String(sql).startsWith("UPDATE vessel_shipments"))).toBe(false);
   });
 });

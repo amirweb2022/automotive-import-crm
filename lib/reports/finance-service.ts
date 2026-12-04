@@ -1,112 +1,222 @@
 import "server-only";
-import { Prisma } from "@/generated/prisma/client";
-import { prisma } from "@/lib/prisma";
+import { query } from "@/lib/db";
+import { decimal4, decimal4Text } from "@/lib/decimal4";
 import type { FinanceQuery } from "./finance-validation";
-import { tehranDateTimeRange } from "@/lib/date-only";
 
-const zero = () => new Prisma.Decimal(0);
-const add = (map: Map<string, Prisma.Decimal>, key: string, value: Prisma.Decimal) => map.set(key, (map.get(key) ?? zero()).plus(value));
-function pageInfo(total: number, page: number, pageSize: number) {
+type FinanceRow = {
+  id: string;
+  vehicleId: string;
+  categoryId: string;
+  description: string | null;
+  amount: string;
+  paidAmount: string;
+  currency: string;
+  incurredAt: Date;
+  vin: string;
+  manufacturer: string | null;
+  model: string | null;
+  category: string;
+  paymentStatus: "UNPAID" | "PAID" | "PARTIALLY_PAID";
+};
+const fmt = (value: string | number) => {
+  const text = String(value);
+  if (!text.includes(".")) return text;
+  return text.replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1");
+};
+const subtract = (left: string | number, right: string | number) =>
+  fmt(decimal4Text(decimal4(left) - decimal4(right)));
+const pageInfo = (total: number, page: number, pageSize: number) => {
   const totalPages = Math.ceil(total / pageSize);
-  return { page, pageSize, total, totalPages, hasMore: page < totalPages, nextPage: page < totalPages ? page + 1 : null };
-}
-function whereFor(filters: FinanceQuery) {
-  const incurredAt = tehranDateTimeRange(filters.from, filters.to);
   return {
-    ...(filters.vehicleId || filters.vin || filters.customerId ? { vehicle: { ...(filters.vehicleId ? { identifier: filters.vehicleId } : {}), ...(filters.vin ? { vin: filters.vin } : {}), ...(filters.customerId ? { customerRelationships: { some: { customer: { identifier: filters.customerId }, endedAt: null } } } : {}) } } : {}),
-    ...(filters.categoryId ? { category: { name: { contains: filters.categoryId, mode: "insensitive" as const } } } : {}), ...(filters.currency ? { currency: filters.currency } : {}),
-    ...((filters.from || filters.to) ? { incurredAt } : {}),
+    page,
+    pageSize,
+    total,
+    totalPages,
+    hasMore: page < totalPages,
+    nextPage: page < totalPages ? page + 1 : null,
   };
+};
+
+function whereFor(filters: FinanceQuery, alias = "c", values: unknown[] = []) {
+  const clauses: string[] = [];
+  if (filters.vehicleId) {
+    values.push(filters.vehicleId);
+    clauses.push(`v.identifier=$${values.length}`);
+  }
+  if (filters.vin) {
+    values.push(filters.vin);
+    clauses.push(`v.vin=$${values.length}`);
+  }
+  if (filters.customerId) {
+    values.push(filters.customerId);
+    clauses.push(
+      `EXISTS (SELECT 1 FROM vehicle_customer_relationships r JOIN customers cu ON cu.id=r.customer_id WHERE r.vehicle_id=${alias}.vehicle_id AND r.ended_at IS NULL AND cu.identifier=$${values.length})`,
+    );
+  }
+  if (filters.categoryId) {
+    values.push(`%${filters.categoryId}%`);
+    clauses.push(`cat.name ILIKE $${values.length}`);
+  }
+  if (filters.currency) {
+    values.push(filters.currency);
+    clauses.push(`${alias}.currency=$${values.length}`);
+  }
+  if (filters.from) {
+    values.push(filters.from);
+    clauses.push(`${alias}.incurred_at >= $${values.length}::date`);
+  }
+  if (filters.to) {
+    values.push(filters.to);
+    clauses.push(`${alias}.incurred_at <= $${values.length}::date`);
+  }
+  return clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
 }
-function costStatus(amount: Prisma.Decimal, paid: Prisma.Decimal) {
-  return paid.isZero() ? "UNPAID" : paid.equals(amount) ? "PAID" : "PARTIALLY_PAID";
-}
+
+const costCte = (filter: string) => `WITH filtered AS (
+  SELECT c.id,c.vehicle_id AS "vehicleId",c.category_id AS "categoryId",c.description,c.amount::text AS amount,
+    c.currency,c.incurred_at AS "incurredAt",v.vin,v.manufacturer,v.model,cat.name AS "category",
+    COALESCE(sum(p.amount),0)::text AS "paidAmount"
+  FROM vehicle_costs c JOIN vehicles v ON v.id=c.vehicle_id JOIN cost_categories cat ON cat.id=c.category_id
+  LEFT JOIN cost_payments p ON p.vehicle_cost_id=c.id ${filter}
+  GROUP BY c.id,v.id,cat.id
+), eligible AS (
+  SELECT *, CASE WHEN "paidAmount"::numeric=0 THEN 'UNPAID' WHEN "paidAmount"::numeric=amount::numeric THEN 'PAID' ELSE 'PARTIALLY_PAID' END AS "paymentStatus" FROM filtered
+)`;
 
 export const financeService = {
   async exportRows(filters: FinanceQuery, limit = 5000) {
-    const rows: Array<Record<string, unknown>> = []; let cursor: { id: string } | undefined;
-    while (rows.length <= limit) {
-      const batch = await prisma.vehicleCost.findMany({ where: whereFor(filters), select: { id: true, vehicleId: true, categoryId: true, description: true, amount: true, currency: true, incurredAt: true, vehicle: { select: { vin: true } }, category: { select: { name: true } }, payments: { select: { amount: true } } }, orderBy: [{ incurredAt: "desc" }, { id: "asc" }], take: 100, ...(cursor ? { cursor, skip: 1 } : {}) });
-      if (!batch.length) break;
-      for (const cost of batch) {
-        const paid = cost.payments.reduce((sum, payment) => sum.plus(payment.amount), zero()); const status = costStatus(cost.amount, paid);
-        if (filters.status && filters.status !== status) continue;
-        rows.push({ ...cost, amount: cost.amount.toString(), paidAmount: paid.toString(), outstandingAmount: cost.amount.minus(paid).toString(), paymentStatus: status });
-        if (rows.length > limit) return rows;
-      }
-      if (batch.length < 100) break; cursor = { id: batch.at(-1)!.id };
-    }
-    return rows;
+    const values: unknown[] = [];
+    const where = whereFor(filters, "c", values);
+    const rows = await query<FinanceRow>(
+      `${costCte(where)} SELECT * FROM eligible ${filters.status ? `WHERE "paymentStatus"=$${values.push(filters.status)}` : ""} ORDER BY "incurredAt" DESC,id ASC LIMIT ${Math.max(0, limit + 1)}`,
+      values,
+    );
+    return rows.rows.map((row) => ({
+      ...row,
+      amount: fmt(row.amount),
+      paidAmount: fmt(row.paidAmount),
+      outstandingAmount: subtract(row.amount, row.paidAmount),
+      paymentStatus: row.paymentStatus,
+    }));
   },
   async matchingCostIds(filters: FinanceQuery) {
     if (!filters.status) return undefined;
-    const ids: string[] = []; let cursor: { id: string } | undefined;
-    while (true) {
-      const batch = await prisma.vehicleCost.findMany({ where: whereFor(filters), select: { id: true, amount: true, payments: { select: { amount: true } } }, orderBy: [{ incurredAt: "desc" }, { id: "asc" }], take: 100, ...(cursor ? { cursor, skip: 1 } : {}) });
-      for (const item of batch) if (costStatus(item.amount, item.payments.reduce((sum, payment) => sum.plus(payment.amount), zero())) === filters.status) ids.push(item.id);
-      if (batch.length < 100) break; cursor = { id: batch.at(-1)!.id };
-    }
-    return ids;
+    const values: unknown[] = [];
+    const where = whereFor({ ...filters, from: undefined, to: undefined }, "c", values);
+    values.push(filters.status);
+    const rows = await query<{ id: string }>(
+      `${costCte(where)} SELECT id FROM eligible WHERE "paymentStatus"=$${values.length}`,
+      values,
+    );
+    return rows.rows.map((row) => row.id);
   },
   async list(filters: FinanceQuery) {
-    const where = whereFor(filters);
-    const totalsRows = filters.status ? [] : await prisma.vehicleCost.groupBy({ by: ["currency"], where, _sum: { amount: true } });
-    const totals = new Map<string, { costs: Prisma.Decimal; payments: Prisma.Decimal }>();
-    for (const row of totalsRows) totals.set(row.currency, { costs: row._sum.amount ?? zero(), payments: zero() });
-    const displayCosts: Array<Record<string, unknown>> = [];
-    let matchingCount = 0; let cursor: { id: string } | undefined;
-    while (true) {
-      const costs = await prisma.vehicleCost.findMany({ where, select: { id: true, vehicleId: true, categoryId: true, description: true, amount: true, currency: true, incurredAt: true, vehicle: { select: { vin: true, manufacturer: true, model: true } }, category: { select: { name: true } }, payments: { select: { amount: true } } }, orderBy: [{ incurredAt: "desc" }, { id: "asc" }], take: 100, ...(cursor ? { cursor, skip: 1 } : {}) });
-      if (!costs.length) break;
-      for (const cost of costs) {
-      const paid = cost.payments.reduce((sum, payment) => sum.plus(payment.amount), zero());
-      const status = costStatus(cost.amount, paid);
-      if (filters.status && filters.status !== status) continue;
-      const entry = totals.get(cost.currency) ?? { costs: zero(), payments: zero() }; if (filters.status) entry.costs = entry.costs.plus(cost.amount); entry.payments = entry.payments.plus(paid); totals.set(cost.currency, entry);
-      if (matchingCount >= (filters.page - 1) * filters.pageSize && displayCosts.length < filters.pageSize) displayCosts.push({ ...cost, amount: cost.amount.toString(), paidAmount: paid.toString(), outstandingAmount: cost.amount.minus(paid).toString(), paymentStatus: status });
-      matchingCount++;
-      }
-      cursor = { id: costs.at(-1)!.id };
-      if (costs.length < 100) break;
-    }
-    const total = matchingCount;
-    return { generatedAt: new Date().toISOString(), dateField: "VehicleCost.incurredAt", summaryDateField: "Costs: VehicleCost.incurredAt; payment transactions: CostPayment.paidAt", totals: [...totals].map(([currency, value]) => ({ currency, costs: value.costs.toString(), payments: value.payments.toString(), outstanding: value.costs.minus(value.payments).toString() })), items: displayCosts, pagination: pageInfo(total, filters.page, filters.pageSize) };
+    const values: unknown[] = [];
+    const where = whereFor(filters, "c", values);
+    const statusClause = filters.status
+      ? `WHERE "paymentStatus"=$${values.push(filters.status)}`
+      : "";
+    const totalResult = await query<{ total: string }>(
+      `${costCte(where)} SELECT count(*)::text AS total FROM eligible ${statusClause}`,
+      values,
+    );
+    const total = Number(totalResult.rows[0]?.total ?? 0);
+    const totalsValues = values.slice(0, values.length - (filters.status ? 1 : 0));
+    const totalsStatus = filters.status
+      ? `WHERE "paymentStatus"=$${totalsValues.push(filters.status)}`
+      : "";
+    const totalsResult = await query<{
+      currency: string;
+      costs: string;
+      payments: string;
+      outstanding: string;
+    }>(
+      `${costCte(where)} SELECT currency,sum(amount::numeric)::text AS costs,sum("paidAmount"::numeric)::text AS payments,sum(amount::numeric-"paidAmount"::numeric)::text AS outstanding FROM eligible ${totalsStatus} GROUP BY currency ORDER BY currency`,
+      totalsValues,
+    );
+    const itemValues = values.slice(0, values.length - (filters.status ? 1 : 0));
+    const itemStatus = filters.status
+      ? `WHERE "paymentStatus"=$${itemValues.push(filters.status)}`
+      : "";
+    itemValues.push(filters.pageSize, (filters.page - 1) * filters.pageSize);
+    const items = await query<FinanceRow>(
+      `${costCte(where)} SELECT * FROM eligible ${itemStatus} ORDER BY "incurredAt" DESC,id ASC LIMIT $${itemValues.length - 1} OFFSET $${itemValues.length}`,
+      itemValues,
+    );
+    return {
+      generatedAt: new Date().toISOString(),
+      dateField: "VehicleCost.incurredAt",
+      summaryDateField: "Costs: VehicleCost.incurredAt; payment transactions: CostPayment.paidAt",
+      totals: totalsResult.rows.map((r) => ({
+        currency: r.currency,
+        costs: fmt(r.costs),
+        payments: fmt(r.payments),
+        outstanding: fmt(r.outstanding),
+      })),
+      items: items.rows.map((r) => ({
+        ...r,
+        amount: fmt(r.amount),
+        paidAmount: fmt(r.paidAmount),
+        outstandingAmount: subtract(r.amount, r.paidAmount),
+        paymentStatus: r.paymentStatus,
+      })),
+      pagination: pageInfo(total, filters.page, filters.pageSize),
+    };
   },
   async payments(filters: FinanceQuery) {
-    const ids = await this.matchingCostIds({ ...filters, from: undefined, to: undefined });
-  const paymentWhere = { cost: { ...whereFor({ ...filters, from: undefined, to: undefined }), ...(ids ? { id: { in: ids } } : {}) }, ...(filters.from || filters.to ? { paidAt: tehranDateTimeRange(filters.from, filters.to) } : {}) };
-    const grouped = await prisma.costPayment.groupBy({ by: ["vehicleCostId"], where: paymentWhere, _sum: { amount: true } });
-    const currencies = new Map<string, Prisma.Decimal>();
-    if (grouped.length) {
-      const rows = await prisma.vehicleCost.findMany({ where: { id: { in: grouped.map(row => row.vehicleCostId) } }, select: { id: true, currency: true } });
-      const currenciesById = new Map(rows.map(row => [row.id, row.currency]));
-      for (const payment of grouped) add(currencies, currenciesById.get(payment.vehicleCostId) ?? "", payment._sum.amount ?? zero());
+    const values: unknown[] = [];
+    const where = whereFor({ ...filters, from: undefined, to: undefined }, "c", values);
+    const dateFilters: string[] = [];
+    if (filters.from) {
+      values.push(filters.from);
+      dateFilters.push(`p.paid_at >= $${values.length}::date`);
     }
-    return [...currencies].map(([currency, amount]) => ({ currency, total: amount.toString() }));
+    if (filters.to) {
+      values.push(filters.to);
+      dateFilters.push(`p.paid_at <= $${values.length}::date`);
+    }
+    const statusFilter = filters.status
+      ? `(CASE WHEN COALESCE((SELECT sum(px.amount) FROM cost_payments px WHERE px.vehicle_cost_id=c.id),0)=0 THEN 'UNPAID' WHEN COALESCE((SELECT sum(px.amount) FROM cost_payments px WHERE px.vehicle_cost_id=c.id),0)=c.amount THEN 'PAID' ELSE 'PARTIALLY_PAID' END)=$${values.push(filters.status)}`
+      : "";
+    const paymentWhere = [where.replace(/^WHERE\s*/, ""), ...dateFilters, statusFilter]
+      .filter(Boolean)
+      .join(" AND ");
+    const rows = await query<{ currency: string; total: string }>(
+      `SELECT c.currency,sum(p.amount)::text AS total FROM vehicle_costs c JOIN vehicles v ON v.id=c.vehicle_id JOIN cost_categories cat ON cat.id=c.category_id JOIN cost_payments p ON p.vehicle_cost_id=c.id ${paymentWhere ? `WHERE ${paymentWhere}` : ""} GROUP BY c.id,c.currency,c.amount ORDER BY c.currency`,
+      values,
+    );
+    const totals = new Map<string, bigint>();
+    for (const row of rows.rows)
+      totals.set(row.currency, (totals.get(row.currency) ?? BigInt(0)) + decimal4(row.total));
+    return [...totals].map(([currency, total]) => ({ currency, total: fmt(decimal4Text(total)) }));
   },
   async categories(filters: FinanceQuery) {
-    const ids = await this.matchingCostIds(filters);
-    const rows = await prisma.vehicleCost.groupBy({ by: ["categoryId", "currency"], where: { ...whereFor(filters), ...(ids ? { id: { in: ids } } : {}) }, _sum: { amount: true }, _count: { _all: true } });
-    const names = await prisma.costCategory.findMany({ where: { id: { in: [...new Set(rows.map(row => row.categoryId))] } }, select: { id: true, name: true } });
-    const labels = new Map(names.map(item => [item.id, item.name]));
-    return rows.map(row => ({ categoryId: row.categoryId, category: labels.get(row.categoryId) ?? "", currency: row.currency, total: (row._sum.amount ?? zero()).toString(), costCount: row._count._all }));
+    const values: unknown[] = [];
+    const where = whereFor(filters, "c", values);
+    const status = filters.status ? `WHERE "paymentStatus"=$${values.push(filters.status)}` : "";
+    const rows = await query(
+      `${costCte(where)} SELECT "categoryId",category,currency,sum(amount::numeric)::text AS total,count(*)::int AS "costCount" FROM eligible ${status} GROUP BY "categoryId",category,currency ORDER BY category,currency`,
+      values,
+    );
+    return rows.rows.map((row) => ({ ...row, total: fmt(row.total) }));
   },
   async vehicles(filters: FinanceQuery) {
-    const ids = await this.matchingCostIds(filters);
-    const where = { ...whereFor(filters), ...(ids ? { id: { in: ids } } : {}) };
-    const grouped = new Map<string, { vehicleId: string; vehicle: { vin: string; manufacturer: string | null; model: string | null }; currency: string; costs: Prisma.Decimal; payments: Prisma.Decimal; count: number }>();
-    let cursor: { id: string } | undefined;
-    while (true) {
-      const costs = await prisma.vehicleCost.findMany({ where, select: { id: true, vehicleId: true, currency: true, amount: true, payments: { select: { amount: true } }, vehicle: { select: { vin: true, manufacturer: true, model: true } } }, orderBy: [{ id: "asc" }], take: 100, ...(cursor ? { cursor, skip: 1 } : {}) });
-      if (!costs.length) break;
-      for (const item of costs) {
-      const key = `${item.vehicleId}:${item.currency}`;
-      const row = grouped.get(key) ?? { vehicleId: item.vehicleId, vehicle: item.vehicle, currency: item.currency, costs: zero(), payments: zero(), count: 0 };
-      row.costs = row.costs.plus(item.amount); row.payments = row.payments.plus(item.payments.reduce((sum, payment) => sum.plus(payment.amount), zero())); row.count++; grouped.set(key, row);
-      }
-      if (costs.length < 100) break; cursor = { id: costs.at(-1)!.id };
-    }
-    const all = [...grouped.values()]; const total = all.length;
-    return { items: all.slice((filters.page - 1) * filters.pageSize, filters.page * filters.pageSize).map(row => ({ ...row, costs: row.costs.toString(), payments: row.payments.toString(), outstanding: row.costs.minus(row.payments).toString() })), pagination: pageInfo(total, filters.page, filters.pageSize) };
+    const values: unknown[] = [];
+    const where = whereFor(filters, "c", values);
+    const status = filters.status ? `WHERE "paymentStatus"=$${values.push(filters.status)}` : "";
+    const rows = await query(
+      `${costCte(where)} SELECT "vehicleId",jsonb_build_object('vin',vin,'manufacturer',manufacturer,'model',model) AS vehicle,currency,sum(amount::numeric)::text AS costs,sum("paidAmount"::numeric)::text AS payments,count(*)::int AS count FROM eligible ${status} GROUP BY "vehicleId",vehicle,currency ORDER BY "vehicleId",currency`,
+      values,
+    );
+    const all = rows.rows.map((row) => ({
+      ...row,
+      costs: fmt(row.costs),
+      payments: fmt(row.payments),
+      outstanding: subtract(row.costs, row.payments),
+    }));
+    return {
+      items: all.slice((filters.page - 1) * filters.pageSize, filters.page * filters.pageSize),
+      pagination: pageInfo(all.length, filters.page, filters.pageSize),
+    };
   },
 };

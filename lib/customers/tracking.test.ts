@@ -1,28 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { findUnique } = vi.hoisted(() => ({ findUnique: vi.fn() }));
-vi.mock("@/lib/prisma", () => ({ prisma: { customer: { findUnique } } }));
+const { query } = vi.hoisted(() => ({ query: vi.fn() }));
+vi.mock("@/lib/db", () => ({ query }));
 import { getCustomerTracking } from "./tracking";
 
 describe("public customer tracking data", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("scopes by permanent token and queries all open cases without payment or status exclusions", async () => {
-    findUnique.mockResolvedValue({ displayName: "Customer", relationships: [] });
-    await getCustomerTracking("private-token");
-    const query = findUnique.mock.calls[0][0];
-    expect(query.where).toEqual({ trackingToken: "private-token" });
-    expect(query.select.relationships.where).toEqual({ endedAt: null });
-    expect(query.select.relationships.select.vehicle.select.shipmentCases).toMatchObject({
-      where: { lifecycle: "OPEN" },
-      take: 1,
-      select: { parkingHistory: { orderBy: { occurredAt: "desc" }, take: 1 } },
-    });
-    expect(JSON.stringify(query)).not.toMatch(/cost|payment|notes|phone|nationalId/i);
+  it("uses the permanent token and returns only public tracking fields", async () => {
+    query.mockResolvedValue({ rows: [{ displayName: "Customer", relationships: [] }] });
+    await expect(getCustomerTracking("permanent-token")).resolves.toEqual({ displayName: "Customer", relationships: [] });
+    expect(query.mock.calls[0][0]).toContain("c.tracking_token = $1");
+    expect(query.mock.calls[0][1]).toEqual(["permanent-token"]);
+    expect(query.mock.calls[0][0]).not.toMatch(/phone|national_id|costs|payments|notes/i);
   });
 
-  it("returns an empty case list for a valid customer token instead of invalidating the link", async () => {
-    findUnique.mockResolvedValue({ displayName: "Customer", relationships: [{ vehicle: { shipmentCases: [] } }] });
-    await expect(getCustomerTracking("still-valid-token")).resolves.toMatchObject({ relationships: [{ vehicle: { shipmentCases: [] } }] });
+  it("preserves valid permanent links with no active relationships", async () => {
+    query.mockResolvedValue({ rows: [{ displayName: "Customer", relationships: [] }] });
+    await expect(getCustomerTracking("still-valid-token")).resolves.toMatchObject({ relationships: [] });
   });
 });

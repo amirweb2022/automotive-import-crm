@@ -18,7 +18,7 @@ Primary source: `docs/PRD.md`; domain boundaries follow accepted decisions in [A
 
 - Operational status belongs to ShipmentCase, not Vehicle. ShipmentCase lifecycle state is separately `Open` or `Closed`.
 - Operational status describes process progress. Last-reported physical location, destination, parking location, and ETA are separate data.
-- Location corrections and ETA changes do not independently change operational status or trigger status SMS.
+- Location corrections and ETA changes do not independently change operational status. Customer tracking pages show only the latest approved status and parking information.
 - Destination is configurable, initially including Jolfa, Amirabad, Bandar Anzali, Khorramshahr, Kish and Qeshm. Parking location is free text.
 - A carrier trip has many vehicles/cases with one common destination; mixed destinations are invalid.
 - Kish/Qeshm may need road and/or additional sea legs; model legs flexibly.
@@ -34,14 +34,11 @@ Primary source: `docs/PRD.md`; domain boundaries follow accepted decisions in [A
 - Case lifecycle state `Closed` is not an operational status.
 - **OPEN DECISION:** exact procedure/actor for recording clearance responsibility.
 
-## SMS notifications
+## Customer tracking
 
-- Generate an SMS only for an approved customer-notifiable operational status transition on a ShipmentCase.
-- Recipient is the active ShipmentCase's designated service customer, if a valid recipient exists. Do not send historical status notifications retroactively to a newly assigned service customer.
-- Metadata updates, non-status edits, location corrections, and ETA changes do not independently trigger status SMS.
-- Log missing recipient, provider failures and retries; expose delivery status and apply idempotency/duplicate prevention.
-- Avoid sensitive customer/driver details; only approved shipment information may be exposed. User-facing SMS is Persian.
-- **OPEN DECISION:** approved customer-notifiable status transitions, service-customer designation/validity rules, SMS provider, callback semantics, message costs, approved Persian templates, retry schedule/limits, and handling of canceled/corrected events.
+- Permanent customer tracking links are public, read-only, and token-scoped.
+- Tracking shows only approved fields for currently open shipment cases and never exposes staff navigation or administrative data.
+- SMS delivery, templates, retries, and provider integrations are outside the application scope.
 
 ## Costs, audit and access
 

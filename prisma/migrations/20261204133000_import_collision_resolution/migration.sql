@@ -1,1 +1,0 @@
-ALTER TYPE "VehicleImportClassification" ADD VALUE IF NOT EXISTS 'SUFFIX_COLLISION';

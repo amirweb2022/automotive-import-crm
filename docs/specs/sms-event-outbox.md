@@ -1,4 +1,6 @@
-# SMS Event Outbox Specification
+# Archived: SMS Event Outbox Specification
+
+Superseded by the owner direction dated 5 December 2026. SMS is no longer part of the application; SMS APIs, UI, service code, and tests have been removed. This file is retained as a historical design record only. Do not implement or migrate this functionality. Customer notifications are provided through the permanent tracking links described in [tracking-links.md](tracking-links.md).
 
 Scope: PRD FR-09 and P5-04 through P5-08. No GitHub Issue identifier was supplied. Coverage is in `lib/sms/validation.test.ts`, `lib/transport/sms-policy.test.ts`, `app/api/sms/templates/route.test.ts`, and `e2e/sms-history.spec.ts`.
 

@@ -1,67 +1,55 @@
 import { createHash } from "node:crypto";
-import { Prisma } from "@/generated/prisma/client";
-import { prisma } from "@/lib/prisma";
+import { newId, query, withTransaction } from "@/lib/db";
+import { decimal4, decimal4Text } from "@/lib/decimal4";
 import { nextTransportIdentifier } from "@/lib/transport/identifiers";
 import type { z } from "zod";
 import type { costInput } from "./validation";
 
 export class CostError extends Error { constructor(public code: string, message: string, public status = 409) { super(message); } }
-const paid = (payments: { amount: Prisma.Decimal }[]) => payments.reduce((sum, p) => sum.plus(p.amount), new Prisma.Decimal(0));
-const paymentPayloadHash = (amount: Prisma.Decimal, paidAt: Date, reference: string | null, notes: string | null) => createHash("sha256").update(JSON.stringify({ amount: amount.toFixed(4), paidAt: paidAt.toISOString(), reference, notes })).digest("hex");
-type CostCreateInput = z.infer<typeof costInput>;
-export const costService = {
-  async list(vehicleId: string) {
-    const vehicle = await prisma.vehicle.findUnique({ where: { id: vehicleId }, select: { id: true, vin: true } });
-    if (!vehicle) throw new CostError("VEHICLE_NOT_FOUND", "Vehicle not found", 404);
-    const costs = await prisma.vehicleCost.findMany({ where: { vehicleId }, include: { category: true, createdBy: { select: { fullName: true } }, payments: { include: { createdBy: { select: { fullName: true } } }, orderBy: { paidAt: "asc" } }, history: { include: { actor: { select: { fullName: true } } }, orderBy: { occurredAt: "asc" } } }, orderBy: { incurredAt: "desc" } });
-    const totals = new Map<string, { total: Prisma.Decimal; paid: Prisma.Decimal }>();
-    const items = costs.map(c => { const sum = paid(c.payments); const entry = totals.get(c.currency) ?? { total: new Prisma.Decimal(0), paid: new Prisma.Decimal(0) }; entry.total = entry.total.plus(c.amount); entry.paid = entry.paid.plus(sum); totals.set(c.currency, entry); return { ...c, amount: c.amount.toString(), paidAmount: sum.toString(), outstandingAmount: c.amount.minus(sum).toString(), paymentStatus: sum.isZero() ? "UNPAID" : sum.equals(c.amount) ? "PAID" : "PARTIALLY_PAID", payments: c.payments.map(p => ({ ...p, amount: p.amount.toString() })) }; });
-    return { vehicle, costs: items, totals: [...totals].map(([currency, v]) => ({ currency, total: v.total.toString(), paid: v.paid.toString(), outstanding: v.total.minus(v.paid).toString() })) };
-  },
-  create(vehicleId: string, data: CostCreateInput, actorId: string) {
-    return prisma.$transaction(async tx => {
-      await tx.$queryRaw`SELECT "id" FROM "vehicles" WHERE "id" = ${vehicleId} FOR UPDATE`;
-      if (!await tx.vehicle.findUnique({ where: { id: vehicleId } })) throw new CostError("VEHICLE_NOT_FOUND", "Vehicle not found", 404);
-      const amount = new Prisma.Decimal(data.amount);
-      const payment = data.initialPayment;
-      const normalizedReference = payment?.reference?.trim() || null;
-      const normalizedNotes = payment?.notes?.trim() || null;
-      const creationPayloadHash = data.creationIdempotencyKey ? createHash("sha256").update(JSON.stringify({
-        categoryId: data.categoryId, description: data.description, amount: amount.toFixed(4), currency: data.currency,
-        incurredAt: data.incurredAt.toISOString().slice(0, 10), notes: data.notes ?? null,
-        initialPayment: payment ? { amount: payment.amount, paidAt: payment.paidAt.toISOString().slice(0, 10), reference: normalizedReference, notes: normalizedNotes, idempotencyKey: payment.idempotencyKey } : null,
-      })).digest("hex") : null;
+const paymentPayloadHash=(amount:string,paidAt:Date,reference:string|null,notes:string|null)=>createHash("sha256").update(JSON.stringify({amount:decimal4Text(decimal4(amount)),paidAt:paidAt.toISOString().slice(0,10),reference,notes})).digest("hex");
+type CostCreateInput=z.infer<typeof costInput>;
+type PaymentRow={id:string;vehicleCostId:string;amount:string;paidAt:Date;reference:string|null;notes:string|null;idempotencyKey:string;payloadHash:string;createdById:string;createdAt:Date;createdBy?:{fullName:string}};
+type CostRow={id:string;identifier:string;vehicleId:string;categoryId:string;description:string;amount:string;currency:string;incurredAt:Date|string;notes:string|null;creationIdempotencyKey:string|null;creationPayloadHash:string|null;createdById:string;createdAt:Date;updatedAt:Date};
+const costColumns=`id,identifier,vehicle_id AS "vehicleId",category_id AS "categoryId",description,amount::text AS amount,currency,incurred_at AS "incurredAt",notes,creation_idempotency_key AS "creationIdempotencyKey",creation_payload_hash AS "creationPayloadHash",created_by_id AS "createdById",created_at AS "createdAt",updated_at AS "updatedAt"`;
+const paymentColumns=`id,vehicle_cost_id AS "vehicleCostId",amount::text AS amount,paid_at AS "paidAt",reference,notes,idempotency_key AS "idempotencyKey",payload_hash AS "payloadHash",created_by_id AS "createdById",created_at AS "createdAt"`;
 
-      if (data.creationIdempotencyKey) {
-        const prior = await tx.vehicleCost.findUnique({ where: { creationIdempotencyKey: data.creationIdempotencyKey }, include: { payments: true } });
-        if (prior) {
-          if (prior.vehicleId !== vehicleId || prior.creationPayloadHash !== creationPayloadHash) throw new CostError("IDEMPOTENCY_CONFLICT", "Cost creation key was already used with different data", 409);
-          return { cost: prior, replayed: true };
-        }
-      }
-
-      const category = await tx.costCategory.findUnique({ where: { id: data.categoryId } });
-      if (!category?.isActive) throw new CostError("CATEGORY_INACTIVE", "Active category required", 400);
-      if (payment && new Prisma.Decimal(payment.amount).greaterThan(amount)) throw new CostError("OVERPAYMENT", "Initial payment exceeds cost amount", 400);
-      const costData = { ...data };
-      delete costData.initialPayment;
-      delete costData.creationIdempotencyKey;
-      const creationIdempotencyKey = data.creationIdempotencyKey;
-      const cost = await tx.vehicleCost.create({ data: { ...costData, identifier: await nextTransportIdentifier(tx, "cost"), amount, vehicleId, createdById: actorId, ...(creationIdempotencyKey ? { creationIdempotencyKey, creationPayloadHash } : {}) } });
-      await tx.costHistory.create({ data: { vehicleCostId: cost.id, actorId, action: "CREATED", reason: "Cost recorded", after: { ...costData, amount: data.amount } } });
-      if (payment) {
-        const paymentAmount = new Prisma.Decimal(payment.amount);
-        const paidAt = payment.paidAt;
-        const paymentHash = paymentPayloadHash(paymentAmount, paidAt, normalizedReference, normalizedNotes);
-        await tx.costPayment.create({ data: { vehicleCostId: cost.id, amount: paymentAmount, paidAt, reference: normalizedReference, notes: normalizedNotes, idempotencyKey: payment.idempotencyKey, payloadHash: paymentHash, createdById: actorId } });
-      }
-      return { cost, replayed: false };
-    });
-  },
-  update(id: string, data: { categoryId: string; description: string; amount: string; currency: string; incurredAt: Date; notes?: string | null; reason: string }, actorId: string) {
-    return prisma.$transaction(async tx => { await tx.$queryRaw`SELECT "id" FROM "vehicle_costs" WHERE "id" = ${id} FOR UPDATE`; const before = await tx.vehicleCost.findUnique({ where: { id }, include: { payments: true } }); if (!before) throw new CostError("NOT_FOUND", "Cost not found", 404); const totalPaid = paid(before.payments); const newAmount = new Prisma.Decimal(data.amount); if (newAmount.lessThan(totalPaid)) throw new CostError("BELOW_PAID", "Cost cannot be less than payments", 400); const category = await tx.costCategory.findUnique({ where: { id: data.categoryId } }); if (!category || (!category.isActive && category.id !== before.categoryId)) throw new CostError("CATEGORY_INACTIVE", "Active category required", 400); const { reason, ...fields } = data; const updated = await tx.vehicleCost.update({ where: { id }, data: { ...fields, amount: newAmount } }); await tx.costHistory.create({ data: { vehicleCostId: id, actorId, action: "UPDATED", reason, before: { ...before, amount: before.amount.toString() }, after: { ...fields, amount: newAmount.toString() } } }); return updated; });
-  },
-  payment(id: string, data: { amount: string; paidAt: Date; reference?: string | null; notes?: string | null; idempotencyKey: string }, actorId: string) {
-    return prisma.$transaction(async tx => { await tx.$queryRaw`SELECT "id" FROM "vehicle_costs" WHERE "id" = ${id} FOR UPDATE`; const cost = await tx.vehicleCost.findUnique({ where: { id }, include: { payments: true } }); if (!cost) throw new CostError("NOT_FOUND", "Cost not found", 404); const amount = new Prisma.Decimal(data.amount); const paidAt = new Date(data.paidAt); const reference = data.reference?.trim() || null; const notes = data.notes?.trim() || null; const payloadHash = paymentPayloadHash(amount, paidAt, reference, notes); const prior = await tx.costPayment.findUnique({ where: { vehicleCostId_idempotencyKey: { vehicleCostId: id, idempotencyKey: data.idempotencyKey } } }); if (prior) { const sameCanonicalData = prior.amount.equals(amount) && prior.paidAt.toISOString().slice(0, 10) === paidAt.toISOString().slice(0, 10) && prior.reference === reference && prior.notes === notes; if (prior.payloadHash !== payloadHash && !sameCanonicalData) throw new CostError("IDEMPOTENCY_CONFLICT", "Idempotency key was already used with different payment data", 409); return { payment: prior, replayed: true }; } const next = paid(cost.payments).plus(amount); if (next.greaterThan(cost.amount)) throw new CostError("OVERPAYMENT", "Payment exceeds outstanding amount", 400); const payment = await tx.costPayment.create({ data: { amount, paidAt, reference, notes, idempotencyKey: data.idempotencyKey, payloadHash, vehicleCostId: id, createdById: actorId } }); return { payment, replayed: false }; });
-  },
+export const costService={
+ async list(vehicleId:string){
+  const vehicle=(await query<{id:string;vin:string}>(`SELECT id,vin FROM vehicles WHERE id=$1`,[vehicleId])).rows[0];if(!vehicle)throw new CostError("VEHICLE_NOT_FOUND","Vehicle not found",404);
+  const costs=(await query<CostRow & {category:Record<string,unknown>;createdBy:{fullName:string}}>(`SELECT c.*,c.vehicle_id AS "vehicleId",c.category_id AS "categoryId",c.incurred_at AS "incurredAt",c.creation_idempotency_key AS "creationIdempotencyKey",c.creation_payload_hash AS "creationPayloadHash",c.created_by_id AS "createdById",c.created_at AS "createdAt",c.updated_at AS "updatedAt",c.amount::text AS amount,jsonb_build_object('id',cat.id,'name',cat.name,'isActive',cat.is_active,'sortOrder',cat.sort_order,'createdAt',cat.created_at,'updatedAt',cat.updated_at) AS category,jsonb_build_object('fullName',e.full_name) AS "createdBy" FROM vehicle_costs c JOIN cost_categories cat ON cat.id=c.category_id JOIN employees e ON e.id=c.created_by_id WHERE c.vehicle_id=$1 ORDER BY c.incurred_at DESC`,[vehicleId])).rows;
+  const ids=costs.map(c=>c.id);const payments=ids.length?(await query<PaymentRow>(`SELECT p.*,p.vehicle_cost_id AS "vehicleCostId",p.paid_at AS "paidAt",p.idempotency_key AS "idempotencyKey",p.payload_hash AS "payloadHash",p.created_by_id AS "createdById",p.created_at AS "createdAt",p.amount::text AS amount,jsonb_build_object('fullName',e.full_name) AS "createdBy" FROM cost_payments p JOIN employees e ON e.id=p.created_by_id WHERE p.vehicle_cost_id=ANY($1::text[]) ORDER BY p.paid_at ASC`,[ids])).rows:[];
+  const history=ids.length?(await query(`SELECT h.*,h.vehicle_cost_id AS "vehicleCostId",h.actor_id AS "actorId",h.occurred_at AS "occurredAt",jsonb_build_object('fullName',e.full_name) AS actor FROM cost_history h JOIN employees e ON e.id=h.actor_id WHERE h.vehicle_cost_id=ANY($1::text[]) ORDER BY h.occurred_at ASC`,[ids])).rows:[];
+  const totals=new Map<string,{total:bigint;paid:bigint}>();
+  const items=costs.map(c=>{const ps=payments.filter(p=>p.vehicleCostId===c.id);const paidAmount=ps.reduce((sum,p)=>sum+decimal4(p.amount),0n);const amount=decimal4(c.amount);const total=totals.get(c.currency)??{total:0n,paid:0n};total.total+=amount;total.paid+=paidAmount;totals.set(c.currency,total);return {...c,amount:c.amount,paidAmount:decimal4Text(paidAmount),outstandingAmount:decimal4Text(amount-paidAmount),paymentStatus:paidAmount===0n?"UNPAID":paidAmount===amount?"PAID":"PARTIALLY_PAID",payments:ps.map(p=>({...p,amount:p.amount})),history:history.filter(h=>h.vehicleCostId===c.id)};});
+  return {vehicle,costs:items,totals:[...totals].map(([currency,v])=>({currency,total:decimal4Text(v.total),paid:decimal4Text(v.paid),outstanding:decimal4Text(v.total-v.paid)}))};
+ },
+ async create(vehicleId:string,data:CostCreateInput,actorId:string){return withTransaction(async client=>{
+  const vehicle=await client.query(`SELECT id FROM vehicles WHERE id=$1 FOR UPDATE`,[vehicleId]);if(!vehicle.rowCount)throw new CostError("VEHICLE_NOT_FOUND","Vehicle not found",404);
+  const amount=decimal4(data.amount);const payment=data.initialPayment;const reference=payment?.reference?.trim()||null;const notes=payment?.notes?.trim()||null;
+  const creationPayloadHash=data.creationIdempotencyKey?createHash("sha256").update(JSON.stringify({categoryId:data.categoryId,description:data.description,amount:decimal4Text(amount),currency:data.currency,incurredAt:data.incurredAt.toISOString().slice(0,10),notes:data.notes??null,initialPayment:payment?{amount:decimal4Text(decimal4(payment.amount)),paidAt:payment.paidAt.toISOString().slice(0,10),reference,notes,idempotencyKey:payment.idempotencyKey}:null})).digest("hex"):null;
+  if(data.creationIdempotencyKey){await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`,[data.creationIdempotencyKey]);const prior=await client.query<CostRow>(`SELECT ${costColumns} FROM vehicle_costs WHERE creation_idempotency_key=$1`,[data.creationIdempotencyKey]);if(prior.rows[0]){if(prior.rows[0].vehicleId!==vehicleId||prior.rows[0].creationPayloadHash!==creationPayloadHash)throw new CostError("IDEMPOTENCY_CONFLICT","Cost creation key was already used with different data",409);return {cost:prior.rows[0],replayed:true};}}
+  const category=await client.query<{id:string}>(`SELECT id FROM cost_categories WHERE id=$1 AND is_active`,[data.categoryId]);if(!category.rowCount)throw new CostError("CATEGORY_INACTIVE","Active category required",400);
+  if(payment&&decimal4(payment.amount)>amount)throw new CostError("OVERPAYMENT","Initial payment exceeds cost amount",400);
+  const id=newId();const identifier=await nextTransportIdentifier(client,"cost");
+  const created=await client.query<CostRow>(`INSERT INTO vehicle_costs (id,identifier,vehicle_id,category_id,description,amount,currency,incurred_at,notes,creation_idempotency_key,creation_payload_hash,created_by_id,updated_at) VALUES ($1,$2,$3,$4,$5,$6::numeric,$7,$8::date,$9,$10,$11,$12,now()) RETURNING ${costColumns}`,
+    [id,identifier,vehicleId,data.categoryId,data.description,decimal4Text(amount),data.currency,data.incurredAt.toISOString().slice(0,10),data.notes??null,data.creationIdempotencyKey??null,creationPayloadHash,actorId]);
+  const cost=created.rows[0];const after={...data,amount:decimal4Text(amount)};delete (after as Partial<CostCreateInput>).initialPayment;delete (after as Partial<CostCreateInput>).creationIdempotencyKey;
+  await client.query(`INSERT INTO cost_history (id,vehicle_cost_id,actor_id,action,reason,after_data) VALUES ($1,$2,$3,'CREATED',$4,$5::jsonb)`,[newId(),id,actorId,"Cost recorded",JSON.stringify(after)]);
+  if(payment){const paymentAmount=decimal4(payment.amount);await client.query(`INSERT INTO cost_payments (id,vehicle_cost_id,amount,paid_at,reference,notes,idempotency_key,payload_hash,created_by_id) VALUES ($1,$2,$3::numeric,$4::date,$5,$6,$7,$8,$9)`,[newId(),id,decimal4Text(paymentAmount),payment.paidAt.toISOString().slice(0,10),reference,notes,payment.idempotencyKey,paymentPayloadHash(decimal4Text(paymentAmount),payment.paidAt,reference,notes),actorId]);}
+  return {cost,replayed:false};
+ });},
+ async update(id:string,data:{categoryId:string;description:string;amount:string;currency:string;incurredAt:Date;notes?:string|null;reason:string},actorId:string){return withTransaction(async client=>{
+  const before=(await client.query<CostRow>(`SELECT ${costColumns} FROM vehicle_costs WHERE id=$1 FOR UPDATE`,[id])).rows[0];if(!before)throw new CostError("NOT_FOUND","Cost not found",404);
+  const payments=await client.query<{total:string|null}>(`SELECT sum(amount)::text AS total FROM cost_payments WHERE vehicle_cost_id=$1`,[id]);const paidAmount=decimal4(payments.rows[0].total??"0");const amount=decimal4(data.amount);if(amount<paidAmount)throw new CostError("BELOW_PAID","Cost cannot be less than payments",400);
+  const category=await client.query<{id:string;isActive:boolean}>(`SELECT id,is_active AS "isActive" FROM cost_categories WHERE id=$1`,[data.categoryId]);if(!category.rows[0]||(!category.rows[0].isActive&&data.categoryId!==before.categoryId))throw new CostError("CATEGORY_INACTIVE","Active category required",400);
+  const {reason,...fields}=data;const updated=(await client.query<CostRow>(`UPDATE vehicle_costs SET category_id=$2,description=$3,amount=$4::numeric,currency=$5,incurred_at=$6::date,notes=$7,updated_at=now() WHERE id=$1 RETURNING ${costColumns}`,[id,fields.categoryId,fields.description,decimal4Text(amount),fields.currency,fields.incurredAt.toISOString().slice(0,10),fields.notes??null])).rows[0];
+  await client.query(`INSERT INTO cost_history (id,vehicle_cost_id,actor_id,action,reason,before_data,after_data) VALUES ($1,$2,$3,'UPDATED',$4,$5::jsonb,$6::jsonb)`,[newId(),id,actorId,reason,JSON.stringify({...before,amount:before.amount}),JSON.stringify({...fields,amount:decimal4Text(amount)})]);return updated;
+ });},
+ async payment(id:string,data:{amount:string;paidAt:Date;reference?:string|null;notes?:string|null;idempotencyKey:string},actorId:string){return withTransaction(async client=>{
+  const cost=(await client.query<CostRow>(`SELECT ${costColumns} FROM vehicle_costs WHERE id=$1 FOR UPDATE`,[id])).rows[0];if(!cost)throw new CostError("NOT_FOUND","Cost not found",404);
+  const amount=decimal4(data.amount);const paidAt=new Date(data.paidAt);const reference=data.reference?.trim()||null;const notes=data.notes?.trim()||null;const payloadHash=paymentPayloadHash(decimal4Text(amount),paidAt,reference,notes);
+  const prior=(await client.query<PaymentRow>(`SELECT ${paymentColumns} FROM cost_payments WHERE vehicle_cost_id=$1 AND idempotency_key=$2`,[id,data.idempotencyKey])).rows[0];if(prior){const same=decimal4(prior.amount)===amount&&new Date(prior.paidAt).toISOString().slice(0,10)===paidAt.toISOString().slice(0,10)&&prior.reference===reference&&prior.notes===notes;if(prior.payloadHash!==payloadHash&&!same)throw new CostError("IDEMPOTENCY_CONFLICT","Idempotency key was already used with different payment data",409);return {payment:prior,replayed:true};}
+  const total=await client.query<{total:string|null}>(`SELECT sum(amount)::text AS total FROM cost_payments WHERE vehicle_cost_id=$1`,[id]);if(decimal4(total.rows[0].total??"0")+amount>decimal4(cost.amount))throw new CostError("OVERPAYMENT","Payment exceeds outstanding amount",400);
+  const result=await client.query<PaymentRow>(`INSERT INTO cost_payments (id,vehicle_cost_id,amount,paid_at,reference,notes,idempotency_key,payload_hash,created_by_id) VALUES ($1,$2,$3::numeric,$4::date,$5,$6,$7,$8,$9) RETURNING ${paymentColumns}`,[newId(),id,decimal4Text(amount),paidAt.toISOString().slice(0,10),reference,notes,data.idempotencyKey,payloadHash,actorId]);return {payment:result.rows[0],replayed:false};
+ });},
 };

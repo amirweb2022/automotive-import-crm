@@ -13,7 +13,7 @@ The project owner authorized completion of the remaining implementation and veri
 - Vehicle registration through Excel import is the primary workflow; manual vehicle registration remains available as a secondary action.
 - Vessel shipments are the active sea grouping workflow. Legacy voyage pages and APIs are disabled; existing voyage records and historical references remain preserved.
 - Excel import uses the canonical 11-column Persian vehicle worksheet as a read-only preview, validates only the six-digit chassis suffix, automatically skips duplicates, selects currency explicitly, and identifies customers automatically by normalized name and phone. See [vehicle Excel import specification](specs/vehicle-excel-import.md).
-- SMS screens, navigation, and APIs are disabled. No SMS provider or delivery worker is active. Historical event records remain available to internal audit/reporting code.
+- SMS is outside the product scope and has been removed from the application. Customer updates are available through permanent tracking links.
 - Permanent customer tracking pages are public, read-only, token-scoped pages with no internal navigation; only open shipment cases and customer-approved vehicle/status/parking fields are displayed.
 - Staff status updates may select any canonical status while preserving clearance guards, case lifecycle, transport assignment integrity, and append-only status history.
 - The explicit scope in this change authorizes preparing and applying the required tracking/status migrations in the target development environment; this supersedes the earlier migration restriction above.
@@ -21,7 +21,7 @@ The project owner authorized completion of the remaining implementation and veri
 
 ## 1. Product Summary
 
-Build a browser-based, multi-user operations system for an automotive import company. Replace spreadsheets and chat-based tracking with a single operational record for each vehicle. Track purchase/receipt in Dubai, vessel voyages to Bandar Lengeh, unloading, onward carrier transport, arrival behind the customs fence, document handover, and optional company-managed clearance. Notify customers by SMS on every customer-relevant status transition; there is no customer web portal in MVP.
+Build a browser-based, multi-user operations system for an automotive import company. Replace spreadsheets and chat-based tracking with a single operational record for each vehicle. Track purchase/receipt in Dubai, vessel voyages to Bandar Lengeh, unloading, onward carrier transport, arrival behind the customs fence, document handover, and optional company-managed clearance. Give customers read-only access to approved shipment information through permanent tracking links.
 
 ## 2. Goals, Outcomes, and Scope
 
@@ -30,7 +30,7 @@ Build a browser-based, multi-user operations system for an automotive import com
 - Reliable multi-vehicle vessel and carrier operations, including reassignment and exceptions.
 - Transparent costs and payment status per vehicle without in-app payments.
 - Usable, accessible Persian RTL experience for staff with minimal training.
-- Auditable updates, reliable SMS delivery, and secure access from any authorized location.
+- Auditable updates, secure staff access, and customer tracking links that expose only approved information.
 MVP exclusions: interactive customer portal (tracking is read-only), file/document uploads, GPS/live tracking, advanced accounting, online payments, automated ETA, sophisticated analytics, external Dubai representative access.
 
 ## 3. Users and Permissions
@@ -63,8 +63,7 @@ Initially approximately six staff members; scalable up or down. All staff may vi
 - Kish and Qeshm may involve road and/or additional sea legs; model transport legs flexibly rather than hard-coding a single road leg.
 - Each vehicle can have multiple costs with independent amount, currency, payment amount, payment state, and dates. No payment processing.
 - ETA behind the fence is entered and revised manually by staff; display it as an estimate, not live tracking.
-- All operational status changes generate SMS events if a valid current customer recipient exists; do not retroactively send historical updates to a newly assigned customer.
-- Changes to non-status fields must not trigger a status SMS. Log missing recipient, provider failures, retries, and duplicate prevention.
+- Public tracking links use permanent customer tokens and show only approved fields for open shipment cases. They do not expose internal navigation or administrative data.
 - If customer arranges clearance, the company closes the case after document handover; company clearance uses only In Clearance and Cleared statuses.
 - Document handover records recipient name and date. File uploads are deferred.
 - Preserve event and ownership history. Corrections must create traceable audit entries rather than silently erasing history.
@@ -80,14 +79,14 @@ Initially approximately six staff members; scalable up or down. All staff may vi
 | FR-06 Transport legs | Drivers, carriers, plate numbers, trip manifests, one destination per carrier trip, reassignment and mixed-mode legs. |
 | FR-07 Destination and handover | Behind-fence confirmation, free-text parking, manual ETA, clearance responsibility, handover, closure. |
 | FR-08 Cost ledger | Per-vehicle line items, category, currency, amount, paid/unpaid/partial, payment reference/date, outstanding balance. |
-| FR-09 SMS | Templates per event, outbox, retries, provider adapter, delivery status, idempotency and failure visibility. |
+| FR-09 Customer tracking | Permanent token-scoped tracking links expose approved vehicle, status, and parking information for open cases. |
 | FR-10 Dashboard and reports | Status counts, destination/voyage filters, delayed vehicles, cost balances, activity, exports. |
 | FR-11 Staff and security | Login, sessions, basic admin access, audit log, secure remote access. |
 | FR-12 Operational exceptions | Parking holds, destination changes, reassignment, cancellation, correction reason and event history. |
 
 ## 7. Conceptual Data Model
 
-Suggested entities: Vehicle, ShipmentCase, Party, PartyRole, OwnershipHistory, CustomerAssignmentHistory, Vessel, Voyage, VoyageCaseAssignment, TransportLeg, CarrierTrip, CarrierTripCaseAssignment, Driver, Transporter, Destination, VehicleStatusEvent, ParkingRecord, ClearanceRecord, DocumentHandover, VehicleCost, CostPayment, SmsOutbox, SmsDeliveryAttempt, StaffUser, AuditLog, ImportBatch, ImportRow. See [shipment case relationship](specs/shipment-case-grouping.md) for the approved one-vehicle-per-case and multi-case transport behavior.
+Suggested entities: Vehicle, ShipmentCase, Party, PartyRole, OwnershipHistory, CustomerAssignmentHistory, Vessel, Voyage, VoyageCaseAssignment, TransportLeg, CarrierTrip, CarrierTripCaseAssignment, Driver, Transporter, Destination, VehicleStatusEvent, ParkingRecord, ClearanceRecord, DocumentHandover, VehicleCost, CostPayment, StaffUser, AuditLog, ImportBatch, ImportRow. See [shipment case relationship](specs/shipment-case-grouping.md) for the approved one-vehicle-per-case and multi-case transport behavior.
 
 ## 8. Nonfunctional Requirements and Security
 
@@ -96,19 +95,19 @@ Suggested entities: Vehicle, ShipmentCase, Party, PartyRole, OwnershipHistory, C
 - Secure remote access over HTTPS; hashed passwords, secure session cookies, CSRF protections where applicable, rate limits, least-privilege administrative functions.
 - Newly created or reset employee passwords must contain 4–12 characters. Existing passwords remain valid for login. Because short passwords are easier to guess, retain password hashing, login rate limiting, secure sessions, and administrator-only account management; see [application performance and authentication hardening](specs/application-performance-and-auth-hardening.md).
 - Database transactions for grouped writes; indexes on VIN, active status, destination, voyage, and timestamps.
-- Backup and restore procedures tested before launch; audit logs and monitoring for failed SMS and background jobs.
+- Backup and restore procedures tested before launch; audit logs and monitoring for failed background jobs.
 - Target scale: 50–200 vehicles/month, ~6 initial users; verify performance with representative data.
-- Avoid putting sensitive driver/customer details in SMS; only expose approved shipment information.
+- Customer tracking pages expose only approved shipment information and omit sensitive driver/customer details.
 - Define operational retention, incident response, and data access policies before production.
 ## 9. Technical Architecture (Proposed, Not Locked)
 
-Next.js (App Router), TypeScript, React, Tailwind CSS, shadcn/ui, React Hook Form + Zod, TanStack Query/Table, PostgreSQL, Prisma, ExcelJS or SheetJS, Vitest, Playwright, and an independent SMS worker backed by a durable queue (PostgreSQL outbox initially). Modular monolith; business rules in domain services, not HTTP route handlers. Deploy app, database, and worker with environment separation (development/staging/production).
+Next.js (App Router), TypeScript, React, Tailwind CSS, shadcn/ui, React Hook Form + Zod, TanStack Query/Table, PostgreSQL through `pg`, ExcelJS or SheetJS, Vitest, and Playwright. Modular monolith; business rules in domain services, not HTTP route handlers. Deploy the app and database with environment separation (development/staging/production).
 
 ## 10. UX Direction — ClearOps
 
 Design language: modern enterprise operations console. Persian RTL, Vazirmatn, restrained navy/blue accent, neutral light surfaces, generous spacing, consistent typography, semantic status colors with text labels, minimal decorative elements. Mobile-friendly but optimized for desktop operations.
 
-- Dashboard: actionable cards for awaiting unloading, awaiting carrier, overdue ETA, behind-fence arrivals, and SMS failures. Avoid vanity metrics.
+- Dashboard: actionable cards for awaiting unloading, awaiting carrier, overdue ETA, and behind-fence arrivals. Avoid vanity metrics.
 - Vehicle list: sticky filters, chassis-suffix/legacy-VIN search, saved views, visible current status, destination, ETA, owner/customer, last update, bulk actions.
 - Vehicle detail: clear summary header; next-action panel; chronological event timeline; tabs for transport, parties, costs, and audit history.
 - Forms: guided steps, explicit required fields, inline validation, sensible defaults, unsaved-change warnings, and confirmation for irreversible actions.
@@ -116,7 +115,7 @@ Design language: modern enterprise operations console. Persian RTL, Vazirmatn, r
 - Vehicle, carrier, voyage, and trip selectors search user-facing identifiers and submit database IDs internally. Voyages and carriers receive generated unique readable identifiers.
 - Sidebar navigation groups related destinations, scrolls independently, and keeps account/logout controls in a fixed footer; users can switch between expanded and compact states.
 - Bulk import: select currency and vessel -> upload -> exact read-only worksheet preview -> confirm -> persisted import receipt.
-- Bulk status update: select manifest -> preview affected vehicles and SMS recipients -> confirm once -> per-vehicle result report.
+- Bulk status update: select manifest -> preview affected vehicles -> confirm once -> per-vehicle result report.
 - Plain-language Persian labels: show what happened, current location as last reported, what is next, and who is responsible.
 - Use empty, loading, error, and success states; never use color alone to convey status.
 ## 11. TDD and Specification-Driven Development Policy
@@ -213,24 +212,22 @@ Phase exit gate: Exit: voyage manifest and unloading workflow pass multi-vehicle
 
 Phase exit gate: Exit: complete vehicle journey is usable without spreadsheets.
 
-### P5 — Costs, SMS and reporting
+### P5 — Costs, customer tracking and reporting
 
-Implementation status (22 November 2026): P5-01 through P5-03 cost ledger schema, APIs, vehicle screen, categories, and CSV export implemented; blocker fixes and automated coverage added, runtime verification pending. Phase 7 is not complete. See [vehicle cost ledger specification](specs/vehicle-cost-ledger.md). P5-04, P5-05, P5-07, and P5-08 implementation includes an explicit eight-transition customer notification allowlist, transactionally consistent outbox events, recipient/template snapshots, inactive-by-default versioned templates with explicit ADMIN activation, missing-template skip reporting, and authenticated history APIs/UI. Focused unit and isolated E2E coverage is added but not executed; migration remains unapplied and Prisma client generation/runtime verification is pending. Phase 8 is not complete. Approved Persian customer message wording remains outstanding. P5-06 provider adapter and retry worker are explicitly deferred; no SMS is sent. See [SMS event outbox specification](specs/sms-event-outbox.md). P5-09 operational reports and P5-10 ADMIN finance reporting and filtered CSV/XLSX exports are implemented in code; tests are added but not executed and runtime verification remains pending. See [financial reporting and exports runbook](runbooks/financial-reporting-exports.md).
+Implementation status (5 December 2026): customer tracking links, operational reporting, and the vehicle cost ledger are implemented. The PostgreSQL migration and application SQL have been verified against Liara. Finance read queries have live coverage; cost create/update/payment writes remain unverified because the Liara database has no cost categories and their approved seed values remain an open decision. See [vehicle cost ledger specification](specs/vehicle-cost-ledger.md), [tracking links specification](specs/tracking-links.md), and [financial reporting and exports runbook](runbooks/financial-reporting-exports.md). SMS functionality and its planned implementation are out of scope.
 
 | Issue | Small deliverable |
 | --- | --- |
 | P5-01 | Per-vehicle cost categories and schema |
 | P5-02 | Independent payment status and balance calculations |
 | P5-03 | Cost screens and exports |
-| P5-04 | Define approved SMS event templates |
-| P5-05 | Transactional SMS outbox and idempotency |
-| P5-06 | SMS provider adapter and retry worker |
-| P5-07 | No-customer and reassignment SMS rules |
-| P5-08 | SMS delivery log and failure dashboard |
+| P5-04 | Permanent customer tracking links |
+| P5-05 | Token-scoped public tracking page |
+| P5-06 | Tracking visibility and privacy rules |
 | P5-09 | Operational dashboard and filters |
 | P5-10 | ADMIN financial reporting, filtered CSV/XLSX exports, and acceptance tests |
 
-Phase exit gate: Exit: every eligible status event queues one SMS; costs and reports reconcile.
+Phase exit gate: customer tracking remains token-scoped; costs and reports reconcile.
 
 ### P6 — UX hardening, security and reliability
 
@@ -273,13 +270,13 @@ TDD: first add failing integration tests for each invariant; implement service; 
 
 ## 15. Documentation and Prompt Standards
 
-All repository documents, specifications, GitHub Issues, pull requests, commit descriptions, and AI prompts must be written in English. User-facing UI labels and customer SMS messages must be in Persian. Maintain English source keys for translations. Suggested repository documents: docs/PRD.md, docs/architecture.md, docs/domain-model.md, docs/status-machine.md, docs/ux-guidelines.md, docs/testing-strategy.md, docs/decisions/ADR-*.md, docs/runbooks/*.md, specs/<feature>/requirements.md, design.md, tasks.md.
+All repository documents, specifications, GitHub Issues, pull requests, commit descriptions, and AI prompts must be written in English. User-facing labels and customer-facing text must be in Persian. Maintain English source keys for translations. Suggested repository documents: docs/PRD.md, docs/architecture.md, docs/domain-model.md, docs/status-machine.md, docs/ux-guidelines.md, docs/testing-strategy.md, docs/decisions/ADR-*.md, docs/runbooks/*.md, specs/<feature>/requirements.md, design.md, tasks.md.
 
 Reusable AI task prompt (English): "Read docs/PRD.md and the relevant feature specification. List assumptions and affected modules. Write failing tests for the acceptance criteria first. Implement the smallest change that passes them. Run unit, integration, typecheck, lint, and relevant E2E checks when authorized. Summarize changes, tests, risks, and any open decisions. Do not expand scope without approval."
 
 ## 16. Risks, Open Decisions, and Change Control
 
-- Confirm actual SMS provider, delivery callback semantics, message costs, and approved Persian templates.
+- Confirm any future changes to customer tracking visibility rules.
 - Confirm actual payment currency/cost categories and whether partial payments are used.
 - Approved Excel workbook format and invalid-row handling are defined in [the vehicle Excel import specification](specs/vehicle-excel-import.md).
 - Confirm exact role permissions and which administrative actions require restricted access.
@@ -297,7 +294,7 @@ Reusable AI task prompt (English): "Read docs/PRD.md and the relevant feature sp
 - Confirm behind-fence arrival and parking location; record manually supplied ETA changes.
 - Close a customer-clearance case after handover; complete company clearance before closure.
 - Record multiple costs per vehicle and separate paid/partially-paid/unpaid states.
-- Generate one eligible SMS event per status change, prevent duplicates, log missing recipient, and retry provider failures.
+- Keep customer tracking links permanent, token-scoped, and limited to approved open-case fields.
 - Verify staff permissions, audit history, secure sessions, backup restore, and complete journey E2E.
 ## 18. Execution Agreement
 

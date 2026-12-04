@@ -1,65 +1,41 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const { prisma, tx } = vi.hoisted(() => {
-  const tx = {
-    $queryRaw: vi.fn(),
-    vehicle: { findUnique: vi.fn() },
-    costCategory: { findUnique: vi.fn() },
-    vehicleCost: { findUnique: vi.fn(), create: vi.fn() },
-    costHistory: { create: vi.fn() },
-    costPayment: { create: vi.fn() },
-  };
-  return { tx, prisma: { $transaction: vi.fn() } };
-});
-
-vi.mock("@/lib/prisma", () => ({ prisma }));
-
-import { Prisma } from "@/generated/prisma/client";
+const { withTransaction } = vi.hoisted(() => ({ withTransaction: vi.fn() }));
+vi.mock("@/lib/db", () => ({ newId: () => "test-id", query: vi.fn(), withTransaction }));
 import { costService } from "./service";
-
-const input = {
-  categoryId: "category-1", description: "Port fees", amount: "100.00", currency: "USD",
-  incurredAt: new Date("2026-12-01T00:00:00.000Z"), notes: null, creationIdempotencyKey: "cost-create-operation-1",
-  initialPayment: { amount: "25.00", paidAt: new Date("2026-12-01T00:00:00.000Z"), reference: null, notes: null, idempotencyKey: "first-payment-operation-1" },
-};
-
+const input = { categoryId: "category-1", description: "Port fees", amount: "100.0000", currency: "USD", incurredAt: new Date("2026-12-01T00:00:00.000Z"), notes: null, creationIdempotencyKey: "cost-create-operation-1", initialPayment: { amount: "25.0000", paidAt: new Date("2026-12-01T00:00:00.000Z"), reference: null, notes: null, idempotencyKey: "first-payment-operation-1" } };
+const client = { query: vi.fn() };
+const costRow = { id: "cost-1", identifier: "CST-000001", vehicleId: "vehicle-1", categoryId: "category-1", description: "Port fees", amount: "100.0000", currency: "USD", incurredAt: new Date("2026-12-01T00:00:00.000Z"), notes: null, creationIdempotencyKey: input.creationIdempotencyKey, creationPayloadHash: "hash", createdById: "employee-1", createdAt: new Date(), updatedAt: new Date() };
+function setup(prior: unknown = null) {
+  client.query.mockReset().mockImplementation(async (sql: string, params: unknown[] = []) => {
+    if (sql.includes("FROM vehicles")) return { rowCount: 1, rows: [{ id: "vehicle-1" }] };
+    if (sql.includes("pg_advisory_xact_lock")) return { rowCount: 1, rows: [] };
+    if (sql.includes("FROM vehicle_costs WHERE creation_idempotency_key")) return { rowCount: prior ? 1 : 0, rows: prior ? [prior] : [] };
+    if (sql.includes("FROM cost_categories")) return { rowCount: 1, rows: [{ id: "category-1" }] };
+    if (sql.includes("identifier_counters")) return { rowCount: 1, rows: [{ value: "1" }] };
+    if (sql.includes("INSERT INTO vehicle_costs")) return { rowCount: 1, rows: [{ ...costRow, id: params[0], identifier: params[1], creationPayloadHash: params[10], amount: "100.0000" }] };
+    if (sql.includes("INSERT INTO cost_payments")) return { rowCount: 1, rows: [{ id: "payment-1" }] };
+    return { rowCount: 1, rows: [] };
+  });
+  withTransaction.mockImplementation((work: (client: typeof client) => Promise<unknown>) => work(client));
+}
 describe("cost creation with optional initial payment", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    prisma.$transaction.mockImplementation(async (callback: (value: typeof tx) => Promise<unknown>) => callback(tx));
-    tx.vehicle.findUnique.mockResolvedValue({ id: "vehicle-1" });
-    tx.costCategory.findUnique.mockResolvedValue({ id: "category-1", isActive: true });
-    tx.$queryRaw.mockResolvedValue([{ value: 1n }]);
-    tx.vehicleCost.findUnique.mockResolvedValue(null);
-    tx.vehicleCost.create.mockResolvedValue({ id: "cost-1", vehicleId: "vehicle-1" });
-    tx.costHistory.create.mockResolvedValue({ id: "history-1" });
-    tx.costPayment.create.mockResolvedValue({ id: "payment-1" });
+  beforeEach(() => { vi.clearAllMocks(); setup(); });
+  it("writes the cost, history, and initial payment in one transaction using numeric SQL values", async () => {
+    await expect(costService.create("vehicle-1", input, "employee-1")).resolves.toMatchObject({ cost: { id: "test-id" }, replayed: false });
+    expect(withTransaction).toHaveBeenCalledOnce();
+    expect(client.query.mock.calls.some(([sql]) => String(sql).includes("INSERT INTO cost_history") && String(sql).includes("after_data"))).toBe(true);
+    const paymentCall = client.query.mock.calls.find(([sql]) => String(sql).includes("INSERT INTO cost_payments"));
+    expect(paymentCall?.[1]).toEqual(["test-id", "test-id", "25.0000", "2026-12-01", null, null, "first-payment-operation-1", expect.any(String), "employee-1"]);
   });
-
-  it("writes the cost, creation history, and initial immutable payment atomically", async () => {
-    await expect(costService.create("vehicle-1", input, "employee-1"))
-      .resolves.toMatchObject({ cost: { id: "cost-1" }, replayed: false });
-    expect(tx.vehicleCost.create).toHaveBeenCalledOnce();
-    expect(tx.costHistory.create).toHaveBeenCalledOnce();
-    expect(tx.costPayment.create).toHaveBeenCalledWith({ data: expect.objectContaining({ vehicleCostId: "cost-1", amount: new Prisma.Decimal("25.00"), idempotencyKey: "first-payment-operation-1", createdById: "employee-1" }) });
+  it("rejects an initial overpayment before inserting cost or payment rows", async () => {
+    await expect(costService.create("vehicle-1", { ...input, initialPayment: { ...input.initialPayment, amount: "100.0001" } }, "employee-1")).rejects.toMatchObject({ code: "OVERPAYMENT" });
+    expect(client.query.mock.calls.some(([sql]) => String(sql).includes("INSERT INTO vehicle_costs"))).toBe(false);
+    expect(client.query.mock.calls.some(([sql]) => String(sql).includes("INSERT INTO cost_payments"))).toBe(false);
   });
-
-  it("rejects an initial overpayment before creating any cost record", async () => {
-    await expect(costService.create("vehicle-1", { ...input, initialPayment: { ...input.initialPayment, amount: "100.01" } }, "employee-1"))
-      .rejects.toMatchObject({ code: "OVERPAYMENT" });
-    expect(tx.vehicleCost.create).not.toHaveBeenCalled();
-    expect(tx.costPayment.create).not.toHaveBeenCalled();
-  });
-
-  it("returns the original cost on an identical retried create request", async () => {
+  it("returns the stored cost when a matching idempotency key is retried", async () => {
     const created = await costService.create("vehicle-1", input, "employee-1");
-    const createData = tx.vehicleCost.create.mock.calls[0][0].data;
-    tx.vehicleCost.findUnique.mockResolvedValue({ ...created.cost, creationPayloadHash: createData.creationPayloadHash });
-
-    await expect(costService.create("vehicle-1", input, "employee-1"))
-      .resolves.toMatchObject({ cost: { id: "cost-1" }, replayed: true });
-    expect(tx.vehicleCost.create).toHaveBeenCalledOnce();
-    expect(tx.costHistory.create).toHaveBeenCalledOnce();
-    expect(tx.costPayment.create).toHaveBeenCalledOnce();
+    setup(created.cost);
+    await expect(costService.create("vehicle-1", input, "employee-1")).resolves.toMatchObject({ cost: { id: "test-id" }, replayed: true });
+    expect(client.query.mock.calls.some(([sql]) => String(sql).includes("INSERT INTO vehicle_costs"))).toBe(false);
   });
 });

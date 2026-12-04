@@ -1,61 +1,49 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { prisma, tx, createCustomerWithin } = vi.hoisted(() => {
-  const tx = {
-    $queryRaw: vi.fn().mockResolvedValue([{ value: 1n }]),
-    vehicle: { create: vi.fn() },
-    customer: { findUnique: vi.fn() },
-    vehicleCustomerRelationship: { create: vi.fn() },
-    shipmentCase: { create: vi.fn() },
-    shipmentStatusHistory: { create: vi.fn() },
-    clearanceResponsibilityHistory: { create: vi.fn() },
+const { client, db, createCustomerWithin } = vi.hoisted(() => {
+  const client = { query: vi.fn(), release: vi.fn() };
+  const db = {
+    newId: vi.fn(() => "generated-id"), query: vi.fn(),
+    withTransaction: vi.fn(async (work: (client: typeof client) => Promise<unknown>) => work(client)),
   };
-  return { tx, prisma: { $transaction: vi.fn() }, createCustomerWithin: vi.fn() };
+  return { client, db, createCustomerWithin: vi.fn() };
 });
-
-vi.mock("@/lib/prisma", () => ({ prisma }));
+vi.mock("@/lib/db", () => db);
 vi.mock("@/lib/customers/service", () => ({ customerService: { createWithin: createCustomerWithin } }));
-
 import { vehicleService } from "./service";
 
 const base = { chassisSuffix: "004352", manufacturer: "Honda", model: "Civic", modelYear: 2024, exteriorColor: null, notes: null };
+const rows = (records: unknown[] = []) => ({ rows: records, rowCount: records.length });
 
-describe("atomic vehicle intake", () => {
+describe("atomic vehicle intake using PostgreSQL", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    prisma.$transaction.mockImplementation(async (callback: (value: typeof tx) => Promise<unknown>) => callback(tx));
-    tx.vehicle.create.mockResolvedValue({ id: "vehicle-1", vin: "004352" });
-    tx.customer.findUnique.mockResolvedValue({ id: "customer-existing" });
-    tx.vehicleCustomerRelationship.create.mockResolvedValue({ id: "relationship-1" });
-    tx.shipmentCase.create.mockResolvedValue({ id: "case-1" });
+    client.query.mockImplementation(async (sql: string) => {
+      if (sql.includes("INSERT INTO identifier_counters")) return rows([{ value: "1" }]);
+      if (sql.includes("INSERT INTO vehicles") && sql.includes("RETURNING")) return rows([{ id: "vehicle-1", vin: "004352", identifier: "VEH-000001" }]);
+      if (sql.includes("INSERT INTO shipment_cases") && sql.includes("RETURNING")) return rows([{ id: "case-1" }]);
+      return rows();
+    });
     createCustomerWithin.mockResolvedValue({ id: "customer-new" });
   });
 
-  it("creates a vehicle, inline service customer relationship, and optional case in one transaction", async () => {
+  it("creates a vehicle, inline customer link, and optional case in one transaction", async () => {
     const result = await vehicleService.createIntake({
       ...base,
       newCustomer: { type: "INDIVIDUAL", displayName: "Buyer", phone: "+989121234567", alternatePhone: null, nationalId: null, notes: null },
-      createShipmentCase: true,
-      estimatedArrivalAt: new Date("2026-12-10T00:00:00.000Z"),
-      clearanceResponsibility: "CUSTOMER",
-      caseNotes: null,
+      createShipmentCase: true, estimatedArrivalAt: new Date("2026-12-10T00:00:00Z"), clearanceResponsibility: "CUSTOMER", caseNotes: null,
     }, "employee-1");
-
-    expect(result).toMatchObject({ id: "vehicle-1", shipmentCaseId: "case-1" });
-    expect(prisma.$transaction).toHaveBeenCalledOnce();
-    expect(createCustomerWithin).toHaveBeenCalledOnce();
-    expect(tx.vehicleCustomerRelationship.create).toHaveBeenCalledWith({ data: { vehicleId: "vehicle-1", customerId: "customer-new", createdById: "employee-1" } });
-    expect(tx.shipmentCase.create).toHaveBeenCalledWith({ data: expect.objectContaining({ vehicleId: "vehicle-1", vehicleAssignedById: "employee-1", identifier: "SHP-000001" }) });
-    expect(tx.shipmentStatusHistory.create).toHaveBeenCalledOnce();
-    expect(tx.clearanceResponsibilityHistory.create).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({ id: "vehicle-1", shipmentCaseId: "generated-id" });
+    const calls = client.query.mock.calls;
+    expect(calls.some(([sql, values]) => String(sql).includes("INSERT INTO vehicle_customer_relationships") && values?.[2] === "customer-new")).toBe(true);
+    expect(calls.some(([sql, values]) => String(sql).includes("INSERT INTO shipment_cases") && values?.[3] === "employee-1")).toBe(true);
+    expect(calls.some(([sql]) => String(sql).includes("INSERT INTO shipment_status_history"))).toBe(true);
   });
 
-  it("leaves vehicle, assignment, and case writes untouched when inline customer creation fails", async () => {
+  it("leaves database writes untouched when inline customer creation fails", async () => {
     createCustomerWithin.mockRejectedValueOnce(new Error("duplicate customer"));
     await expect(vehicleService.createIntake({ ...base, newCustomer: { type: "INDIVIDUAL", displayName: "Buyer", phone: "+989121234567" }, createShipmentCase: false }, "employee-1"))
       .rejects.toThrow("duplicate customer");
-    expect(tx.vehicle.create).not.toHaveBeenCalled();
-    expect(tx.vehicleCustomerRelationship.create).not.toHaveBeenCalled();
-    expect(tx.shipmentCase.create).not.toHaveBeenCalled();
+    expect(client.query).not.toHaveBeenCalled();
   });
 });
