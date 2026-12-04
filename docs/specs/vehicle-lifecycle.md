@@ -4,6 +4,32 @@ This specification follows `docs/PRD.md`, the domain glossary, and [ADR-P7-01](.
 
 Owner direction (4 December 2026): customer tracking pages use permanent tracking links with status visibility rules. SMS interfaces/APIs and notification enqueueing are disabled; historical SMS data is retained.
 
+## Public customer tracking
+
+- `/track/[token]` is a standalone, read-only public page. It renders no staff navigation, dashboard/internal links, controls, customer contact details, costs/payments, notes, or operational histories.
+- The unguessable permanent customer tracking token scopes all data to that customer. Only vehicles with a current customer relationship and an `OPEN` ShipmentCase are listed. Payment state and current shipment status do not affect visibility; closing a case removes it and reopening it makes it visible again. The link remains valid for customers with no open cases.
+- Each vehicle card shows its customer-safe vehicle description, current shipment status, latest status date, and the latest parking location for that case. Missing location is shown as «محل پارک هنوز مشخص نشده است».
+- Staff pages and internal APIs require server-side employee authentication. Admin functions additionally require ADMIN authorization; hiding navigation is not an access control.
+
+## Status correction and case lifecycle
+
+- Authenticated employees may set any canonical vehicle shipment status directly, including skipping or returning across statuses. Status history is append-only and records previous status, new status, actor, and canonical timestamp.
+- Manual selection of `IN_CLEARANCE` requires COMPANY responsibility and an existing clearance process. Manual selection of `CLEARED` additionally requires that process to be complete. Clearance-owned transitions retain their process checks.
+- Vessel and carrier manifest operations keep their existing eligibility, assignment, capacity, active-leg, and atomicity rules. Status correction does not close a case, create or erase transport assignments, or erase clearance, handover, or status history.
+- Case closure remains a separate operation. Reopening is an explicit audited lifecycle operation, conflicts if another case for the same vehicle is already open, and never removes closure history.
+- Parking location is maintained per ShipmentCase, can be revised by employees after behind-fence arrival, and retains its revision history.
+
+## Acceptance criteria and regression checks
+
+1. `app/track/[token]/page.test.tsx` verifies no internal navigation/controls, token-scoped customer data, and no exposure of notes, costs, or unrelated customer records.
+2. Public tracking lists every open case through behind-fence arrival regardless of payment completion; closed cases disappear and reopened cases return. Customers with zero open cases retain the page/link.
+3. Parking updates are case-specific, shown on the matching card, and show the Persian missing-location text when absent.
+4. `lib/transport/status-transition.test.ts` and `lib/transport/manual-status.test.ts` cover forward, backward, skipped statuses, clearance guards, actor attribution, and preserved history. Bulk updates retain per-case outcomes.
+5. Case close/reopen service tests verify visibility lifecycle, conflict checks, and append-only closure/reopen audit history.
+6. Route tests verify unauthenticated access is rejected for dashboard data and internal APIs; ADMIN-only operations reject EMPLOYEE users.
+
+See `shipment-handover-closure.md` for closure prerequisites and `shipment-case-grouping.md` for manifest eligibility and assignment invariants.
+
 ## Registration and case initiation
 
 - Vehicles and shipment cases have separate permanent public identifiers. Internal IDs remain relationship keys only.

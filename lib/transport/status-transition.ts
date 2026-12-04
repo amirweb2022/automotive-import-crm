@@ -26,3 +26,7 @@ export function followingShipmentStatus(status: string): ShipmentStatusCode | nu
 export function isManualTransportStatus(status: string): status is ShipmentStatusCode {
   return manualTransportStatuses.has(status as ShipmentStatusCode);
 }
+
+export function isShipmentStatus(status: string): status is ShipmentStatusCode {
+  return shipmentStatusSequence.includes(status as ShipmentStatusCode);
+}

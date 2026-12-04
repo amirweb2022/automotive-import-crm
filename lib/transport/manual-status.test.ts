@@ -6,6 +6,8 @@ const { prisma, tx } = vi.hoisted(() => {
     $queryRaw: vi.fn(),
     shipmentCase: { findMany: vi.fn(), updateMany: vi.fn() },
     shipmentStatusHistory: { createManyAndReturn: vi.fn() },
+    shipmentCaseLifecycleHistory: { create: vi.fn() },
+    clearanceProcess: { findUnique: vi.fn() },
     smsTemplate: { findFirst: vi.fn() },
     smsEvent: { createMany: vi.fn() },
   };
@@ -26,14 +28,14 @@ describe("manual shipment status input", () => {
     tx.smsEvent.createMany.mockResolvedValue({ count: 1 });
   });
 
-  it("accepts transport milestones and rejects clearance statuses", () => {
+  it("accepts any canonical status for employee selection", () => {
     expect(manualStatusTransitionSchema.safeParse({ status: "AT_SEA" }).success).toBe(true);
-    expect(manualStatusTransitionSchema.safeParse({ status: "IN_CLEARANCE" }).success).toBe(false);
-    expect(manualStatusTransitionSchema.safeParse({ status: "CLEARED" }).success).toBe(false);
+    expect(manualStatusTransitionSchema.safeParse({ status: "IN_CLEARANCE" }).success).toBe(true);
+    expect(manualStatusTransitionSchema.safeParse({ status: "CLEARED" }).success).toBe(true);
   });
 
   it("updates a case and records its actor and history without creating SMS", async () => {
-    await transportService.transition("case-1", "AT_SEA", "employee-1", "تغییر وضعیت دستی");
+    await transportService.setStatus("case-1", "AT_SEA", "employee-1", "تغییر وضعیت دستی");
 
     expect(tx.shipmentCase.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { status: "AT_SEA" } }));
     expect(tx.shipmentStatusHistory.createManyAndReturn).toHaveBeenCalledWith(expect.objectContaining({
@@ -41,5 +43,21 @@ describe("manual shipment status input", () => {
     }));
     expect(tx.smsEvent.createMany).not.toHaveBeenCalled();
     expect(tx.smsTemplate.findFirst).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["LOADED_ON_VESSEL", "RECEIVED_IN_DUBAI"],
+    ["RECEIVED_IN_DUBAI", "ARRIVED_BEHIND_FENCE"],
+  ])("allows status correction from %s to %s and appends history", async (fromStatus, toStatus) => {
+    tx.$queryRaw.mockResolvedValue([{ id: "case-1", status: fromStatus, lifecycle: "OPEN", clearanceResponsibility: null }]);
+    await transportService.setStatus("case-1", toStatus as never, "employee-1");
+    expect(tx.shipmentStatusHistory.createManyAndReturn).toHaveBeenCalledWith(expect.objectContaining({ data: [expect.objectContaining({ fromStatus, toStatus, actorId: "employee-1" })] }));
+  });
+
+  it("keeps clearance status dependent on company clearance records", async () => {
+    tx.$queryRaw.mockResolvedValue([{ id: "case-1", status: "ARRIVED_BEHIND_FENCE", lifecycle: "OPEN", clearanceResponsibility: "COMPANY" }]);
+    tx.clearanceProcess.findUnique.mockResolvedValue(null);
+    await expect(transportService.setStatus("case-1", "IN_CLEARANCE" as never, "employee-1")).rejects.toMatchObject({ code: "CLEARANCE_INCOMPLETE" });
+    expect(tx.shipmentStatusHistory.createManyAndReturn).not.toHaveBeenCalled();
   });
 });

@@ -531,7 +531,7 @@ function CaseDetails({ data }: CaseDetailsProps) {
   async function caseAction(path: string, body: object) {
     setCaseBusy(true); setCaseError(""); setCaseNotice("");
     try {
-      const response = await fetch(`/api/shipment-cases/${data.id}/${path}`, { method: path === "handover" || path === "close" ? "POST" : "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const response = await fetch(`/api/shipment-cases/${data.id}/${path}`, { method: ["handover", "close", "reopen"].includes(path) ? "POST" : "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const result = await readJsonResponse(response);
       if (!response.ok) { const message = userFacingError(result, response.status); setCaseError(message); toast.error(message); return; }
       router.refresh();
@@ -556,7 +556,7 @@ function CaseDetails({ data }: CaseDetailsProps) {
         {data.estimatedArrivalAt && <p>زمان تخمینی رسیدن (برآورد دستی، نه رهگیری زنده): {date(data.estimatedArrivalAt)}</p>}
         {latestParking && <p>آخرین محل پارک ثبت‌شده: {latestParking}</p>}
         {handover && <p>تحویل مدارک به {handover.recipientName} در {date(handover.handedOverAt)} · ثبت‌کننده: {handover.createdBy?.fullName}</p>}
-        {closed && <p role="status">پرونده در {dateTime(data.closedAt)} توسط {data.closedBy?.fullName} بسته شد{data.closureReason ? ` · دلیل: ${data.closureReason}` : ""}</p>}
+        {closed && <><p role="status">پرونده در {dateTime(data.closedAt)} توسط {data.closedBy?.fullName} بسته شد{data.closureReason ? ` · دلیل: ${data.closureReason}` : ""}</p><label className="grid gap-2 text-sm font-semibold text-slate-700">دلیل بازگشایی پرونده<Input value={closureReason} maxLength={1000} onChange={event => setClosureReason(event.target.value)} /></label><Button type="button" variant="secondary" disabled={caseBusy || !closureReason.trim()} onClick={() => void caseAction("reopen", { reason: closureReason })}>بازگشایی پرونده</Button></>}
         {caseError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{caseError}</p>}{caseNotice && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{caseNotice}</p>}
         {!closed && <>
           <label className="grid gap-2 text-sm font-semibold text-slate-700">مسئول ترخیص<select className="min-h-11 rounded-xl border border-slate-300 bg-white px-3" value={responsibility} disabled={caseBusy} onChange={event => setResponsibility(event.target.value)}><option value="">انتخاب مسئول</option><option value="CUSTOMER">مشتری</option><option value="COMPANY">شرکت</option></select></label>
@@ -577,6 +577,7 @@ function CaseDetails({ data }: CaseDetailsProps) {
         </>}
       </article>
       <article className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"><h2 className="font-bold text-slate-900">سوابق مسئولیت، زمان تخمینی، محل پارک و تحویل مدارک</h2>
+        {data.lifecycleHistory?.map((entry) => <p key={`lifecycle-${entry.id}`}>چرخه پرونده: {entry.fromLifecycle ?? "شروع"} ← {entry.toLifecycle} · {dateTime(entry.occurredAt)} · {entry.actor.fullName}{entry.reason ? ` · ${entry.reason}` : ""}</p>)}
         {[...data.clearanceResponsibilityHistory.map((h) => ({ ...h, kind: "مسئولیت ترخیص", at: h.occurredAt, detail: `${h.previousValue ?? "تعیین‌نشده"} ← ${h.newValue} · ${h.reason}` })), ...data.etaHistory.map((h) => ({ ...h, kind: "اصلاح زمان تخمینی", at: h.occurredAt, detail: `${date(h.previousValue)} ← ${date(h.newValue)}${h.reason ? ` · ${h.reason}` : ""}` })), ...data.parkingHistory.map((h) => ({ ...h, kind: "محل پارک", at: h.occurredAt, detail: `${h.previousValue ?? "ثبت اولیه"} ← ${h.newValue}${h.reason ? ` · ${h.reason}` : ""}` })), ...data.handovers.map((h) => ({ ...h, kind: "تحویل مدارک", at: h.createdAt, detail: `${h.recipientName} · ${date(h.handedOverAt)}` }))].map((h) => <p key={`${h.kind}-${h.id}`}>{h.kind}: {h.detail} · {date(h.at)} · {"actor" in h ? h.actor.fullName : h.createdBy.fullName}</p>)}
       </article>
       <article className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">

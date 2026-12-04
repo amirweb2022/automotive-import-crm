@@ -6,7 +6,7 @@ import { ChevronDown, LoaderCircle } from "lucide-react";
 import { DropdownMenu, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/components/ui/toast-provider";
 import { shipmentStatusLabels } from "@/lib/transport/presentation";
-import { nextShipmentStatus, shipmentStatusSequence } from "@/lib/transport/status-transition";
+import { shipmentStatusSequence } from "@/lib/transport/status-transition";
 
 export function ShipmentStatusControl({ shipmentCaseId, status, lifecycle }: { shipmentCaseId: string; status: string; lifecycle: string }) {
   const router = useRouter();
@@ -14,11 +14,11 @@ export function ShipmentStatusControl({ shipmentCaseId, status, lifecycle }: { s
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [messageIsError, setMessageIsError] = useState(false);
-  const nextStatus = lifecycle === "OPEN" ? nextShipmentStatus(status) : null;
+  const canEdit = lifecycle === "OPEN";
   const selectedLabel = shipmentStatusLabels[status] ?? "وضعیت نامشخص";
 
   async function changeStatus(target: string, element: HTMLButtonElement) {
-    if (!nextStatus || target !== nextStatus || busy) return;
+    if (!canEdit || target === status || busy) return;
     element.closest("details")?.removeAttribute("open");
     setBusy(true);
     setMessage("");
@@ -50,7 +50,7 @@ export function ShipmentStatusControl({ shipmentCaseId, status, lifecycle }: { s
       وضعیت پرونده
       <DropdownMenu trigger={<span className="flex min-h-11 min-w-64 items-center gap-3 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800"><span className="flex-1 text-start">{selectedLabel}</span>{busy ? <LoaderCircle aria-hidden="true" className="animate-spin" size={16}/> : <ChevronDown aria-hidden="true" size={16}/>}</span>}>
         {shipmentStatusSequence.map(option => {
-          const enabled = option === nextStatus && !busy;
+          const enabled = canEdit && option !== status && !busy;
           return <DropdownMenuItem key={option} disabled={!enabled} aria-pressed={option === status} onClick={event => void changeStatus(option, event.currentTarget)}>
             <span className="flex items-center gap-2"><span className="flex-1">{shipmentStatusLabels[option]}</span>{option === status && <span className="text-xs font-semibold text-indigo-700">وضعیت فعلی</span>}</span>
           </DropdownMenuItem>;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextShipmentStatus, shipmentStatusSequence } from "./status-transition";
+import { isShipmentStatus, nextShipmentStatus, shipmentStatusSequence } from "./status-transition";
 
 describe("sequential shipment milestones", () => {
   it("keeps the current approved order and does not make clearance manually selectable", () => {
@@ -10,5 +10,7 @@ describe("sequential shipment milestones", () => {
     expect(nextShipmentStatus("RECEIVED_IN_DUBAI")).toBe("LOADED_ON_VESSEL");
     expect(nextShipmentStatus("ARRIVED_BEHIND_FENCE")).toBeNull();
     expect(nextShipmentStatus("CLEARED")).toBeNull();
+    expect(isShipmentStatus("CLEARED")).toBe(true);
+    expect(isShipmentStatus("INVALID")).toBe(false);
   });
 });

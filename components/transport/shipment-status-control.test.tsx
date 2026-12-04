@@ -20,18 +20,18 @@ describe("manual shipment status control", () => {
     return details;
   }
 
-  it("shows the Persian status catalog, selects the current status, and enables only the next status", () => {
+  it("shows the Persian status catalog and enables any status except the current one", () => {
     render(<ShipmentStatusControl shipmentCaseId="case-1" status="LOADED_ON_VESSEL" lifecycle="OPEN" />);
     const details = openMenu();
     const option = (label: string) => [...details.querySelectorAll("button")].find(button => button.textContent?.includes(label))!;
 
     expect(details.querySelector("summary")?.textContent).toContain("بارگیری روی شناور");
     expect(details.querySelectorAll("button")).toHaveLength(9);
-    expect(option("دریافت‌شده در دبی")).toBeDisabled();
+    expect(option("دریافت‌شده در دبی")).toBeEnabled();
     expect(option("بارگیری روی شناور")).toBeDisabled();
     expect(option("در مسیر دریایی")).toBeEnabled();
-    expect(option("تخلیه‌شده در بندر لنگه")).toBeDisabled();
-    expect(option("در حال ترخیص")).toBeDisabled();
+    expect(option("تخلیه‌شده در بندر لنگه")).toBeEnabled();
+    expect(option("در حال ترخیص")).toBeEnabled();
   });
 
   it("submits the next milestone with loading feedback and refreshes the page", async () => {

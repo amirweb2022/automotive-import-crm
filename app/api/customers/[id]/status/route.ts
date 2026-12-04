@@ -26,5 +26,5 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   });
   if (!customer) return Response.json({ error: { code: "NOT_FOUND" } }, { status: 404 });
   const caseIds = customer.relationships.flatMap(item => item.vehicle.shipmentCases.map(shipment => shipment.id));
-  return Response.json({ data: await transportService.transitionEligible(caseIds, input.data.status, employee.id, input.data.reason) });
+  return Response.json({ data: await transportService.setStatusEligible(caseIds, input.data.status, employee.id, input.data.reason) });
 }

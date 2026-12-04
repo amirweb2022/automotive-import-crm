@@ -12,6 +12,7 @@ export function transportErrorResponse(error: unknown) {
 
 const transportMessages: Record<string, string> = {
   NOT_FOUND: "پرونده پیدا نشد.", CASE_CLOSED: "پرونده بسته است و قابل ویرایش نیست.", DUPLICATE_CLOSURE: "این پرونده قبلاً بسته شده است.",
+  CASE_OPEN: "این پرونده در حال حاضر باز است.", VEHICLE_ALREADY_IN_CASE: "برای این خودرو یک پرونده باز دیگر وجود دارد.",
   NOT_ARRIVED: "ثبت این مورد پس از رسیدن پشت گمرک امکان‌پذیر است.", RESPONSIBILITY_REQUIRED: "ابتدا مسئول ترخیص را مشخص کنید.", HANDOVER_REQUIRED: "ثبت تحویل مدارک برای بستن پرونده لازم است.",
   DUPLICATE_HANDOVER: "تحویل مدارک قبلاً ثبت شده است.", CLEARANCE_INCOMPLETE: "تکمیل ترخیص شرکت و وضعیت ترخیص‌شده لازم است.", CLEARANCE_STARTED: "پس از شروع ترخیص شرکت، مسئولیت را نمی‌توان به مشتری تغییر داد.",
   HANDOVER_EXISTS: "پس از تحویل مدارک، مسئولیت را نمی‌توان به شرکت تغییر داد.", COMPANY_CLEARANCE_REQUIRED: "این عملیات به مسئولیت ترخیص شرکت نیاز دارد.",

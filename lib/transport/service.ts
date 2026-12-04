@@ -13,6 +13,7 @@ async function transitionBatchInTransaction(
   toStatus: ShipmentStatus,
   actorId: string,
   reason?: string | null,
+  allowAnyStatus = false,
 ) {
   const caseIds = [...new Set(ids)].sort();
   if (!caseIds.length) return [];
@@ -26,11 +27,13 @@ async function transitionBatchInTransaction(
   `;
   if (locked.length !== caseIds.length) throw new TransportError("NOT_FOUND", "One or more shipment cases were not found", 404);
   for (const current of locked) {
-    if (current.lifecycle !== "OPEN" || followingShipmentStatus(current.status) !== toStatus) {
+    if (current.lifecycle !== "OPEN" || (!allowAnyStatus && followingShipmentStatus(current.status) !== toStatus)) {
       throw new TransportError("INVALID_TRANSITION", `Transition from ${current.status} to ${toStatus} is not allowed`);
     }
-    if ((toStatus === "IN_CLEARANCE" || toStatus === "CLEARED") && current.clearanceResponsibility !== "COMPANY") {
-      throw new TransportError("COMPANY_CLEARANCE_REQUIRED", "Company clearance responsibility is required for this transition");
+    if (toStatus === "IN_CLEARANCE" || toStatus === "CLEARED") {
+      if (current.clearanceResponsibility !== "COMPANY") throw new TransportError("COMPANY_CLEARANCE_REQUIRED", "Company clearance responsibility is required for this transition");
+      const process = await tx.clearanceProcess.findUnique({ where: { shipmentCaseId: current.id }, select: { completedAt: true } });
+      if (!process || (toStatus === "CLEARED" && !process.completedAt)) throw new TransportError("CLEARANCE_INCOMPLETE", "A valid company clearance process is required for this status");
     }
   }
 
@@ -107,7 +110,10 @@ export const transportService = {
       if (await tx.documentHandover.findUnique({ where: { shipmentCaseId: id } })) throw new TransportError("DUPLICATE_HANDOVER", "Document handover has already been recorded");
       const { closeCase, closureReason, ...handoverInput } = input;
       const handover = await tx.documentHandover.create({ data: { shipmentCaseId: id, ...handoverInput, createdById: actorId } });
-      if (closeCase) await tx.shipmentCase.update({ where: { id }, data: { lifecycle: "CLOSED", closedAt: new Date(), closedById: actorId, closureReason: closureReason ?? null } });
+      if (closeCase) {
+        await tx.shipmentCase.update({ where: { id }, data: { lifecycle: "CLOSED", closedAt: new Date(), closedById: actorId, closureReason: closureReason ?? null } });
+        await tx.shipmentCaseLifecycleHistory.create({ data: { shipmentCaseId: id, fromLifecycle: "OPEN", toLifecycle: "CLOSED", actorId, reason: closureReason ?? null } });
+      }
       return handover;
     });
   },
@@ -120,7 +126,23 @@ export const transportService = {
       if (!c.clearanceResponsibility) throw new TransportError("RESPONSIBILITY_REQUIRED", "Set clearance responsibility before closure");
       if (!(await tx.documentHandover.findUnique({ where: { shipmentCaseId: id } })) ) throw new TransportError("HANDOVER_REQUIRED", "Document handover is required before closure");
       if (c.clearanceResponsibility === "COMPANY" && (c.status !== "CLEARED" || !(await tx.clearanceProcess.findFirst({ where: { shipmentCaseId: id, completedAt: { not: null } } })))) throw new TransportError("CLEARANCE_INCOMPLETE", "Company clearance must be completed before closure");
-      return tx.shipmentCase.update({ where: { id }, data: { lifecycle: "CLOSED", closedAt: new Date(), closedById: actorId, closureReason: reason ?? null } });
+      const updated = await tx.shipmentCase.update({ where: { id }, data: { lifecycle: "CLOSED", closedAt: new Date(), closedById: actorId, closureReason: reason ?? null } });
+      await tx.shipmentCaseLifecycleHistory.create({ data: { shipmentCaseId: id, fromLifecycle: "OPEN", toLifecycle: "CLOSED", actorId, reason: reason ?? null } });
+      return updated;
+    });
+  },
+  async reopenCase(id: string, actorId: string, reason: string) {
+    return prisma.$transaction(async tx => {
+      const rows = await tx.$queryRaw<{ lifecycle: string; vehicleId: string }[]>`SELECT "lifecycle", "vehicle_id" AS "vehicleId" FROM "shipment_cases" WHERE "id" = ${id} FOR UPDATE`;
+      const current = rows[0];
+      if (!current) throw new TransportError("NOT_FOUND", "Shipment case not found", 404);
+      if (current.lifecycle !== "CLOSED") throw new TransportError("CASE_OPEN", "Shipment case is already open");
+      await tx.$queryRaw`SELECT "id" FROM "vehicles" WHERE "id" = ${current.vehicleId} FOR UPDATE`;
+      const existing = await tx.shipmentCase.findFirst({ where: { vehicleId: current.vehicleId, lifecycle: "OPEN", id: { not: id } }, select: { id: true } });
+      if (existing) throw new TransportError("VEHICLE_ALREADY_IN_CASE", "The vehicle already has another open shipment case");
+      const updated = await tx.shipmentCase.update({ where: { id }, data: { lifecycle: "OPEN" } });
+      await tx.shipmentCaseLifecycleHistory.create({ data: { shipmentCaseId: id, fromLifecycle: "CLOSED", toLifecycle: "OPEN", actorId, reason } });
+      return updated;
     });
   },
   async reviseEta(id: string, value: Date, actorId: string, reason?: string | null) {
@@ -144,8 +166,8 @@ export const transportService = {
       return tx.shipmentParkingHistory.create({ data: { shipmentCaseId: id, previousValue: previous?.newValue ?? null, newValue: value, actorId, reason: reason ?? null } });
     });
   },
-  async transitionInTransaction(tx: Prisma.TransactionClient, id: string, toStatus: ShipmentStatus, actorId: string, reason?: string | null) {
-    const [history] = await transitionBatchInTransaction(tx, [id], toStatus, actorId, reason);
+  async transitionInTransaction(tx: Prisma.TransactionClient, id: string, toStatus: ShipmentStatus, actorId: string, reason?: string | null, allowAnyStatus = false) {
+    const [history] = await transitionBatchInTransaction(tx, [id], toStatus, actorId, reason, allowAnyStatus);
     return history;
   },
   async createCase(data: CaseInput, actorId: string) {
@@ -194,9 +216,12 @@ export const transportService = {
     const [items, total] = await Promise.all([prisma.shipmentCase.findMany({ where, include: { vehicle: true }, orderBy: { updatedAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize }), prisma.shipmentCase.count({ where })]);
     return list(items, total, page, pageSize);
   },
-  getCase(id: string) { return prisma.shipmentCase.findUnique({ where: { id }, include: { vehicle: { include: { customerRelationships: { where: { endedAt: null }, include: { customer: true }, take: 1 } } }, closedBy: { select: { fullName: true } }, handovers: { include: { createdBy: { select: { fullName: true } } }, orderBy: { createdAt: "asc" } }, clearanceResponsibilityHistory: { include: { actor: { select: { fullName: true } } }, orderBy: { occurredAt: "asc" } }, etaHistory: { include: { actor: { select: { fullName: true } } }, orderBy: { occurredAt: "asc" } }, parkingHistory: { include: { actor: { select: { fullName: true } } }, orderBy: { occurredAt: "asc" } }, clearanceProcess: { select: { id: true, identifier: true, completedAt: true, steps: { select: { completedAt: true, isRequired: true } } } }, statusHistory: { include: { actor: { select: { fullName: true } } }, orderBy: { occurredAt: "asc" } }, transportLegs: { include: { seaAssignment: { include: { voyage: true } }, roadAssignment: { include: { trip: { include: { carrier: true } } } } }, orderBy: { sequence: "asc" } } } }); },
+  getCase(id: string) { return prisma.shipmentCase.findUnique({ where: { id }, include: { vehicle: { include: { customerRelationships: { where: { endedAt: null }, include: { customer: true }, take: 1 } } }, closedBy: { select: { fullName: true } }, lifecycleHistory: { include: { actor: { select: { fullName: true } } }, orderBy: { occurredAt: "asc" } }, handovers: { include: { createdBy: { select: { fullName: true } } }, orderBy: { createdAt: "asc" } }, clearanceResponsibilityHistory: { include: { actor: { select: { fullName: true } } }, orderBy: { occurredAt: "asc" } }, etaHistory: { include: { actor: { select: { fullName: true } } }, orderBy: { occurredAt: "asc" } }, parkingHistory: { include: { actor: { select: { fullName: true } } }, orderBy: { occurredAt: "asc" } }, clearanceProcess: { select: { id: true, identifier: true, completedAt: true, steps: { select: { completedAt: true, isRequired: true } } } }, statusHistory: { include: { actor: { select: { fullName: true } } }, orderBy: { occurredAt: "asc" } }, transportLegs: { include: { seaAssignment: { include: { voyage: true } }, roadAssignment: { include: { trip: { include: { carrier: true } } } } }, orderBy: { sequence: "asc" } } } }); },
   async transition(id: string, toStatus: ShipmentStatus, actorId: string, reason?: string | null) {
     return prisma.$transaction((tx) => this.transitionInTransaction(tx, id, toStatus, actorId, reason));
+  },
+  async setStatus(id: string, toStatus: ShipmentStatus, actorId: string, reason?: string | null) {
+    return prisma.$transaction((tx) => this.transitionInTransaction(tx, id, toStatus, actorId, reason, true));
   },
   async transitionEligible(ids: string[], toStatus: ShipmentStatus, actorId: string, reason?: string | null) {
     const updated: string[] = []; const skipped: string[] = [];
@@ -204,6 +229,16 @@ export const transportService = {
       for (const id of ids.slice(offset, offset + 50)) {
         try { await this.transition(id, toStatus, actorId, reason); updated.push(id); }
         catch (error) { if (error instanceof TransportError && ["INVALID_TRANSITION", "COMPANY_CLEARANCE_REQUIRED", "NOT_FOUND"].includes(error.code)) skipped.push(id); else throw error; }
+      }
+    }
+    return { updated, skipped };
+  },
+  async setStatusEligible(ids: string[], toStatus: ShipmentStatus, actorId: string, reason?: string | null) {
+    const updated: string[] = []; const skipped: string[] = [];
+    for (let offset = 0; offset < ids.length; offset += 50) {
+      for (const id of ids.slice(offset, offset + 50)) {
+        try { await this.setStatus(id, toStatus, actorId, reason); updated.push(id); }
+        catch (error) { if (error instanceof TransportError && ["INVALID_TRANSITION", "COMPANY_CLEARANCE_REQUIRED", "CLEARANCE_INCOMPLETE", "NOT_FOUND"].includes(error.code)) skipped.push(id); else throw error; }
       }
     }
     return { updated, skipped };

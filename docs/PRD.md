@@ -14,7 +14,10 @@ The project owner authorized completion of the remaining implementation and veri
 - Vessel shipments are the active sea grouping workflow. Legacy voyage pages and APIs are disabled; existing voyage records and historical references remain preserved.
 - Excel import uses the canonical 11-column Persian vehicle worksheet as a read-only preview, validates only the six-digit chassis suffix, automatically skips duplicates, selects currency explicitly, and identifies customers automatically by normalized name and phone. See [vehicle Excel import specification](specs/vehicle-excel-import.md).
 - SMS screens, navigation, and APIs are disabled. No SMS provider or delivery worker is active. Historical event records remain available to internal audit/reporting code.
-- Schema and migration files may be prepared, but migrations must not be applied by the implementation agent.
+- Permanent customer tracking pages are public, read-only, token-scoped pages with no internal navigation; only open shipment cases and customer-approved vehicle/status/parking fields are displayed.
+- Staff status updates may select any canonical status while preserving clearance guards, case lifecycle, transport assignment integrity, and append-only status history.
+- The explicit scope in this change authorizes preparing and applying the required tracking/status migrations in the target development environment; this supersedes the earlier migration restriction above.
+- At the time of this direction, migrations could be prepared but not applied by the implementation agent. A subsequent approved request authorizes applying the migrations required for public tracking and status/lifecycle changes when the configured database is reachable.
 
 ## 1. Product Summary
 
@@ -28,7 +31,7 @@ Build a browser-based, multi-user operations system for an automotive import com
 - Transparent costs and payment status per vehicle without in-app payments.
 - Usable, accessible Persian RTL experience for staff with minimal training.
 - Auditable updates, reliable SMS delivery, and secure access from any authorized location.
-MVP exclusions: customer portal, file/document uploads, GPS/live tracking, advanced accounting, online payments, automated ETA, sophisticated analytics, external Dubai representative access.
+MVP exclusions: interactive customer portal (tracking is read-only), file/document uploads, GPS/live tracking, advanced accounting, online payments, automated ETA, sophisticated analytics, external Dubai representative access.
 
 ## 3. Users and Permissions
 

@@ -311,6 +311,7 @@ export async function DetailPage({
 }
 
 export async function CreateForm({ kind, initialCaseSelection = [] }: { kind: Kind; initialCaseSelection?: import("@/components/transport/case-multi-selector").CaseOption[] }) {
+  await requireAuth();
   if (kind === "voyages") requireFeature("seaVoyages");
   if (kind === "carriers") requireFeature("carriers");
   if (kind === "trips") { requireFeature("landTrips"); requireFeature("carriers"); }

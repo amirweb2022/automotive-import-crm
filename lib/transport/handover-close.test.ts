@@ -6,6 +6,7 @@ const { prisma, tx } = vi.hoisted(() => {
     clearanceProcess: { findFirst: vi.fn() },
     documentHandover: { findUnique: vi.fn(), create: vi.fn() },
     shipmentCase: { update: vi.fn() },
+    shipmentCaseLifecycleHistory: { create: vi.fn() },
   };
   return { tx, prisma: { $transaction: vi.fn() } };
 });
@@ -30,6 +31,7 @@ describe("atomic handover and case closure", () => {
     expect(tx.documentHandover.create).toHaveBeenCalledWith({ data: expect.objectContaining({ shipmentCaseId: "case-1", recipientName: "Recipient", createdById: "employee-1" }) });
     expect(tx.documentHandover.create.mock.calls[0][0].data).not.toHaveProperty("closeCase");
     expect(tx.shipmentCase.update).toHaveBeenCalledWith({ where: { id: "case-1" }, data: expect.objectContaining({ lifecycle: "CLOSED", closedById: "employee-1", closureReason: "Documents delivered" }) });
+    expect(tx.shipmentCaseLifecycleHistory.create).toHaveBeenCalledWith({ data: expect.objectContaining({ fromLifecycle: "OPEN", toLifecycle: "CLOSED", actorId: "employee-1" }) });
   });
 
   it("leaves the case open when closure is not selected", async () => {
