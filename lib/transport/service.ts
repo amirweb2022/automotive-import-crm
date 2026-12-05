@@ -17,13 +17,13 @@ type ShipmentStatus =
   | "RECEIVED_IN_DUBAI" | "LOADED_ON_VESSEL" | "AT_SEA" | "UNLOADED_AT_LENGEH"
   | "WAITING_FOR_CARRIER" | "IN_TRANSIT_TO_DESTINATION" | "ARRIVED_BEHIND_FENCE"
   | "IN_CLEARANCE" | "CLEARED";
-type VehicleOptionRow = { id: string; identifier: string; vin: string; manufacturer: string | null; model: string | null; modelYear?: number | null };
-type CaseOptionRow = { id: string; identifier: string; vehicleId: string; vehicleAssignedById: string; lifecycle: string; status: ShipmentStatus; estimatedArrivalAt: Date | null; portEntryAt: Date | null; clearanceResponsibility: ClearanceResponsibility | null; notes: string | null; closedAt: Date | null; closedById: string | null; closureReason: string | null; createdAt: Date; updatedAt: Date; vehicle: VehicleOptionRow };
+type VehicleOptionRow = { id: string; identifier: string; vin: string; manufacturer: string | null; model: string | null; modelYear?: number | null; vesselName?:string|null; partNumber?:string|null };
+type CaseOptionRow = { id: string; identifier: string; vehicleId: string; vehicleAssignedById: string; lifecycle: string; status: ShipmentStatus; estimatedArrivalAt: Date | null; portEntryAt: Date | null; clearanceResponsibility: ClearanceResponsibility | null; notes: string | null; closedAt: Date | null; closedById: string | null; closureReason: string | null; createdAt: Date; updatedAt: Date; vesselName:string|null;partNumber:string|null; vehicle: VehicleOptionRow };
 type VoyageListRow = { id:string;identifier:string;vesselName:string;originPort:string;destinationPort:string;estimatedDepartureAt:Date;actualDepartureAt:Date|null;estimatedArrivalAt:Date;actualArrivalAt:Date|null;notes:string|null;createdAt:Date;updatedAt:Date;vehicleCount:number;assignments:{id:string}[] };
 type CarrierListRow = {id:string;identifier:string;registrationPlate:string;driverName:string;driverPhone:string|null;capacity:number;isActive:boolean;notes:string|null;createdAt:Date;updatedAt:Date};
 type TripListRow = {id:string;identifier:string;carrierId:string;origin:string;destination:string;plannedDepartureAt:Date;actualDepartureAt:Date|null;estimatedArrivalAt:Date;actualArrivalAt:Date|null;parkingLocation:string|null;notes:string|null;createdAt:Date;updatedAt:Date;carrier:CarrierListRow;vehicleCount:number;assignments:{shipmentCase:{id:string}}[]};
 type EmployeeName = { id: string; fullName: string };
-type VehicleDetail = VehicleOptionRow & { exteriorColor: string | null; notes: string | null; createdAt: Date; updatedAt: Date; customerRelationships: Array<{ id: string; vehicleId: string; customerId: string; endedAt: Date | null; createdById: string; customer: { id: string; type: string; displayName: string; phone: string | null; alternatePhone: string | null; nationalId: string | null; notes: string | null; trackingToken: string; createdAt: Date; updatedAt: Date } }> };
+type VehicleDetail = VehicleOptionRow & { exteriorColor: string | null; notes: string | null; createdAt: Date; updatedAt: Date; vesselName?:string|null;partNumber?:string|null; customerRelationships: Array<{ id: string; vehicleId: string; customerId: string; endedAt: Date | null; createdById: string; customer: { id: string; type: string; displayName: string; phone: string | null; alternatePhone: string | null; nationalId: string | null; notes: string | null; trackingToken: string; createdAt: Date; updatedAt: Date } }> };
 type HistoryRow = { id: string; actorId: string; occurredAt: Date; reason: string | null; actor: EmployeeName; fromLifecycle?:string|null;toLifecycle?:string;fromStatus?:ShipmentStatus|null;toStatus?:ShipmentStatus;previousValue?:Date|string|null;newValue?:string|null };
 type StatusHistoryRow = HistoryRow & {fromStatus:ShipmentStatus|null;toStatus:ShipmentStatus};
 type ShipmentCaseRow = CaseOptionRow & { lifecycleHistory: HistoryRow[]; handovers: Array<{ id: string; shipmentCaseId: string; recipientName: string; handedOverAt: Date; notes: string | null; createdById: string; createdAt: Date; createdBy: { fullName: string } }>; clearanceResponsibilityHistory: HistoryRow[]; etaHistory: HistoryRow[]; parkingHistory: HistoryRow[]; clearanceProcess: { id: string; identifier: string; completedAt: Date | null; steps: Array<{ completedAt: Date | null; isRequired: boolean }> } | null; statusHistory: StatusHistoryRow[]; transportLegs: Array<{ id: string; shipmentCaseId: string; mode: string; sequence: number; startedAt: Date | null; endedAt: Date | null; seaAssignment: { voyage: { identifier: string } | null } | null; roadAssignment: { trip: { destination: string } | null } | null }> };
@@ -39,6 +39,7 @@ const list = <T>(items: T[], total: number, page: number, pageSize: number) => (
   totalPages: Math.ceil(total / pageSize),
 });
 const vehicleJson = `jsonb_build_object('id',v.id,'identifier',v.identifier,'vin',v.vin,'manufacturer',v.manufacturer,'model',v.model,'modelYear',v.model_year,'exteriorColor',v.exterior_color,'notes',v.notes,'createdAt',v.created_at,'updatedAt',v.updated_at)`;
+const caseVesselJoin = `LEFT JOIN LATERAL (SELECT vs.vessel_name,vs.part_number::text AS part_number FROM vessel_shipment_case_assignments va JOIN vessel_shipments vs ON vs.id=va.vessel_shipment_id WHERE va.shipment_case_id=s.id ORDER BY va.assigned_at DESC,va.id DESC LIMIT 1) vessel ON true`;
 const contains = (value: string) => `%${value.replace(/[\\%_]/g, "\\$&")}%`;
 function camelize<T>(value: T): T {
   if (Array.isArray(value)) return value.map(camelize) as T;
@@ -370,38 +371,45 @@ export const transportService = {
       return record;
     });
   },
-  async listCases(q: string, page: number, pageSize: number) {
-    const values=q? [contains(q)]:[];
-    const where=q?`WHERE (s.identifier ILIKE $1 OR v.vin ILIKE $1 OR v.identifier ILIKE $1)`:``;
-    const {items,total}=await pageQuery<CaseOptionRow>(`SELECT s.id,s.identifier,s.vehicle_id AS "vehicleId",s.vehicle_assigned_by_id AS "vehicleAssignedById",s.lifecycle,s.status,s.estimated_arrival_at AS "estimatedArrivalAt",s.port_entry_at AS "portEntryAt",s.clearance_responsibility AS "clearanceResponsibility",s.notes,s.closed_at AS "closedAt",s.closed_by_id AS "closedById",s.closure_reason AS "closureReason",s.created_at AS "createdAt",s.updated_at AS "updatedAt",${vehicleJson} AS vehicle`,`FROM shipment_cases s JOIN vehicles v ON v.id=s.vehicle_id ${where}`,`s.updated_at DESC`,values,page,pageSize);
+  async listCases(q: string, page: number, pageSize: number, filters:{vesselName?:string;partNumber?:string}={}) {
+    const values:unknown[]=[];const clauses:string[]=[];
+    if(q){values.push(contains(q));clauses.push(`(s.identifier ILIKE $${values.length} OR v.vin ILIKE $${values.length} OR v.identifier ILIKE $${values.length} OR vessel.vessel_name ILIKE $${values.length} OR vessel.part_number ILIKE $${values.length})`);}
+    if(filters.vesselName){values.push(filters.vesselName);clauses.push(`vessel.vessel_name=$${values.length}`);}
+    if(filters.partNumber){values.push(filters.partNumber);clauses.push(`vessel.part_number=$${values.length}`);}
+    const where=clauses.length?`WHERE ${clauses.join(" AND ")}`:"";
+    const {items,total}=await pageQuery<CaseOptionRow>(`SELECT s.id,s.identifier,s.vehicle_id AS "vehicleId",s.vehicle_assigned_by_id AS "vehicleAssignedById",s.lifecycle,s.status,s.estimated_arrival_at AS "estimatedArrivalAt",s.port_entry_at AS "portEntryAt",s.clearance_responsibility AS "clearanceResponsibility",s.notes,s.closed_at AS "closedAt",s.closed_by_id AS "closedById",s.closure_reason AS "closureReason",s.created_at AS "createdAt",s.updated_at AS "updatedAt",vessel.vessel_name AS "vesselName",vessel.part_number AS "partNumber",${vehicleJson} AS vehicle`,`FROM shipment_cases s JOIN vehicles v ON v.id=s.vehicle_id ${caseVesselJoin} ${where}`,`s.updated_at DESC`,values,page,pageSize);
     return list(items,total,page,pageSize);
   },
   async selectableVehicles(q: string, page: number, pageSize: number) {
     const values=q? [contains(q)]:[];
-    const where=`WHERE NOT EXISTS (SELECT 1 FROM shipment_cases s WHERE s.vehicle_id=v.id AND s.lifecycle='OPEN')${q?` AND (v.vin ILIKE $1 OR v.manufacturer ILIKE $1 OR v.model ILIKE $1)`:``}`;
-    const {items,total}=await pageQuery<VehicleOptionRow>(`SELECT v.id,v.identifier,v.vin,v.manufacturer,v.model,v.model_year AS "modelYear"`,`FROM vehicles v ${where}`,`v.created_at DESC`,values,page,pageSize);
+    const where=`WHERE NOT EXISTS (SELECT 1 FROM shipment_cases s WHERE s.vehicle_id=v.id AND s.lifecycle='OPEN')${q?` AND (v.vin ILIKE $1 OR v.manufacturer ILIKE $1 OR v.model ILIKE $1 OR latest.vessel_name ILIKE $1 OR latest.part_number ILIKE $1)`:``}`;
+    const vehicleVesselJoin=`LEFT JOIN LATERAL (SELECT vs.vessel_name,vs.part_number::text AS part_number FROM shipment_cases sc JOIN LATERAL (SELECT a.vessel_shipment_id FROM vessel_shipment_case_assignments a WHERE a.shipment_case_id=sc.id ORDER BY a.assigned_at DESC,a.id DESC LIMIT 1) a ON true JOIN vessel_shipments vs ON vs.id=a.vessel_shipment_id WHERE sc.vehicle_id=v.id ORDER BY CASE WHEN sc.lifecycle='OPEN' THEN 0 ELSE 1 END,sc.created_at DESC,sc.id DESC LIMIT 1) latest ON true`;
+    const {items,total}=await pageQuery<VehicleOptionRow>(`SELECT v.id,v.identifier,v.vin,v.manufacturer,v.model,v.model_year AS "modelYear",latest.vessel_name AS "vesselName",latest.part_number AS "partNumber"`,`FROM vehicles v ${vehicleVesselJoin} ${where}`,`v.created_at DESC`,values,page,pageSize);
     return list(items,total,page,pageSize);
   },
   async searchableVehicles(q: string, page: number, pageSize: number) {
     const values=q? [contains(q)]:[];
-    const where=q?`WHERE (v.identifier ILIKE $1 OR v.vin ILIKE $1 OR v.manufacturer ILIKE $1 OR v.model ILIKE $1)`:``;
-    const {items,total}=await pageQuery<VehicleOptionRow>(`SELECT v.id,v.identifier,v.vin,v.manufacturer,v.model`,`FROM vehicles v ${where}`,`v.created_at DESC`,values,page,pageSize);
+    const where=q?`WHERE (v.identifier ILIKE $1 OR v.vin ILIKE $1 OR v.manufacturer ILIKE $1 OR v.model ILIKE $1 OR latest.vessel_name ILIKE $1 OR latest.part_number ILIKE $1)`:``;
+    const vehicleVesselJoin=`LEFT JOIN LATERAL (SELECT vs.vessel_name,vs.part_number::text AS part_number FROM shipment_cases sc JOIN LATERAL (SELECT a.vessel_shipment_id FROM vessel_shipment_case_assignments a WHERE a.shipment_case_id=sc.id ORDER BY a.assigned_at DESC,a.id DESC LIMIT 1) a ON true JOIN vessel_shipments vs ON vs.id=a.vessel_shipment_id WHERE sc.vehicle_id=v.id ORDER BY CASE WHEN sc.lifecycle='OPEN' THEN 0 ELSE 1 END,sc.created_at DESC,sc.id DESC LIMIT 1) latest ON true`;
+    const {items,total}=await pageQuery<VehicleOptionRow>(`SELECT v.id,v.identifier,v.vin,v.manufacturer,v.model,latest.vessel_name AS "vesselName",latest.part_number AS "partNumber"`,`FROM vehicles v ${vehicleVesselJoin} ${where}`,`v.created_at DESC`,values,page,pageSize);
     return list(items,total,page,pageSize);
   },
   async selectableTripCases(q: string, page: number, pageSize: number) {
     const values=q? [contains(q)]:[];
-    const where=`WHERE s.lifecycle='OPEN' AND s.status='WAITING_FOR_CARRIER' AND NOT EXISTS (SELECT 1 FROM transport_legs l WHERE l.shipment_case_id=s.id AND l.ended_at IS NULL)${q?` AND (s.identifier ILIKE $1 OR v.vin ILIKE $1 OR v.identifier ILIKE $1)`:``}`;
-    const {items,total}=await pageQuery<CaseOptionRow>(`SELECT s.id,s.identifier,s.vehicle_id AS "vehicleId",s.vehicle_assigned_by_id AS "vehicleAssignedById",s.lifecycle,s.status,s.estimated_arrival_at AS "estimatedArrivalAt",s.port_entry_at AS "portEntryAt",s.clearance_responsibility AS "clearanceResponsibility",s.notes,s.closed_at AS "closedAt",s.closed_by_id AS "closedById",s.closure_reason AS "closureReason",s.created_at AS "createdAt",s.updated_at AS "updatedAt",${vehicleJson} AS vehicle`,`FROM shipment_cases s JOIN vehicles v ON v.id=s.vehicle_id ${where}`,`s.updated_at DESC`,values,page,pageSize);
+    const where=`WHERE s.lifecycle='OPEN' AND s.status='WAITING_FOR_CARRIER' AND NOT EXISTS (SELECT 1 FROM transport_legs l WHERE l.shipment_case_id=s.id AND l.ended_at IS NULL)${q?` AND (s.identifier ILIKE $1 OR v.vin ILIKE $1 OR v.identifier ILIKE $1 OR vessel.vessel_name ILIKE $1 OR vessel.part_number ILIKE $1)`:``}`;
+    const {items,total}=await pageQuery<CaseOptionRow>(`SELECT s.id,s.identifier,s.vehicle_id AS "vehicleId",s.vehicle_assigned_by_id AS "vehicleAssignedById",s.lifecycle,s.status,s.estimated_arrival_at AS "estimatedArrivalAt",s.port_entry_at AS "portEntryAt",s.clearance_responsibility AS "clearanceResponsibility",s.notes,s.closed_at AS "closedAt",s.closed_by_id AS "closedById",s.closure_reason AS "closureReason",s.created_at AS "createdAt",s.updated_at AS "updatedAt",vessel.vessel_name AS "vesselName",vessel.part_number AS "partNumber",${vehicleJson} AS vehicle`,`FROM shipment_cases s JOIN vehicles v ON v.id=s.vehicle_id ${caseVesselJoin} ${where}`,`s.updated_at DESC`,values,page,pageSize);
     return list(items,total,page,pageSize);
   },
   async selectableVoyageCases(q: string, page: number, pageSize: number) {
     const values=q? [contains(q)]:[];
-    const where=`WHERE s.lifecycle='OPEN' AND s.status='RECEIVED_IN_DUBAI' AND NOT EXISTS (SELECT 1 FROM transport_legs l WHERE l.shipment_case_id=s.id AND l.ended_at IS NULL)${q?` AND (s.identifier ILIKE $1 OR v.vin ILIKE $1 OR v.identifier ILIKE $1)`:``}`;
-    const {items,total}=await pageQuery<CaseOptionRow>(`SELECT s.id,s.identifier,s.vehicle_id AS "vehicleId",s.vehicle_assigned_by_id AS "vehicleAssignedById",s.lifecycle,s.status,s.estimated_arrival_at AS "estimatedArrivalAt",s.port_entry_at AS "portEntryAt",s.clearance_responsibility AS "clearanceResponsibility",s.notes,s.closed_at AS "closedAt",s.closed_by_id AS "closedById",s.closure_reason AS "closureReason",s.created_at AS "createdAt",s.updated_at AS "updatedAt",${vehicleJson} AS vehicle`,`FROM shipment_cases s JOIN vehicles v ON v.id=s.vehicle_id ${where}`,`s.updated_at DESC`,values,page,pageSize);
+    const where=`WHERE s.lifecycle='OPEN' AND s.status='RECEIVED_IN_DUBAI' AND NOT EXISTS (SELECT 1 FROM transport_legs l WHERE l.shipment_case_id=s.id AND l.ended_at IS NULL)${q?` AND (s.identifier ILIKE $1 OR v.vin ILIKE $1 OR v.identifier ILIKE $1 OR vessel.vessel_name ILIKE $1 OR vessel.part_number ILIKE $1)`:``}`;
+    const {items,total}=await pageQuery<CaseOptionRow>(`SELECT s.id,s.identifier,s.vehicle_id AS "vehicleId",s.vehicle_assigned_by_id AS "vehicleAssignedById",s.lifecycle,s.status,s.estimated_arrival_at AS "estimatedArrivalAt",s.port_entry_at AS "portEntryAt",s.clearance_responsibility AS "clearanceResponsibility",s.notes,s.closed_at AS "closedAt",s.closed_by_id AS "closedById",s.closure_reason AS "closureReason",s.created_at AS "createdAt",s.updated_at AS "updatedAt",vessel.vessel_name AS "vesselName",vessel.part_number AS "partNumber",${vehicleJson} AS vehicle`,`FROM shipment_cases s JOIN vehicles v ON v.id=s.vehicle_id ${caseVesselJoin} ${where}`,`s.updated_at DESC`,values,page,pageSize);
     return list(items,total,page,pageSize);
   },
   getCase(id: string): Promise<CaseDetail | null> {
     return query<{result: Record<string,unknown>}>(`SELECT to_jsonb(s)||jsonb_build_object(
+      'vesselName',(SELECT vs.vessel_name FROM vessel_shipment_case_assignments va JOIN vessel_shipments vs ON vs.id=va.vessel_shipment_id WHERE va.shipment_case_id=s.id ORDER BY va.assigned_at DESC,va.id DESC LIMIT 1),
+      'partNumber',(SELECT vs.part_number::text FROM vessel_shipment_case_assignments va JOIN vessel_shipments vs ON vs.id=va.vessel_shipment_id WHERE va.shipment_case_id=s.id ORDER BY va.assigned_at DESC,va.id DESC LIMIT 1),
       'vehicle',to_jsonb(v)||jsonb_build_object('customerRelationships',COALESCE((SELECT jsonb_agg(to_jsonb(r)||jsonb_build_object('customer',to_jsonb(c))) FROM (SELECT * FROM vehicle_customer_relationships WHERE vehicle_id=v.id AND ended_at IS NULL LIMIT 1) r JOIN customers c ON c.id=r.customer_id),'[]'::jsonb)),
       'closedBy',(SELECT jsonb_build_object('fullName',e.full_name) FROM employees e WHERE e.id=s.closed_by_id),
       'lifecycleHistory',COALESCE((SELECT jsonb_agg(to_jsonb(h)||jsonb_build_object('actor',jsonb_build_object('fullName',e.full_name)) ORDER BY h.occurred_at) FROM shipment_case_lifecycle_history h JOIN employees e ON e.id=h.actor_id WHERE h.shipment_case_id=s.id),'[]'::jsonb),
@@ -767,7 +775,7 @@ export const transportService = {
     return list(items.map(item=>camelize(item.item)),total,page,pageSize);
   },
   getTrip(id: string): Promise<TripDetail | null> {
-    return query<{result:Record<string,unknown>}>(`SELECT to_jsonb(t)||jsonb_build_object('carrier',to_jsonb(c),'assignments',COALESCE((SELECT jsonb_agg(to_jsonb(a)||jsonb_build_object('shipmentCase',to_jsonb(s)||jsonb_build_object('vehicle',to_jsonb(v))) ORDER BY a.assigned_at) FROM carrier_trip_case_assignments a JOIN shipment_cases s ON s.id=a.shipment_case_id JOIN vehicles v ON v.id=s.vehicle_id WHERE a.trip_id=t.id),'[]'::jsonb)) AS result FROM carrier_trips t JOIN carriers c ON c.id=t.carrier_id WHERE t.id=$1`,[id]).then(r=>r.rows[0]?camelize(r.rows[0].result) as unknown as TripDetail:null);
+    return query<{result:Record<string,unknown>}>(`SELECT to_jsonb(t)||jsonb_build_object('carrier',to_jsonb(c),'assignments',COALESCE((SELECT jsonb_agg(to_jsonb(a)||jsonb_build_object('shipmentCase',to_jsonb(s)||jsonb_build_object('vehicle',to_jsonb(v)||jsonb_build_object('vesselName',(SELECT vs.vessel_name FROM vessel_shipment_case_assignments va JOIN vessel_shipments vs ON vs.id=va.vessel_shipment_id WHERE va.shipment_case_id=s.id ORDER BY va.assigned_at DESC,va.id DESC LIMIT 1),'partNumber',(SELECT vs.part_number::text FROM vessel_shipment_case_assignments va JOIN vessel_shipments vs ON vs.id=va.vessel_shipment_id WHERE va.shipment_case_id=s.id ORDER BY va.assigned_at DESC,va.id DESC LIMIT 1))) ORDER BY a.assigned_at) FROM carrier_trip_case_assignments a JOIN shipment_cases s ON s.id=a.shipment_case_id JOIN vehicles v ON v.id=s.vehicle_id WHERE a.trip_id=t.id),'[]'::jsonb)) AS result FROM carrier_trips t JOIN carriers c ON c.id=t.carrier_id WHERE t.id=$1`,[id]).then(r=>r.rows[0]?camelize(r.rows[0].result) as unknown as TripDetail:null);
   },
   async assignTrip(id: string, caseIds: string[], actorId: string) {
     return withTransaction(async (tx) => {

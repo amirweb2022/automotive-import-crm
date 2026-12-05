@@ -1,6 +1,6 @@
 # Vehicle Excel Import Specification
 
-Status: Approved owner direction, 4 December 2026. Database migrations remain unapplied.
+Status: Approved owner direction, 6 December 2026. The incremental Part migration is approved for the configured Liara PostgreSQL database.
 
 ## Workbook and preview
 
@@ -22,7 +22,8 @@ Confirmation uses the authenticated uploader, preview token, and atomic batch cl
 
 ## UI, history, and APIs
 
-- Currency and the existing vessel name input are required before upload.
+- Currency and vessel name are required before upload; part is optional and accepts positive integer digits in Persian, Arabic, or English. Normalize digits and leading zeroes before saving the part on the batch's vessel shipment. Keep the canonical 11 workbook columns unchanged.
+- Import preview and history show vessel name and the linked vessel shipment's current part; an absent part displays «تعیین نشده».
 - Preview is an immutable table of the 11 source columns and values. Validation status and errors are presented separately from that source table.
 - Confirmation shows loading, disables repeat submission, and reports progress when processing continues asynchronously. On completion show imported, skipped, and failed counts and refresh vehicle data and import history. Errors are clear and Persian.
 - `POST /api/vehicles/import/preview` accepts an authenticated XLSX and explicit currency, saves the parsed snapshot, and returns source data.
@@ -32,4 +33,4 @@ Confirmation uses the authenticated uploader, preview token, and atomic batch cl
 
 ## Acceptance and regression coverage
 
-Cover exact worksheet/header order and ignored sheets; full VIN suffix extraction and exact-six-digit validation; first duplicate retention; all-column read-only source preview; explicit supported currency persistence; automatic exact name/phone matching and per-batch reuse; optional empty/invalid fields; complete vehicle/customer/case/history/vessel/cost associations; transaction rollback and recovery; retry idempotency; actual imported/skipped/failed history totals; duplicate confirmation prevention; and Persian loading/success/error states. Run automated tests, TypeScript validation, and ESLint. Do not apply database migrations or perform manual acceptance testing.
+Cover exact worksheet/header order and ignored sheets; full VIN suffix extraction and exact-six-digit validation; first duplicate retention; all-column read-only source preview; explicit supported currency persistence; automatic exact name/phone matching and per-batch reuse; optional empty/invalid fields; Persian/Arabic/English part digits and invalid part rejection; distinct same-name batches with different or repeated parts; complete vehicle/customer/case/history/vessel/cost associations; transaction rollback and recovery; retry idempotency; actual imported/skipped/failed history totals; duplicate confirmation prevention; and Persian loading/success/error states. Run automated tests, TypeScript validation, ESLint, production build, and Liara PostgreSQL verification using temporary fixtures.

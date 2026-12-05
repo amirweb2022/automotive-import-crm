@@ -50,4 +50,9 @@ describe("vehicle validation", () => {
     expect(vehicleSearchSchema.parse({ q: "honda" })).toEqual({ q: "honda", page: 1, pageSize: 10 });
     expect(vehicleSearchSchema.parse({ q: "\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6" }).q).toBe("123456");
   });
+  it("accepts exact part filters with Persian and Arabic digits",()=>{
+    expect(vehicleSearchSchema.parse({partNumber:"۳۴"}).partNumber).toBe("34");
+    expect(vehicleSearchSchema.parse({partNumber:"٣٤"}).partNumber).toBe("34");
+    expect(vehicleSearchSchema.safeParse({partNumber:"0"}).success).toBe(false);
+  });
 });

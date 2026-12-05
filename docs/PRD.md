@@ -13,6 +13,7 @@ The project owner authorized completion of the remaining implementation and veri
 - Vehicle registration through Excel import is the primary workflow; manual vehicle registration remains available as a secondary action.
 - Vessel shipments are the active sea grouping workflow. Legacy voyage pages and APIs are disabled; existing voyage records and historical references remain preserved.
 - Excel import uses the canonical 11-column Persian vehicle worksheet as a read-only preview, validates only the six-digit chassis suffix, automatically skips duplicates, selects currency explicitly, and identifies customers automatically by normalized name and phone. See [vehicle Excel import specification](specs/vehicle-excel-import.md).
+- Import batches accept an optional positive integer Part (پارت), stored on their distinct vessel shipment. Vessel name and part are searchable, filterable, auditable, and displayed throughout vehicle/case operations, reports, and exports. See [shipment case relationship](specs/shipment-case-grouping.md).
 - SMS is outside the product scope and has been removed from the application. Customer updates are available through permanent tracking links.
 - Permanent customer tracking pages are public, read-only, token-scoped pages with no internal navigation; only open shipment cases and customer-approved vehicle/status/parking fields are displayed.
 - Staff status updates may select any canonical status while preserving clearance guards, case lifecycle, transport assignment integrity, and append-only status history.

@@ -1,6 +1,7 @@
 import { newId, withTransaction } from "@/lib/db";
 import { followingShipmentStatus } from "@/lib/transport/status-transition";
 import type { PoolClient } from "pg";
+import { normalizePartNumber } from "./part";
 type VesselShipmentStatus = "PREPARING"|"LOADED_ON_VESSEL"|"AT_SEA"|"ARRIVED_AT_BANDAR_LENGEH";
 
 const targets: Record<VesselShipmentStatus, "LOADED_ON_VESSEL" | "AT_SEA" | "UNLOADED_AT_LENGEH" | null> = {
@@ -70,6 +71,23 @@ export async function changeStatusWithinTransaction(
 }
 
 export const vesselService = {
+  async updatePart(id: string, value: unknown, actorId: string) {
+    let partNumber: string | null;
+    try { partNumber = normalizePartNumber(value); }
+    catch (error) { throw new VesselError("INVALID_PART", error instanceof Error ? error.message : "شماره پارت معتبر نیست.", 400); }
+    return withTransaction(async tx => {
+      const found = await tx.query<{id:string;partNumber:string|null;status:VesselShipmentStatus}>(
+        `SELECT id,part_number::text AS "partNumber",status FROM vessel_shipments WHERE id=$1 FOR UPDATE`,[id]);
+      const current = found.rows[0];
+      if (!current) throw new VesselError("NOT_FOUND", "Vessel shipment not found", 404);
+      if (current.partNumber === partNumber) return current;
+      await tx.query(`INSERT INTO vessel_shipment_part_history (id,vessel_shipment_id,previous_part_number,new_part_number,actor_id) VALUES ($1,$2,$3,$4,$5)`,
+        [newId(),id,current.partNumber,partNumber,actorId]);
+      const updated = await tx.query<{id:string;partNumber:string|null}>(
+        `UPDATE vessel_shipments SET part_number=$2,updated_at=now() WHERE id=$1 RETURNING id,part_number::text AS "partNumber"`,[id,partNumber]);
+      return updated.rows[0];
+    });
+  },
   async changeStatus(id: string, status: VesselShipmentStatus, actorId: string) {
     try {
       return await withTransaction(

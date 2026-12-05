@@ -7,7 +7,7 @@ const date = dateOnly;
 const notes = optionalText(5000);
 export const destinations = ["Jolfa", "Amirabad", "Bandar Anzali", "Khorramshahr", "Kish", "Qeshm"] as const;
 export const statusValues = ["RECEIVED_IN_DUBAI", "LOADED_ON_VESSEL", "AT_SEA", "UNLOADED_AT_LENGEH", "WAITING_FOR_CARRIER", "IN_TRANSIT_TO_DESTINATION", "ARRIVED_BEHIND_FENCE", "IN_CLEARANCE", "CLEARED"] as const;
-export const pageSchema = z.object({ q: z.string().trim().max(100).transform(normalizeSearchDigits).default(""), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(10) });
+export const pageSchema = z.object({ q: z.string().trim().max(100).transform(normalizeSearchDigits).default(""), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(10), vesselName:z.preprocess(value=>value===""?undefined:value,z.string().trim().min(1).max(160).optional()), partNumber:z.preprocess(value=>value===""?undefined:value,z.string().trim().transform(normalizeSearchDigits).pipe(z.string().regex(/^\d{1,19}$/)).refine(value=>BigInt(value)>0n).transform(value=>BigInt(value).toString()).optional()) });
 export const caseSchema = z.object({ vehicleId: z.string().min(1).max(40), estimatedArrivalAt: optionalNullableDate(date), clearanceResponsibility: z.preprocess((value) => value === "" ? null : value, z.enum(["CUSTOMER", "COMPANY"]).optional().nullable()), notes });
 export const transitionSchema = z.object({ status: z.enum(statusValues), reason: optionalText(1000) });
 export const manualStatusTransitionSchema = z.object({ status: z.enum(statusValues), reason: optionalText(1000) });

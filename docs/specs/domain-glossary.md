@@ -20,6 +20,7 @@ This glossary records the concepts in `docs/PRD.md` and the accepted P0-01 domai
 | Customer assignment history | Effective-dated records of customer assignment, independent of ownership. Assignment does not itself establish or transfer ownership. The current customer assignment determines which customer tracking link displays the vehicle. |
 | Seller / handover party | Party from or through whom the vehicle is received in Dubai. Seller may be unknown at registration. Dubai receipt information may be communicated by Mr. Shabani and recorded by staff. |
 | Vessel / Voyage | A vessel can have many voyages. A voyage is a vessel journey from Dubai toward Bandar Lengeh and can have many vehicle assignments; it records bill of lading and schedule details. |
+| Part | A positive integer identifying a part of one vessel shipment. A vessel shipment owns the current optional part number; shipment cases resolve it through their vessel assignment. |
 | Voyage case assignment | A one-vehicle ShipmentCase's membership in a voyage manifest. A voyage may contain multiple cases; prior assignments remain in history and conflicting active assignments are prevented. |
 | Transport leg | A movement segment with a mode and route. A ShipmentCase may have flexible road and/or additional sea legs, especially for Kish and Qeshm. |
 | Carrier trip | A carrier movement with a manifest of shipment cases and their vehicles, all sharing one destination, plus driver and transporter/plate details. Capacity is measured in vehicles; prior assignments remain in history. |
@@ -41,6 +42,7 @@ This glossary records the concepts in `docs/PRD.md` and the accepted P0-01 domai
 - Customer tracking follows the current customer assignment and does not expose closed shipment cases.
 - Each ShipmentCase contains exactly one vehicle. A vehicle may have multiple historical cases but at most one open case; each case progresses and closes independently.
 - A vessel has many voyages; a voyage has many case assignments. A carrier trip has many case assignments and exactly one common destination.
+- Vessel shipments with the same vessel name remain separate imports, and each shipment has at most one current part number.
 
 ## Terms to keep distinct
 

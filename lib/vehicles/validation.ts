@@ -38,6 +38,8 @@ export const vehicleSearchSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(10),
   from: optionalQuery(dateOnlyText), to: optionalQuery(dateOnlyText),
+  vesselName: optionalQuery(z.string().trim().min(1).max(160)),
+  partNumber: optionalQuery(z.string().trim().transform(normalizeSearchDigits).pipe(z.string().regex(/^\d{1,19}$/)).refine(value => BigInt(value) > 0n).transform(value => BigInt(value).toString())),
 });
 
 export type VehicleInput = z.infer<typeof vehicleInputSchema>;

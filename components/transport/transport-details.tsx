@@ -420,13 +420,15 @@ function Manifest({ assignments, canRemove, busy, onRemove }: ManifestProps) {
   return (
     <Table>
         <thead>
-          <TableRow><TableHead>شماره شاسی خودروها</TableHead><TableHead>خودروها</TableHead><TableHead>وضعیت پرونده</TableHead><TableHead>عملیات</TableHead></TableRow>
+          <TableRow><TableHead>شماره شاسی خودروها</TableHead><TableHead>خودروها</TableHead><TableHead>نام کشتی</TableHead><TableHead>پارت</TableHead><TableHead>وضعیت پرونده</TableHead><TableHead>عملیات</TableHead></TableRow>
         </thead>
         <TableBody>
           {assignments.map((a) => (
             <TableRow key={a.id}>
               <TableCell dir="ltr"><bdi>{a.shipmentCase.identifier} · {a.shipmentCase.vehicle.identifier} · {a.shipmentCase.vehicle.vin}</bdi></TableCell>
               <TableCell>{a.shipmentCase.vehicle.manufacturer ?? ""} {a.shipmentCase.vehicle.model ?? ""}</TableCell>
+              <TableCell>{a.shipmentCase.vehicle.vesselName ?? "تعیین نشده"}</TableCell>
+              <TableCell>{a.shipmentCase.vehicle.partNumber ? `پارت ${BigInt(a.shipmentCase.vehicle.partNumber).toLocaleString("fa-IR")}` : "تعیین نشده"}</TableCell>
               <TableCell><StatusBadge>{transportStatusLabels[a.shipmentCase.status] ?? a.shipmentCase.status}</StatusBadge></TableCell>
               <TableCell>
                 {canRemove && a.shipmentCase.status !== "LOADED_ON_VESSEL" && (
@@ -550,7 +552,7 @@ function CaseDetails({ data }: CaseDetailsProps) {
         <h2 className="text-lg font-bold text-slate-900">وضعیت و عملیات پرونده</h2>
         <p className="text-sm leading-7 text-slate-700">وضعیت فعلی: <strong>{transportStatusLabels[data.status] ?? data.status}</strong> · چرخه: {transportStatusLabels[data.lifecycle] ?? data.lifecycle}</p>
         <h3 className="font-semibold">خودروی این پرونده</h3>
-        <ul className="grid gap-2"><li><Link className="font-semibold text-indigo-700 hover:underline" href={`/vehicles/${data.vehicle.id}`}><bdi>{data.vehicle.identifier} · {data.vehicle.vin}</bdi> · {data.vehicle.manufacturer} {data.vehicle.model}</Link>{data.vehicle.customerRelationships?.[0] && <> · مشتری فعلی: <Link className="font-semibold text-indigo-700 hover:underline" href={`/customers/${data.vehicle.customerRelationships[0].customer.id}`}>{data.vehicle.customerRelationships[0].customer.displayName}</Link> · <span dir="ltr">{data.vehicle.customerRelationships[0].customer.phone}</span></>}</li></ul>
+        <ul className="grid gap-2"><li><Link className="font-semibold text-indigo-700 hover:underline" href={`/vehicles/${data.vehicle.id}`}><bdi>{data.vehicle.identifier} · {data.vehicle.vin}</bdi> · {data.vehicle.manufacturer} {data.vehicle.model}</Link>{data.vehicle.customerRelationships?.[0] && <> · مشتری فعلی: <Link className="font-semibold text-indigo-700 hover:underline" href={`/customers/${data.vehicle.customerRelationships[0].customer.id}`}>{data.vehicle.customerRelationships[0].customer.displayName}</Link> · <span dir="ltr">{data.vehicle.customerRelationships[0].customer.phone}</span></>}</li><li>نام کشتی: {data.vesselName ?? "تعیین نشده"} · پارت: {data.partNumber ? `پارت ${BigInt(data.partNumber).toLocaleString("fa-IR")}` : "تعیین نشده"}</li></ul>
         <ShipmentStatusControl shipmentCaseId={data.id} status={data.status} lifecycle={data.lifecycle} />
         <p>مسئول ترخیص: {responsibilityLabel}</p>
         {data.estimatedArrivalAt && <p>زمان تخمینی رسیدن (برآورد دستی، نه رهگیری زنده): {date(data.estimatedArrivalAt)}</p>}

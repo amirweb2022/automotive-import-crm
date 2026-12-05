@@ -7,6 +7,7 @@ import { vehicleInputSchema, type VehicleInput } from "./validation";
 import { vehicleService } from "./service";
 import { customerInputSchema, normalizePhone } from "@/lib/customers/validation";
 import { nextTransportIdentifier } from "@/lib/transport/identifiers";
+import { normalizePartNumber } from "@/lib/vessels/part";
 
 export const MAX_IMPORT_BYTES = Number(process.env.VEHICLE_IMPORT_MAX_BYTES ?? 5 * 1024 * 1024);
 export const MAX_IMPORT_ROWS = Number(process.env.VEHICLE_IMPORT_MAX_ROWS ?? 500);
@@ -232,7 +233,9 @@ export async function savePreview(
   rows: ImportRow[],
   vesselName = "نامشخص",
   costCurrency: string | null = null,
+  partValue: unknown = null,
 ) {
+  const partNumber = normalizePartNumber(partValue);
   const token = randomBytes(32).toString("base64url");
   const suffixes = [
     ...new Set(rows.flatMap((row) => (row.chassisSuffix ? [row.chassisSuffix] : []))),
@@ -254,12 +257,13 @@ export async function savePreview(
   const batchId = newId();
   const saved = await withTransaction(async (client) => {
     await client.query(
-      `INSERT INTO vehicle_import_batches (id,filename,vessel_name,cost_currency,uploaded_by_id,total_rows,preview_token_hash) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      `INSERT INTO vehicle_import_batches (id,filename,vessel_name,cost_currency,requested_part_number,uploaded_by_id,total_rows,preview_token_hash) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
       [
         batchId,
         filename.slice(0, 255),
         vesselName,
         costCurrency,
+        partNumber,
         employeeId,
         auditedRows.length,
         tokenHash,
@@ -303,6 +307,7 @@ export async function confirmImport(batchId: string, token: string | null, emplo
     filename: string;
     vesselName: string;
     costCurrency: string | null;
+    requestedPartNumber: string | null;
     vesselShipmentId: string | null;
     uploadedById: string;
     createdAt: Date;
@@ -316,7 +321,7 @@ export async function confirmImport(batchId: string, token: string | null, emplo
     status: "PREVIEWED" | "PROCESSING" | "COMPLETED";
     previewTokenHash: string | null;
   }>(
-    `SELECT id,filename,vessel_name AS "vesselName",cost_currency AS "costCurrency",vessel_shipment_id AS "vesselShipmentId",uploaded_by_id AS "uploadedById",created_at AS "createdAt",confirmed_at AS "confirmedAt",processing_started_at AS "processingStartedAt",total_rows AS "totalRows",imported_rows AS "importedRows",skipped_rows AS "skippedRows",failed_rows AS "failedRows",rejected_rows AS "rejectedRows",status,preview_token_hash AS "previewTokenHash" FROM vehicle_import_batches WHERE id=$1 AND uploaded_by_id=$2`,
+    `SELECT id,filename,vessel_name AS "vesselName",cost_currency AS "costCurrency",requested_part_number::text AS "requestedPartNumber",vessel_shipment_id AS "vesselShipmentId",uploaded_by_id AS "uploadedById",created_at AS "createdAt",confirmed_at AS "confirmedAt",processing_started_at AS "processingStartedAt",total_rows AS "totalRows",imported_rows AS "importedRows",skipped_rows AS "skippedRows",failed_rows AS "failedRows",rejected_rows AS "rejectedRows",status,preview_token_hash AS "previewTokenHash" FROM vehicle_import_batches WHERE id=$1 AND uploaded_by_id=$2`,
     [batchId, employeeId],
   );
   const batch = found.rows[0];
@@ -399,14 +404,18 @@ export async function confirmImport(batchId: string, token: string | null, emplo
     vesselShipmentId = await withTransaction(async (client) => {
       const id = newId();
       await client.query(
-        `INSERT INTO vessel_shipments (id,identifier,vessel_name,created_by_id,updated_at) VALUES ($1,$2,$3,$4,now())`,
-        [id, await nextTransportIdentifier(client, "vesselShipment"), batch.vesselName, employeeId],
+        `INSERT INTO vessel_shipments (id,identifier,vessel_name,part_number,created_by_id,updated_at) VALUES ($1,$2,$3,$4,$5,now())`,
+        [id, await nextTransportIdentifier(client, "vesselShipment"), batch.vesselName, batch.requestedPartNumber, employeeId],
+      );
+      if (batch.requestedPartNumber !== null) await client.query(
+        `INSERT INTO vessel_shipment_part_history (id,vessel_shipment_id,previous_part_number,new_part_number,actor_id) VALUES ($1,$2,NULL,$3,$4)`,
+        [newId(),id,batch.requestedPartNumber,employeeId],
       );
       await client.query(
         `INSERT INTO vessel_shipment_status_history (id,vessel_shipment_id,to_status,actor_id) VALUES ($1,$2,'PREPARING',$3)`,
         [newId(), id, employeeId],
       );
-      await client.query(`UPDATE vehicle_import_batches SET vessel_shipment_id=$2 WHERE id=$1`, [
+      await client.query(`UPDATE vehicle_import_batches SET vessel_shipment_id=$2,requested_part_number=NULL WHERE id=$1`, [
         batchId,
         id,
       ]);

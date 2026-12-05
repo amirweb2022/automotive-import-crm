@@ -39,4 +39,29 @@ describe("vessel shipment status transaction",()=>{
     setup(0);await expect(vesselService.changeStatus("vessel-1","AT_SEA","employee-1")).rejects.toMatchObject({code:"INVALID_TRANSITION"} satisfies Partial<VesselError>);
     expect(client.query.mock.calls.some(([sql])=>String(sql).startsWith("UPDATE vessel_shipments"))).toBe(false);
   });
+  it("updates and audits a part at any vessel status without touching assignments or statuses",async()=>{
+    setup(0);
+    client.query.mockReset().mockImplementation(async(sql:string)=>{
+      if(sql.includes("FROM vessel_shipments"))return{rows:[{id:"vessel-1",partNumber:"34",status:"ARRIVED_AT_BANDAR_LENGEH"}],rowCount:1};
+      if(sql.startsWith("UPDATE vessel_shipments"))return{rows:[{id:"vessel-1",partNumber:"35"}],rowCount:1};
+      return{rows:[],rowCount:1};
+    });
+    await expect(vesselService.updatePart("vessel-1","۳۵","employee-1")).resolves.toMatchObject({partNumber:"35"});
+    const sql=client.query.mock.calls.map(([text])=>String(text));
+    expect(sql.some(text=>text.startsWith("INSERT INTO vessel_shipment_part_history"))).toBe(true);
+    expect(sql.some(text=>text.startsWith("UPDATE shipment_cases"))).toBe(false);
+    expect(sql.some(text=>text.startsWith("UPDATE vessel_shipment_case_assignments"))).toBe(false);
+  });
+  it("allows clearing a part and records the previous value",async()=>{
+    setup(0);
+    client.query.mockReset().mockImplementation(async(sql:string)=>{
+      if(sql.includes("FROM vessel_shipments"))return{rows:[{id:"vessel-1",partNumber:"34",status:"ARRIVED_AT_BANDAR_LENGEH"}],rowCount:1};
+      if(sql.startsWith("UPDATE vessel_shipments"))return{rows:[{id:"vessel-1",partNumber:null}],rowCount:1};
+      return{rows:[],rowCount:1};
+    });
+    await expect(vesselService.updatePart("vessel-1",null,"employee-1")).resolves.toMatchObject({partNumber:null});
+    const history=client.query.mock.calls.find(([text])=>String(text).startsWith("INSERT INTO vessel_shipment_part_history"));
+    expect(history?.[1]).toContain("34");
+    expect(history?.[1]).toContain(null);
+  });
 });

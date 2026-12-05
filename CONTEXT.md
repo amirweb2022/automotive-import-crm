@@ -22,6 +22,10 @@ _Avoid_: Chassis suffix
 An initiated transport process for exactly one vehicle. Its status, status history, ETA, clearance process, lifecycle, handover, and transport progression belong to that vehicle's case.
 _Avoid_: Vehicle
 
+**Part**:
+A positive integer identifying a part of a vessel shipment. A vessel shipment has at most one current part number, which may be unassigned.
+_Avoid_: Voyage part
+
 **Voyage**:
 A vessel journey that may carry many shipment cases and receives a system-generated voyage code. Each case represents one vehicle.
 

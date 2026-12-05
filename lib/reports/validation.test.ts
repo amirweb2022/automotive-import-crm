@@ -26,6 +26,10 @@ describe("reportQuerySchema", () => {
     expect(reportQuerySchema.safeParse({ pageSize: 101 }).success).toBe(false);
     expect(reportQuerySchema.safeParse({ status: "NOT_A_STATUS" }).success).toBe(false);
   });
+  it("normalizes part filters and accepts independent vessel filters",()=>{
+    expect(reportQuerySchema.parse({vesselName:"Sea Star",partNumber:"۳۴",q:"۳۴"})).toMatchObject({vesselName:"Sea Star",partNumber:"34",q:"34"});
+    expect(reportQuerySchema.safeParse({partNumber:"0"}).success).toBe(false);
+  });
 
   it("rejects filter and report combinations that have no defined meaning", () => {
     expect(reportQuerySchema.safeParse({ report: "clearance", voyageId: "v-1" }).success).toBe(false);

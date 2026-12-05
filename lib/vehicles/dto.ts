@@ -7,7 +7,7 @@ export type VehicleEditDTO = {
   notes: string | null;
 };
 
-export type VehicleListItemDTO = VehicleEditDTO & { vin: string };
+export type VehicleListItemDTO = VehicleEditDTO & { vin: string; vesselName: string | null; partNumber: string | null };
 
 export type FinancialAmountDTO = { amount: string };
 
@@ -20,6 +20,8 @@ export function toVehicleListItemDTO(vehicle: VehicleListItemDTO): VehicleListIt
     modelYear: vehicle.modelYear,
     exteriorColor: vehicle.exteriorColor,
     notes: vehicle.notes,
+    vesselName: vehicle.vesselName,
+    partNumber: vehicle.partNumber,
   };
 }
 

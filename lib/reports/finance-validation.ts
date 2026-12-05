@@ -1,10 +1,14 @@
 import { z } from "zod";
 import { dateOnlyToDate, dateOnlyText } from "@/lib/date-only";
 import { optionalQuery } from "@/lib/optional-fields";
+import { normalizeSearchDigits } from "@/lib/vehicles/search";
 
 export const financeQuerySchema = z.object({
   vehicleId: optionalQuery(z.string().trim().min(1).max(128)),
   vin: optionalQuery(z.string().trim().min(1).max(17)),
+  q: optionalQuery(z.string().trim().max(160).transform(normalizeSearchDigits)),
+  vesselName: optionalQuery(z.string().trim().min(1).max(160)),
+  partNumber: optionalQuery(z.string().trim().transform(normalizeSearchDigits).pipe(z.string().regex(/^\d{1,19}$/)).refine(value=>BigInt(value)>0n).transform(value=>BigInt(value).toString())),
   customerId: optionalQuery(z.string().trim().min(1).max(128)),
   categoryId: optionalQuery(z.string().trim().min(1).max(128)),
   currency: optionalQuery(z.string().trim().length(3).transform(value => value.toUpperCase())),

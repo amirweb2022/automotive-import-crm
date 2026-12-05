@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { query, client, db, state } = vi.hoisted(() => {
   const client={query:vi.fn()};
-  const state={status:"PREVIEWED",existingVehicle:false,failVehicleInsert:false,hash:""};
+  const state={status:"PREVIEWED",existingVehicle:false,failVehicleInsert:false,hash:"",vesselShipmentId:"vessel-1" as string|null,requestedPartNumber:null as string|null};
   const query=vi.fn();
   const db={newId:vi.fn(()=>"generated-id"),query:vi.fn(),withTransaction:vi.fn(async (work:(client:typeof client)=>Promise<unknown>)=>{
     await client.query("BEGIN");try{const result=await work(client);await client.query("COMMIT");return result;}catch(error){await client.query("ROLLBACK");throw error;}
@@ -16,11 +16,11 @@ import { confirmImport } from "./excel";
 
 const validData={chassisSuffix:"004352",manufacturer:"Honda",model:"Accord",modelYear:2020,exteriorColor:null,notes:null};
 const rows=(records:unknown[]=[])=>({rows:records,rowCount:records.length});
-const batch=()=>({id:"batch-1",filename:"cars.xlsx",vesselName:"Test vessel",costCurrency:null,vesselShipmentId:"vessel-1",uploadedById:"employee-1",createdAt:new Date(),confirmedAt:null,processingStartedAt:null,totalRows:1,importedRows:0,skippedRows:0,failedRows:0,rejectedRows:0,status:state.status,previewTokenHash:state.hash});
+const batch=()=>({id:"batch-1",filename:"cars.xlsx",vesselName:"Test vessel",costCurrency:null,requestedPartNumber:state.requestedPartNumber,vesselShipmentId:state.vesselShipmentId,uploadedById:"employee-1",createdAt:new Date(),confirmedAt:null,processingStartedAt:null,totalRows:1,importedRows:0,skippedRows:0,failedRows:0,rejectedRows:0,status:state.status,previewTokenHash:state.hash});
 
 describe("PostgreSQL Excel import workflow",()=>{
   beforeEach(()=>{
-    vi.clearAllMocks();state.status="PREVIEWED";state.existingVehicle=false;state.failVehicleInsert=false;
+    vi.clearAllMocks();state.status="PREVIEWED";state.existingVehicle=false;state.failVehicleInsert=false;state.vesselShipmentId="vessel-1";state.requestedPartNumber=null;
     state.hash=createHash("sha256").update("token").digest("hex");
     query.mockImplementation(async(sql:string)=>{
       if(sql.includes("FROM vehicle_import_batches WHERE id=$1 AND uploaded_by_id=$2"))return rows([batch()]);
@@ -62,6 +62,25 @@ describe("PostgreSQL Excel import workflow",()=>{
     expect(statements.some(sql=>sql.includes("UPDATE vehicle_import_rows SET outcome='IMPORTED'"))).toBe(true);
     expect(statements).toContain("COMMIT");
     expect(client.query).not.toHaveBeenCalledWith("ROLLBACK");
+  });
+
+  it("creates a vessel shipment with the staged part and records its initial audit entry",async()=>{
+    state.vesselShipmentId=null;
+    state.requestedPartNumber="34";
+    client.query.mockImplementation(async(sql:string)=>{
+      if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return rows();
+      if(sql.includes("INSERT INTO identifier_counters"))return rows([{value:"1"}]);
+      if(sql.includes("SELECT outcome,classification,count(*)"))return rows([{outcome:"IMPORTED",classification:"VALID",count:"1"}]);
+      if(sql.includes("INSERT INTO vehicles"))return rows([{id:"vehicle-1",identifier:"VEH-000001",vin:"004352",manufacturer:"Honda",model:"Accord",modelYear:2020,exteriorColor:null,notes:null,createdAt:new Date(),updatedAt:new Date()}]);
+      return rows([{id:"row-1"}]);
+    });
+    await expect(confirmImport("batch-1","token","employee-1")).resolves.toMatchObject({imported:1});
+    const statements=client.query.mock.calls.map(([sql])=>String(sql));
+    const vesselInsert=client.query.mock.calls.find(([sql])=>String(sql).includes("INSERT INTO vessel_shipments"));
+    const auditInsert=client.query.mock.calls.find(([sql])=>String(sql).includes("INSERT INTO vessel_shipment_part_history"));
+    expect(vesselInsert?.[1]).toEqual(["generated-id","VES-000001","Test vessel","34","employee-1"]);
+    expect(auditInsert?.[1]).toEqual(["generated-id","generated-id","34","employee-1"]);
+    expect(statements.some(sql=>sql.includes("requested_part_number=NULL"))).toBe(true);
   });
 
   it("rejects an existing VIN without creating a second vehicle",async()=>{

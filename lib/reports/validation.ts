@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { dateOnlyToDate, dateOnlyText } from "@/lib/date-only";
 import { optionalQuery } from "@/lib/optional-fields";
+import { normalizeSearchDigits } from "@/lib/vehicles/search";
 
 export const reportQuerySchema = z.object({
   report: z.enum(["overview", "shipments", "delays", "stages", "sea", "land", "clearance"]).default("overview"),
@@ -14,6 +15,9 @@ export const reportQuerySchema = z.object({
   shipmentCaseId: optionalQuery(z.string().trim().min(1).max(128)),
   carrierId: optionalQuery(z.string().trim().min(1).max(128)),
   voyageId: optionalQuery(z.string().trim().min(1).max(128)),
+  vesselName: optionalQuery(z.string().trim().min(1).max(160)),
+  partNumber: optionalQuery(z.string().trim().transform(normalizeSearchDigits).pipe(z.string().regex(/^\d{1,19}$/)).refine(value => BigInt(value)>0n).transform(value=>BigInt(value).toString())),
+  q: optionalQuery(z.string().trim().max(160).transform(normalizeSearchDigits)),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
   cursor: z.string().trim().min(1).max(128).optional(),

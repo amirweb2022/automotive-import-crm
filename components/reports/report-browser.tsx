@@ -17,11 +17,12 @@ const reports = [
   ["overview", "نمای کلی"], ["shipments", "پرونده‌های حمل"], ["delays", "تأخیرها"], ["stages", "تحلیل مراحل"], ["sea", "گزارش دریایی"], ["land", "گزارش زمینی"], ["clearance", "گزارش ترخیص"],
 ] as const;
 const persianNumber = (value: unknown) => typeof value === "number" ? new Intl.NumberFormat("fa-IR").format(value) : String(value ?? "—");
+const partLabel = (value: unknown) => value === null || value === undefined || value === "" ? "تعیین نشده" : `پارت ${BigInt(String(value)).toLocaleString("fa-IR")}`;
 
 export function ReportBrowser({ initialOverview }: { initialOverview?: Payload }) {
   const [report, setReport] = useState<(typeof reports)[number][0]>("overview");
   const [windowDays, setWindowDays] = useState(30);
-  const [filters, setFilters] = useState({ from: "", to: "", status: "", lifecycle: "", destination: "", customerId: "", shipmentCaseId: "", carrierId: "", voyageId: "" });
+  const [filters, setFilters] = useState({ from: "", to: "", status: "", lifecycle: "", destination: "", customerId: "", shipmentCaseId: "", carrierId: "", voyageId: "", q:"", vesselName:"", partNumber:"" });
   const [appliedFilters, setAppliedFilters] = useState(filters);
   const [page, setPage] = useState(1);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -70,6 +71,9 @@ export function ReportBrowser({ initialOverview }: { initialOverview?: Payload }
     <fieldset className="grid min-w-0 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4 sm:p-5"><legend className="px-2 text-sm font-bold text-slate-800">فیلترهای گزارش</legend>
       <label className={fieldClass}>از تاریخ<JalaliDatePicker value={filters.from} onChange={value => updateFilter("from", value ?? "")} /></label>
       <label className={fieldClass}>تا تاریخ (شامل این روز)<JalaliDatePicker value={filters.to} onChange={value => updateFilter("to", value ?? "")} /></label>
+      <label className={fieldClass}>جست‌وجوی کشتی یا پارت<Input value={filters.q} onChange={event => updateFilter("q",event.target.value)}/></label>
+      <label className={fieldClass}>نام کشتی<Input value={filters.vesselName} onChange={event => updateFilter("vesselName",event.target.value)}/></label>
+      <label className={fieldClass}>پارت<Input dir="ltr" inputMode="numeric" value={filters.partNumber} onChange={event => updateFilter("partNumber",event.target.value)}/></label>
       <label className={fieldClass}>وضعیت فعلی<select className={selectClass} value={filters.status} onChange={event => updateFilter("status", event.target.value)}><option value="">همه وضعیت‌ها</option>{Object.entries(transportStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <label className={fieldClass}>چرخه پرونده<select className={selectClass} value={filters.lifecycle} onChange={event => updateFilter("lifecycle", event.target.value)}><option value="">همه پرونده‌ها</option><option value="OPEN">باز</option><option value="CLOSED">بسته</option></select></label>
       {report !== "overview" && <>
@@ -79,7 +83,7 @@ export function ReportBrowser({ initialOverview }: { initialOverview?: Payload }
       </>}
       <PublicRecordFilter label="مشتری" endpoint="/api/customers" value={filters.customerId} onChange={value => updateFilter("customerId", value)} />
       <PublicRecordFilter label="پرونده حمل" endpoint="/api/transport-select/all-cases" value={filters.shipmentCaseId} onChange={value => updateFilter("shipmentCaseId", value)} />
-      <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-4"><Button type="button" onClick={() => { setAppliedFilters(filters); setPage(1); setStageCursor(null); }}>اعمال فیلتر</Button><Button type="button" variant="secondary" onClick={() => { const empty = { from: "", to: "", status: "", lifecycle: "", destination: "", customerId: "", shipmentCaseId: "", carrierId: "", voyageId: "" }; setFilters(empty); setAppliedFilters(empty); setPage(1); setStageCursor(null); }}>حذف فیلترها</Button></div>
+      <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-4"><Button type="button" onClick={() => { setAppliedFilters(filters); setPage(1); setStageCursor(null); }}>اعمال فیلتر</Button><Button type="button" variant="secondary" onClick={() => { const empty = { from: "", to: "", status: "", lifecycle: "", destination: "", customerId: "", shipmentCaseId: "", carrierId: "", voyageId: "", q:"", vesselName:"", partNumber:"" }; setFilters(empty); setAppliedFilters(empty); setPage(1); setStageCursor(null); }}>حذف فیلترها</Button></div>
     </fieldset>
     {report === "stages" && <label className={`${fieldClass} max-w-sm`}>بازه تحلیل
       <select className={selectClass} value={windowDays} onChange={event => { setWindowDays(Number(event.target.value)); setPage(1); setStageCursor(null); }}><option value={30}>۳۰ روز</option><option value={90}>۹۰ روز</option><option value={180}>۱۸۰ روز</option><option value={365}>۳۶۵ روز</option></select>
@@ -100,6 +104,7 @@ export function ReportBrowser({ initialOverview }: { initialOverview?: Payload }
     </>}
     {!visibleLoading && !visibleError && report === "stages" && <section className={panelClass}><h2 className="text-base font-bold text-slate-900">مدت حضور در مراحل</h2>{summaries.length ? <Table><TableHeader><TableRow><TableHead>مرحله</TableHead><TableHead>نمونه</TableHead><TableHead>تعداد معتبر</TableHead><TableHead>میانگین</TableHead><TableHead>میانه</TableHead></TableRow></TableHeader><TableBody>{summaries.map((item, index) => <TableRow key={`${item.status}-${item.kind}-${index}`}><TableCell>{transportStatusLabels[String(item.status)] ?? String(item.status)}</TableCell><TableCell>{item.kind === "ongoing" ? "جاری" : "تکمیل‌شده"}</TableCell><TableCell>{persianNumber(item.sampleCount)}</TableCell><TableCell>{item.sufficient ? `${persianNumber(Math.round(Number(item.averageMs) / 86400000))} روز` : "داده کافی نیست"}</TableCell><TableCell>{item.sufficient ? `${persianNumber(Math.round(Number(item.medianMs) / 86400000))} روز` : "داده کافی نیست"}</TableCell></TableRow>)}</TableBody></Table> : <p className="text-sm text-slate-500">داده معتبری در این بازه ثبت نشده است.</p>}<p className="text-xs leading-6 text-slate-500">فقط گذارهای معتبر ثبت‌شده محاسبه می‌شوند؛ حداقل پنج نمونه برای آمار لازم است.</p></section>}
     {!visibleLoading && !visibleError && ["shipments", "delays", "sea", "land", "clearance"].includes(report) && <section className={panelClass}><h2 className="text-base font-bold text-slate-900">{reports.find(item => item[0] === report)?.[1]}</h2>{items.length ? <div className="grid divide-y divide-slate-100">{items.map((item, index) => <article className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm" key={`${String(item.shipmentCaseId ?? item.id ?? index)}-${String(item.type ?? index)}`}>
+      {["shipments","delays","clearance"].includes(report) && <small>نام کشتی: {String((item.vehicle as Record<string,unknown>|undefined)?.vesselName ?? "تعیین نشده")} · پارت: {partLabel((item.vehicle as Record<string,unknown>|undefined)?.partNumber)}</small>}
       {report === "shipments" && <><Link href={`/shipments/${item.id}`}>پرونده {String(item.id)}</Link><span>{((item.vehicles as Array<{ vehicle: { vin: string } }> | undefined) ?? []).map(membership => membership.vehicle.vin).join("، ")} · {transportStatusLabels[String(item.status)] ?? String(item.status)}</span><small>{item.lifecycle === "OPEN" ? "باز" : "بسته"} · آخرین تغییر {String(item.updatedAt)}</small></>}
       {report === "delays" && <><Link href={`/shipments/${item.shipmentCaseId}`}>پرونده {String(item.shipmentCaseId)}</Link><span>{String(item.label ?? (transportStatusLabels[String(item.status)] ?? item.status))}</span>{item.thresholdDays ? <small>آستانه: {persianNumber(item.thresholdDays)} روز</small> : null}</>}
       {report === "sea" && <><strong>{String(item.identifier)}</strong><span>{String(item.vesselName)}</span><span>خودروهای تخصیص‌یافته: {persianNumber(item.vehicleCount)}</span><small>{portLabel(String(item.destinationPort ?? ""))}</small></>}

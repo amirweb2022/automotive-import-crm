@@ -77,6 +77,8 @@ type ListPageProps = {
   searchParams: Promise<{
     q?: string;
     page?: string;
+    vesselName?:string;
+    partNumber?:string;
   }>;
 };
 
@@ -95,6 +97,8 @@ export async function ListPage({
     q: params.q ?? "",
     page: params.page ?? 1,
     pageSize: 10,
+    vesselName:params.vesselName??undefined,
+    partNumber:params.partNumber??undefined,
   });
 
   const query = parsed.success
@@ -106,7 +110,8 @@ export async function ListPage({
       ? await transportService.listCases(
           query.q,
           query.page,
-          query.pageSize
+          query.pageSize,
+          {vesselName:query.vesselName,partNumber:query.partNumber}
         )
       : kind === "voyages"
         ? await transportService.listVoyages(
@@ -142,6 +147,7 @@ export async function ListPage({
             placeholder={kind === "cases" ? "شناسه پرونده یا شماره شاسی" : kind === "voyages" ? "شناسه سفر یا نام شناور" : kind === "carriers" ? "شناسه حامل، پلاک یا نام راننده" : "مقصد یا پلاک حامل"}
           />
         </label>
+        {kind === "cases" && <><label className="grid gap-2 text-sm font-medium text-slate-700">نام کشتی<input name="vesselName" defaultValue={query.vesselName??""} className="min-h-11 rounded-xl border border-slate-300 px-3"/></label><label className="grid gap-2 text-sm font-medium text-slate-700">پارت<input name="partNumber" inputMode="numeric" defaultValue={query.partNumber??""} className="min-h-11 rounded-xl border border-slate-300 px-3"/></label></>}
 
           <Button variant="secondary" type="submit">
             جست‌وجو
@@ -159,6 +165,8 @@ export async function ListPage({
                   <>
                     <TableHead>شماره شاسی خودروها</TableHead>
                     <TableHead>خودروها (سازنده و مدل)</TableHead>
+                    <TableHead>نام کشتی</TableHead>
+                    <TableHead>پارت</TableHead>
                     <TableHead>وضعیت</TableHead>
                     <TableHead>چرخه پرونده</TableHead>
                     <TableHead>برآورد رسیدن</TableHead>
@@ -193,7 +201,7 @@ export async function ListPage({
 
             <TableBody>
               {result.items.map((row) => {
-                if (kind === "cases" && isCaseRow(row)) return <TableRow key={row.id}><TableCell><Link className="font-semibold text-indigo-700 hover:underline" href={`/shipments/${row.id}`}><bdi>{row.identifier}</bdi></Link></TableCell><TableCell><bdi>{row.vehicle.identifier} · {row.vehicle.vin}</bdi> · {row.vehicle.manufacturer ?? ""} {row.vehicle.model ?? ""}</TableCell><TableCell><StatusBadge>{transportStatusLabels[row.status] ?? row.status}</StatusBadge></TableCell><TableCell><StatusBadge>{transportStatusLabels[row.lifecycle] ?? row.lifecycle}</StatusBadge></TableCell><TableCell>{dt(row.estimatedArrivalAt)}</TableCell><TableCell><RecordActions recordId={row.id} editHref={`/shipments/${row.id}`} canDelete={actor.role === "ADMIN"} disabledReason="سوابق عملیاتی پرونده باید حفظ شوند."/></TableCell></TableRow>;
+                if (kind === "cases" && isCaseRow(row)) return <TableRow key={row.id}><TableCell><Link className="font-semibold text-indigo-700 hover:underline" href={`/shipments/${row.id}`}><bdi>{row.identifier}</bdi></Link></TableCell><TableCell><bdi>{row.vehicle.identifier} · {row.vehicle.vin}</bdi> · {row.vehicle.manufacturer ?? ""} {row.vehicle.model ?? ""}</TableCell><TableCell>{row.vesselName ?? "تعیین نشده"}</TableCell><TableCell>{row.partNumber ? `پارت ${BigInt(row.partNumber).toLocaleString("fa-IR")}` : "تعیین نشده"}</TableCell><TableCell><StatusBadge>{transportStatusLabels[row.status] ?? row.status}</StatusBadge></TableCell><TableCell><StatusBadge>{transportStatusLabels[row.lifecycle] ?? row.lifecycle}</StatusBadge></TableCell><TableCell>{dt(row.estimatedArrivalAt)}</TableCell><TableCell><RecordActions recordId={row.id} editHref={`/shipments/${row.id}`} canDelete={actor.role === "ADMIN"} disabledReason="سوابق عملیاتی پرونده باید حفظ شوند."/></TableCell></TableRow>;
                 if (kind === "voyages" && isVoyageRow(row)) return <TableRow key={row.id}><TableCell><Link className="font-semibold text-indigo-700 hover:underline" href={`/voyages/${row.id}`}>{row.identifier}</Link></TableCell><TableCell>{row.vesselName}</TableCell><TableCell>{portLabel(row.originPort)} ← {portLabel(row.destinationPort)}</TableCell><TableCell>{dt(row.estimatedDepartureAt)}</TableCell><TableCell>{row.vehicleCount.toLocaleString("fa-IR")}</TableCell><TableCell><RecordActions recordId={row.id} editAction={<TransportEditDialog kind="voyages" record={row}/>} deleteKind="voyages" canDelete={actor.role === "ADMIN"}/></TableCell></TableRow>;
                 if (kind === "carriers" && isCarrierRow(row)) return <TableRow key={row.id}><TableCell><Link className="font-semibold text-indigo-700 hover:underline" href={`/carriers/${row.id}`}>{row.identifier}</Link></TableCell><TableCell dir="ltr">{row.registrationPlate}</TableCell><TableCell>{row.driverName}</TableCell><TableCell>{row.capacity.toLocaleString("fa-IR")}</TableCell><TableCell><StatusBadge tone={row.isActive ? "active" : "inactive"}>{row.isActive ? "فعال" : "غیرفعال"}</StatusBadge></TableCell><TableCell><RecordActions recordId={row.id} editAction={<TransportEditDialog kind="carriers" record={row}/>} deleteKind="carriers" canDelete={actor.role === "ADMIN"}/></TableCell></TableRow>;
                 if (kind === "trips" && isTripRow(row)) return <TableRow key={row.id}><TableCell><Link className="font-semibold text-indigo-700 hover:underline" href={`/carrier-trips/${row.id}`}>{row.carrier.registrationPlate}</Link></TableCell><TableCell>{destinationLabel(row.destination)}</TableCell><TableCell>{dt(row.plannedDepartureAt)}</TableCell><TableCell>{row.vehicleCount.toLocaleString("fa-IR")}</TableCell><TableCell><RecordActions recordId={row.id} editAction={<TransportEditDialog kind="trips" record={row}/>} deleteKind="trips" canDelete={actor.role === "ADMIN"}/></TableCell></TableRow>;

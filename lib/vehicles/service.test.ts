@@ -19,6 +19,6 @@ describe("vehicle service", () => {
     vi.mocked(vehicleRepository.search).mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 10, totalPages: 0 } as never);
     await expect(vehicleService.get("v1")).resolves.toMatchObject({ id: "v1" });
     await vehicleService.search("honda", 1, 10);
-    expect(vehicleRepository.search).toHaveBeenCalledWith("honda", 1, 10, undefined, undefined);
+    expect(vehicleRepository.search).toHaveBeenCalledWith("honda", 1, 10, undefined, undefined, {});
   });
 });

@@ -3,6 +3,7 @@ import { financeQuerySchema } from "./finance-validation";
 describe("finance filters", () => {
   it("accepts filters and normalizes currency", () => expect(financeQuerySchema.parse({ currency: "usd" }).currency).toBe("USD"));
   it("allows one-day inclusive date ranges", () => expect(financeQuerySchema.safeParse({ from: "2026-11-22", to: "2026-11-22" }).success).toBe(true));
+  it("normalizes part filtering while preserving vessel filter values",()=>expect(financeQuerySchema.parse({vesselName:"Sea Star",partNumber:"٣٤"})).toMatchObject({vesselName:"Sea Star",partNumber:"34"}));
   it("treats blank optional filter controls as omitted", () => {
     const parsed = financeQuerySchema.parse({ from: "", to: "", currency: "", status: "" });
     expect(parsed.from).toBeUndefined();

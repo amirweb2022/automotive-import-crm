@@ -47,8 +47,8 @@ export const vehicleService = {
   get(id: string) {
     return vehicleRepository.findById(id);
   },
-  async search(query: string, page: number, pageSize: number, from?: string, to?: string) {
-    const result = await vehicleRepository.search(query, page, pageSize, from, to);
+  async search(query: string, page: number, pageSize: number, from?: string, to?: string, filters:{vesselName?:string;partNumber?:string}={}) {
+    const result = await vehicleRepository.search(query, page, pageSize, from, to, filters);
     return { ...result, items: result.items.map(toVehicleListItemDTO) };
   },
 };

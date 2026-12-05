@@ -2,6 +2,7 @@ import { authorizeAdminApi } from "@/lib/auth/api";
 import { financeService } from "@/lib/reports/finance-service";
 import { toFinanceQuery } from "@/lib/reports/finance-validation";
 import { createCsv, createXlsx, MAX_REPORT_EXPORT_ROWS } from "@/lib/reports/export";
+import { formatPart } from "@/lib/vessels/part";
 import { reportsService } from "@/lib/reports/service";
 import { reportQuerySchema } from "@/lib/reports/validation";
 import { authorized } from "@/lib/transport/http";
@@ -57,8 +58,8 @@ export async function GET(request: Request) {
     try {
       const filters = toFinanceQuery(url.searchParams);
       const records = await financeService.exportRows(filters, MAX_REPORT_EXPORT_ROWS);
-      const rows = records.map(item => [nested(item, "vehicle", "vin"), nested(item, "category", "name"), item.description, item.currency, item.amount, item.paidAmount, item.outstandingAmount, item.paymentStatus, dateOnlyCell(item.incurredAt)]);
-      return await fileResponse(format, "financial-report", ["شماره شاسی", "دسته هزینه", "شرح", "ارز", "هزینه", "پرداخت‌شده", "مانده", "وضعیت پرداخت", "تاریخ هزینه"], rows, new Date().toISOString(), Object.fromEntries(url.searchParams), 0);
+      const rows = records.map(item => [nested(item, "vehicle", "vin"), item.vesselName ?? "تعیین نشده", formatPart(typeof item.partNumber === "string" ? item.partNumber : null), nested(item, "category", "name"), item.description, item.currency, item.amount, item.paidAmount, item.outstandingAmount, item.paymentStatus, dateOnlyCell(item.incurredAt)]);
+      return await fileResponse(format, "financial-report", ["شماره شاسی", "نام کشتی", "پارت", "دسته هزینه", "شرح", "ارز", "هزینه", "پرداخت‌شده", "مانده", "وضعیت پرداخت", "تاریخ هزینه"], rows, new Date().toISOString(), Object.fromEntries(url.searchParams), 0);
     } catch (error) { console.error("Financial report export failed", error); return Response.json({ error: { code: "VALIDATION_ERROR", message: persianErrorMessage({ code: "VALIDATION_ERROR", status: 400, message: error instanceof Error ? error.message : undefined }) } }, { status: 400 }); }
   }
 

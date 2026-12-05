@@ -47,6 +47,8 @@ type VehicleSummary = {
   notes: string | null;
   createdAt: Date;
   updatedAt: Date;
+  vesselName:string|null;
+  partNumber:string|null;
 };
 type ShipmentCaseSummary = {
   id: string;
@@ -110,7 +112,7 @@ async function loadProcess(id: string, client?: PoolClient): Promise<ClearancePr
   if (!process) return null;
   const [caseResult, assigneeResult, stepsResult, historyResult] = await Promise.all([
     run<ShipmentCaseSummary>(
-      `SELECT s.id, s.identifier, s.vehicle_id AS "vehicleId", s.lifecycle, s.status, s.clearance_responsibility AS "clearanceResponsibility", s.destination, s.estimated_arrival_at AS "estimatedArrivalAt", s.port_entry_at AS "portEntryAt", s.closed_at AS "closedAt", s.closed_by_id AS "closedById", s.closure_reason AS "closureReason", s.notes, s.created_at AS "createdAt", s.updated_at AS "updatedAt", jsonb_build_object('id',v.id,'identifier',v.identifier,'vin',v.vin,'manufacturer',v.manufacturer,'model',v.model,'modelYear',v.model_year,'exteriorColor',v.exterior_color,'notes',v.notes,'createdAt',v.created_at,'updatedAt',v.updated_at) AS vehicle FROM shipment_cases s JOIN vehicles v ON v.id = s.vehicle_id WHERE s.id = $1`,
+      `SELECT s.id, s.identifier, s.vehicle_id AS "vehicleId", s.lifecycle, s.status, s.clearance_responsibility AS "clearanceResponsibility", s.destination, s.estimated_arrival_at AS "estimatedArrivalAt", s.port_entry_at AS "portEntryAt", s.closed_at AS "closedAt", s.closed_by_id AS "closedById", s.closure_reason AS "closureReason", s.notes, s.created_at AS "createdAt", s.updated_at AS "updatedAt", jsonb_build_object('id',v.id,'identifier',v.identifier,'vin',v.vin,'manufacturer',v.manufacturer,'model',v.model,'modelYear',v.model_year,'exteriorColor',v.exterior_color,'notes',v.notes,'createdAt',v.created_at,'updatedAt',v.updated_at,'vesselName',(SELECT vs.vessel_name FROM vessel_shipment_case_assignments va JOIN vessel_shipments vs ON vs.id=va.vessel_shipment_id WHERE va.shipment_case_id=s.id ORDER BY va.assigned_at DESC,va.id DESC LIMIT 1),'partNumber',(SELECT vs.part_number::text FROM vessel_shipment_case_assignments va JOIN vessel_shipments vs ON vs.id=va.vessel_shipment_id WHERE va.shipment_case_id=s.id ORDER BY va.assigned_at DESC,va.id DESC LIMIT 1)) AS vehicle FROM shipment_cases s JOIN vehicles v ON v.id = s.vehicle_id WHERE s.id = $1`,
       [process.shipmentCaseId],
     ),
     run<EmployeeSummary>(`SELECT id, full_name AS "fullName" FROM employees WHERE id = $1`, [
@@ -214,7 +216,7 @@ async function writeHistory(
 }
 
 export const clearanceService = {
-  async list(q: string, progress: "all" | "active" | "completed", assignedEmployeeId?: string) {
+  async list(q: string, progress: "all" | "active" | "completed", assignedEmployeeId?: string, vesselFilters:{vesselName?:string;partNumber?:string}={}) {
     const values: unknown[] = [];
     const filters: string[] = [];
     if (progress === "active") filters.push("p.completed_at IS NULL");
@@ -226,9 +228,11 @@ export const clearanceService = {
     if (q) {
       values.push(`%${q}%`);
       filters.push(
-        `(p.identifier ILIKE $${values.length} OR s.identifier ILIKE $${values.length} OR v.vin ILIKE $${values.length} OR v.identifier ILIKE $${values.length} OR v.model ILIKE $${values.length})`,
+        `(p.identifier ILIKE $${values.length} OR s.identifier ILIKE $${values.length} OR v.vin ILIKE $${values.length} OR v.identifier ILIKE $${values.length} OR v.model ILIKE $${values.length} OR EXISTS (SELECT 1 FROM vessel_shipment_case_assignments va JOIN vessel_shipments vs ON vs.id=va.vessel_shipment_id WHERE va.shipment_case_id=s.id AND va.id=(SELECT va2.id FROM vessel_shipment_case_assignments va2 WHERE va2.shipment_case_id=s.id ORDER BY va2.assigned_at DESC,va2.id DESC LIMIT 1) AND (vs.vessel_name ILIKE $${values.length} OR vs.part_number::text ILIKE $${values.length}))`,
       );
     }
+    if(vesselFilters.vesselName){values.push(vesselFilters.vesselName);filters.push(`(SELECT vs.vessel_name FROM vessel_shipment_case_assignments va JOIN vessel_shipments vs ON vs.id=va.vessel_shipment_id WHERE va.shipment_case_id=s.id ORDER BY va.assigned_at DESC,va.id DESC LIMIT 1)=$${values.length}`);}
+    if(vesselFilters.partNumber){values.push(vesselFilters.partNumber);filters.push(`(SELECT vs.part_number FROM vessel_shipment_case_assignments va JOIN vessel_shipments vs ON vs.id=va.vessel_shipment_id WHERE va.shipment_case_id=s.id ORDER BY va.assigned_at DESC,va.id DESC LIMIT 1)=$${values.length}::bigint`);}
     const ids = await query<{ id: string }>(
       `SELECT p.id FROM clearance_processes p JOIN shipment_cases s ON s.id=p.shipment_case_id JOIN vehicles v ON v.id=s.vehicle_id ${filters.length ? `WHERE ${filters.join(" AND ")}` : ""} ORDER BY p.started_at DESC`,
       values,
@@ -504,10 +508,13 @@ export const clearanceService = {
       ).rows[0];
     });
   },
-  async eligibleCases(q = "") {
+  async eligibleCases(q = "", vesselFilters:{vesselName?:string;partNumber?:string}={}) {
+    const values:unknown[]=[q,`%${q}%`];const clauses:string[]=["s.lifecycle='OPEN'","s.status='ARRIVED_BEHIND_FENCE'","s.clearance_responsibility='COMPANY'","p.id IS NULL","($1='' OR s.identifier ILIKE $2 OR v.identifier ILIKE $2 OR v.vin ILIKE $2 OR v.model ILIKE $2 OR vessel.vessel_name ILIKE $2 OR vessel.part_number ILIKE $2)"];
+    if(vesselFilters.vesselName){values.push(vesselFilters.vesselName);clauses.push(`vessel.vessel_name=$${values.length}`);}
+    if(vesselFilters.partNumber){values.push(vesselFilters.partNumber);clauses.push(`vessel.part_number=$${values.length}`);}
     const result = await query(
-      `SELECT s.id, s.identifier, s.vehicle_id AS "vehicleId", s.lifecycle, s.status, s.clearance_responsibility AS "clearanceResponsibility", s.destination, s.created_at AS "createdAt", s.updated_at AS "updatedAt", to_jsonb(v) AS vehicle FROM shipment_cases s JOIN vehicles v ON v.id=s.vehicle_id LEFT JOIN clearance_processes p ON p.shipment_case_id=s.id WHERE s.lifecycle='OPEN' AND s.status='ARRIVED_BEHIND_FENCE' AND s.clearance_responsibility='COMPANY' AND p.id IS NULL AND ($1='' OR s.identifier ILIKE $2 OR v.identifier ILIKE $2 OR v.vin ILIKE $2 OR v.model ILIKE $2) ORDER BY s.updated_at DESC LIMIT 100`,
-      [q, `%${q}%`],
+      `SELECT s.id, s.identifier, s.vehicle_id AS "vehicleId", s.lifecycle, s.status, s.clearance_responsibility AS "clearanceResponsibility", s.destination, s.created_at AS "createdAt", s.updated_at AS "updatedAt", to_jsonb(v) AS vehicle,vessel.vessel_name AS "vesselName",vessel.part_number AS "partNumber" FROM shipment_cases s JOIN vehicles v ON v.id=s.vehicle_id LEFT JOIN clearance_processes p ON p.shipment_case_id=s.id LEFT JOIN LATERAL (SELECT vs.vessel_name,vs.part_number::text AS part_number FROM vessel_shipment_case_assignments va JOIN vessel_shipments vs ON vs.id=va.vessel_shipment_id WHERE va.shipment_case_id=s.id ORDER BY va.assigned_at DESC,va.id DESC LIMIT 1) vessel ON true WHERE ${clauses.join(" AND ")} ORDER BY s.updated_at DESC LIMIT 100`,
+      values,
     );
     return result.rows;
   },

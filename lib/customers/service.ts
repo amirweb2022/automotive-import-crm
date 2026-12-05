@@ -17,7 +17,7 @@ type CustomerRow = {
   trackingToken: string; alternatePhone: string | null; nationalId: string | null; registrationNumber: string | null;
   contactPerson: string | null; notes: string | null; createdAt: Date; updatedAt: Date;
 };
-type CustomerVehicle = { id: string; identifier: string; vin: string; manufacturer: string | null; model: string | null; shipmentCases: Array<{ id: string; identifier: string; lifecycle: string; status: string; clearanceProcess: { id: string; identifier: string; completedAt: Date | null } | null }> };
+type CustomerVehicle = { id: string; identifier: string; vin: string; manufacturer: string | null; model: string | null; shipmentCases: Array<{ id: string; identifier: string; lifecycle: string; status: string; vesselName:string|null;partNumber:string|null; clearanceProcess: { id: string; identifier: string; completedAt: Date | null } | null }> };
 type RelationshipHistoryRow = { id: string; vehicleId: string; customerId: string; startedAt: Date; endedAt: Date | null; changeReason: string | null; createdAt: Date; customer: CustomerRow; createdBy: { id: string; fullName: string } };
 const customerColumns = `id, identifier, type, display_name AS "displayName", phone,
   tracking_token AS "trackingToken", alternate_phone AS "alternatePhone", national_id AS "nationalId",
@@ -68,9 +68,11 @@ export const customerService = {
       jsonb_build_object('id',v.id,'identifier',v.identifier,'vin',v.vin,'manufacturer',v.manufacturer,'model',v.model,'modelYear',v.model_year) AS vehicle,
       jsonb_build_object('id',e.id,'fullName',e.full_name) AS "createdBy",
       CASE WHEN sc.id IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(jsonb_build_object('id',sc.id,'identifier',sc.identifier,'lifecycle',sc.lifecycle,'status',sc.status,
+        'vesselName',(SELECT vs.vessel_name FROM vessel_shipment_case_assignments va JOIN vessel_shipments vs ON vs.id=va.vessel_shipment_id WHERE va.shipment_case_id=sc.id ORDER BY va.assigned_at DESC,va.id DESC LIMIT 1),
+        'partNumber',(SELECT vs.part_number::text FROM vessel_shipment_case_assignments va JOIN vessel_shipments vs ON vs.id=va.vessel_shipment_id WHERE va.shipment_case_id=sc.id ORDER BY va.assigned_at DESC,va.id DESC LIMIT 1),
         'clearanceProcess',CASE WHEN cp.id IS NULL THEN NULL ELSE jsonb_build_object('id',cp.id,'identifier',cp.identifier,'completedAt',cp.completed_at) END)) END AS "shipmentCases"
       FROM vehicle_customer_relationships r JOIN vehicles v ON v.id=r.vehicle_id JOIN employees e ON e.id=r.created_by_id
-      LEFT JOIN shipment_cases sc ON sc.vehicle_id=v.id AND sc.lifecycle='OPEN'
+      LEFT JOIN LATERAL (SELECT scx.* FROM shipment_cases scx WHERE scx.vehicle_id=v.id ORDER BY CASE WHEN scx.lifecycle='OPEN' THEN 0 ELSE 1 END,scx.created_at DESC,scx.id DESC LIMIT 1) sc ON true
       LEFT JOIN clearance_processes cp ON cp.shipment_case_id=sc.id
       WHERE r.customer_id=$1 ORDER BY r.started_at DESC`, [id]);
     return { ...customer, relationships: relations.rows.map(row => ({ ...row,

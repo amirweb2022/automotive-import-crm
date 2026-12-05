@@ -44,6 +44,9 @@ function caseWhere(filters: ReportQuery, values: unknown[] = []) {
   };
   if (filters.shipmentCaseId)
     clauses.push(`s.identifier ILIKE ${bind(`%${filters.shipmentCaseId}%`)}`);
+  if (filters.q) clauses.push(`(s.identifier ILIKE ${bind(`%${filters.q}%`)} OR COALESCE((SELECT vs.vessel_name FROM vessel_shipment_case_assignments va JOIN vessel_shipments vs ON vs.id=va.vessel_shipment_id WHERE va.shipment_case_id=s.id ORDER BY va.assigned_at DESC,va.id DESC LIMIT 1),'') ILIKE ${bind(`%${filters.q}%`)} OR COALESCE((SELECT vs.part_number::text FROM vessel_shipment_case_assignments va JOIN vessel_shipments vs ON vs.id=va.vessel_shipment_id WHERE va.shipment_case_id=s.id ORDER BY va.assigned_at DESC,va.id DESC LIMIT 1),'') ILIKE ${bind(`%${filters.q}%`)})`);
+  if (filters.vesselName) clauses.push(`(SELECT vs.vessel_name FROM vessel_shipment_case_assignments va JOIN vessel_shipments vs ON vs.id=va.vessel_shipment_id WHERE va.shipment_case_id=s.id ORDER BY va.assigned_at DESC,va.id DESC LIMIT 1)=${bind(filters.vesselName)}`);
+  if (filters.partNumber) clauses.push(`(SELECT vs.part_number FROM vessel_shipment_case_assignments va JOIN vessel_shipments vs ON vs.id=va.vessel_shipment_id WHERE va.shipment_case_id=s.id ORDER BY va.assigned_at DESC,va.id DESC LIMIT 1)=${bind(filters.partNumber)}::bigint`);
   if (filters.status) clauses.push(`s.status=${bind(filters.status)}`);
   if (filters.lifecycle) clauses.push(`s.lifecycle=${bind(filters.lifecycle)}`);
   if (filters.customerId)
@@ -79,8 +82,8 @@ function caseWhere(filters: ReportQuery, values: unknown[] = []) {
   return clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
 }
 
-const vehicleJson = `jsonb_build_object('identifier',v.identifier,'vin',v.vin,'manufacturer',v.manufacturer,'model',v.model)`;
-const caseJson = `jsonb_build_object('id',s.id,'identifier',s.identifier,'status',s.status,'lifecycle',s.lifecycle,'vehicle',${vehicleJson})`;
+const vehicleJson = `jsonb_build_object('identifier',v.identifier,'vin',v.vin,'manufacturer',v.manufacturer,'model',v.model,'vesselName',(SELECT vs.vessel_name FROM vessel_shipment_case_assignments va JOIN vessel_shipments vs ON vs.id=va.vessel_shipment_id WHERE va.shipment_case_id=s.id ORDER BY va.assigned_at DESC,va.id DESC LIMIT 1),'partNumber',(SELECT vs.part_number::text FROM vessel_shipment_case_assignments va JOIN vessel_shipments vs ON vs.id=va.vessel_shipment_id WHERE va.shipment_case_id=s.id ORDER BY va.assigned_at DESC,va.id DESC LIMIT 1))`;
+const caseJson = `jsonb_build_object('id',s.id,'identifier',s.identifier,'status',s.status,'lifecycle',s.lifecycle,'vesselName',(SELECT vs.vessel_name FROM vessel_shipment_case_assignments va JOIN vessel_shipments vs ON vs.id=va.vessel_shipment_id WHERE va.shipment_case_id=s.id ORDER BY va.assigned_at DESC,va.id DESC LIMIT 1),'partNumber',(SELECT vs.part_number::text FROM vessel_shipment_case_assignments va JOIN vessel_shipments vs ON vs.id=va.vessel_shipment_id WHERE va.shipment_case_id=s.id ORDER BY va.assigned_at DESC,va.id DESC LIMIT 1),'vehicle',${vehicleJson})`;
 const camelize = (value: unknown): unknown =>
   Array.isArray(value)
     ? value.map(camelize)

@@ -11,6 +11,9 @@ Scope: one independent shipment case per vehicle, grouped operationally by a ves
 - Case membership is fixed at creation. Creation locks the selected vehicle, rejects an existing open case, and writes the case and initial history in one transaction.
 - Voyage/trip assignment validates all cases and preserves existing all-or-nothing batch transitions, eligibility, active-leg, duplicate, assignment-history, and capacity rules.
 - Each vessel status change locks the vessel and atomically updates its status/history, eligible case statuses/history, and arrival markers for transitioned cases. Ineligible cases are returned as skipped IDs. Operational transactions do not generate SMS events; historical SMS records remain for audit.
+- A vessel shipment owns the optional positive-integer part number; all assigned cases resolve their vessel name and part through that shipment. Different import batches remain distinct even when vessel name and part match.
+- When a case has multiple vessel assignments, display and filter by its most recent assignment. Vehicle-level views use the open case, or the latest case when none is open. Historical assignments remain available in detail history.
+- Part updates are allowed at every vessel status, including after Bandar Lengeh unloading. They append old/new values, actor, and timestamp to part history without changing shipment/case status, assignments, ownership, costs, or case lifecycle. A blank update clears the part.
 
 ## API and UI contract
 
@@ -35,3 +38,4 @@ Before applying to production, run the read-only census/dry-run, report every ma
 
 - The repository workbook is the source for the Persian manifest structure documented in `vehicle-excel-import.md`; only its Persian vehicle worksheet is imported. Vessel name is entered in the import form.
 - A bulk vessel transition updates only open cases whose next canonical sequential status matches the requested milestone. Other cases are returned as skipped. The case status is checked again at write time; serializable conflicts abort the whole vessel transaction with a reload-and-review error.
+- Search uses partial vessel-name and part-number matching; dedicated vessel-name and part filters match exact values and combine with existing date/search filters before pagination. Exports use identical filters.

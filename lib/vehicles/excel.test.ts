@@ -66,4 +66,18 @@ describe("Persian manifest import", () => {
     const preview = await savePreview("cars.xlsx", "employee-1", rows);
     expect(preview.rows[0]).toMatchObject({ classification: "DUPLICATE_IN_DATABASE", vehicle: { model: "Accord" } });
   });
+
+  it("normalizes the optional part into staged import data without changing workbook columns", async () => {
+    let insertValues:unknown[]=[];
+    query.mockImplementation(async () => ({rows:[],rowCount:0}));
+    client.query.mockImplementation(async (sql:string, values:unknown[]) => {
+      if(sql.includes("INSERT INTO vehicle_import_batches"))insertValues=values;
+      if(sql.includes("INSERT INTO vehicle_import_rows"))return {rows:[{id:"row-1",vin:"004352",classification:"VALID",errors:{}}],rowCount:1};
+      return {rows:[],rowCount:1};
+    });
+    const row={excelRowNumber:2,chassisSuffix:"004352",vehicle:{chassisSuffix:"004352",manufacturer:null,model:null,modelYear:null,exteriorColor:null,notes:null},sourceValues:[],classification:"VALID" as const,errors:{}};
+    await savePreview("cars.xlsx","employee-1",[row],"Test vessel","IRR","٣٤");
+    expect(HEADERS).toHaveLength(11);
+    expect(insertValues).toContain("34");
+  });
 });

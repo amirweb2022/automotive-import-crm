@@ -32,3 +32,7 @@ Preserve existing business rules, identifiers, history, precision, authorization
 - `vehicle-excel-import.md`
 - `tracking-links.md`
 - `shipment-case-grouping.md`
+
+## Vessel shipment part migration
+
+`database/migrations/002_vessel_shipment_parts.sql` is an incremental Liara-compatible migration. It adds a nullable positive `BIGINT` part number to `vessel_shipments`, indexes vessel name and part number, and creates append-only part-change history. Apply this migration once to the configured Liara database; never modify or rerun `001_initial_schema.sql`. Verify existing row counts and representative relationships before and after application, then use temporary identified fixtures for write/read verification and clean them up.
