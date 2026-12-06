@@ -1,17 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getCurrentEmployee, parseWorkbook, savePreview, cookies } = vi.hoisted(() => ({
+const { getCurrentEmployee, parseWorkbook, cookies, query } = vi.hoisted(() => ({
   getCurrentEmployee: vi.fn(),
   parseWorkbook: vi.fn(),
-  savePreview: vi.fn(),
   cookies: vi.fn(),
+  query: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({ getCurrentEmployee }));
+vi.mock("@/lib/db", () => ({ newId: () => "preview-id", query }));
 vi.mock("@/lib/vehicles/excel", () => ({
   MAX_IMPORT_BYTES: 1024,
   parseWorkbook,
-  savePreview,
 }));
 vi.mock("next/headers", () => ({ cookies }));
 
@@ -31,7 +31,7 @@ describe("vehicle import preview API", () => {
     vi.resetAllMocks();
     getCurrentEmployee.mockResolvedValue({ id: "employee-1" });
     parseWorkbook.mockResolvedValue([]);
-    savePreview.mockResolvedValue({ batchId: "batch-1", previewToken: "token", rows: [] });
+    query.mockClear();
     cookies.mockResolvedValue({ set: vi.fn() });
   });
 
@@ -41,7 +41,6 @@ describe("vehicle import preview API", () => {
       { excelRowNumber: 3, classification: "DUPLICATE_IN_FILE" },
     ];
     parseWorkbook.mockResolvedValue(rows);
-    savePreview.mockResolvedValue({ batchId: "batch-1", previewToken: "token", rows });
 
     const response = await POST(uploadRequest());
     const body = await response.json();
@@ -51,14 +50,14 @@ describe("vehicle import preview API", () => {
     expect(body.data).not.toHaveProperty("invalidRows");
   });
 
-  it("returns a server error when saving a valid preview fails", async () => {
-    savePreview.mockRejectedValue(new Error("database unavailable"));
-
+  it("parses and stages only an ephemeral preview without creating an import batch", async () => {
     const response = await POST(uploadRequest());
     const body = await response.json();
 
-    expect(response.status).toBe(500);
-    expect(body.error.code).toBe("IMPORT_PREVIEW_FAILED");
+    expect(response.status).toBe(200);
+    expect(body.data.batchId).toEqual(expect.any(String));
+    expect(cookies).toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
   });
 
   it("keeps malformed workbook errors as client errors", async () => {
@@ -69,6 +68,5 @@ describe("vehicle import preview API", () => {
 
     expect(response.status).toBe(400);
     expect(body.error.code).toBe("INVALID_WORKBOOK");
-    expect(savePreview).not.toHaveBeenCalled();
   });
 });

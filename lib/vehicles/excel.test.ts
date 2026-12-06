@@ -6,7 +6,7 @@ const { query, client, db } = vi.hoisted(() => {
   return {query,client,db:{newId:vi.fn(() => "generated-id"),query,withTransaction:vi.fn(async (work:(client:typeof client)=>Promise<unknown>)=>work(client))}};
 });
 vi.mock("@/lib/db",()=>db);
-import { createTemplate, HEADERS, parseWorkbook, savePreview } from "./excel";
+import { createTemplate, HEADERS, parseWorkbook, persistConfirmedBatch } from "./excel";
 
 const sheetName = "\u0641\u0647\u0631\u0633\u062a \u062e\u0648\u062f\u0631\u0648\u0647\u0627";
 
@@ -74,7 +74,7 @@ describe("Persian manifest import", () => {
     query.mockImplementation(async () => ({rows:[{vin:"004352"}],rowCount:1}));
     client.query.mockImplementation(async (sql:string, values:unknown[])=>sql.includes("INSERT INTO vehicle_import_rows")?{rows:[{id:"row-1",vin:"004352",classification:values[6],errors:JSON.parse(String(values[7]))}],rowCount:1}:{rows:[],rowCount:1});
     const rows = [{ excelRowNumber: 2, chassisSuffix: "004352", vehicle: { chassisSuffix: "004352", manufacturer: null, model: "Accord", modelYear: null, exteriorColor: null, notes: null }, sourceValues: [null], classification: "VALID" as const, errors: {} }];
-    const preview = await savePreview("cars.xlsx", "employee-1", rows);
+    const preview = await persistConfirmedBatch("cars.xlsx", "employee-1", rows);
     expect(preview.rows[0]).toMatchObject({ classification: "VALID", vehicle: { model: "Accord" } });
     expect(query).not.toHaveBeenCalled();
   });
@@ -88,7 +88,7 @@ describe("Persian manifest import", () => {
       return {rows:[],rowCount:1};
     });
     const row={excelRowNumber:2,chassisSuffix:"004352",vehicle:{chassisSuffix:"004352",manufacturer:null,model:null,modelYear:null,exteriorColor:null,notes:null},sourceValues:[],classification:"VALID" as const,errors:{}};
-    await savePreview("cars.xlsx","employee-1",[row],"Test vessel","IRR","\u06f3\u06f4");
+    await persistConfirmedBatch("cars.xlsx","employee-1",[row],"Test vessel","IRR","\u06f3\u06f4");
     expect(HEADERS).toHaveLength(11);
     expect(insertValues).toContain("34");
   });

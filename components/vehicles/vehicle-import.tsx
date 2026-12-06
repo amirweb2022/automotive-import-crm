@@ -10,7 +10,7 @@ import { Toast } from "@/components/ui/toast";
 
 const headers = ["\u0631\u062f\u06cc\u0641", "\u0646\u0627\u0645 \u062e\u0648\u062f\u0631\u0648", "\u0634\u0645\u0627\u0631\u0647 \u0634\u0627\u0633\u06cc", "\u0634\u0645\u0627\u0631\u0647 \u062a\u0644\u0641\u0646", "\u0646\u0627\u0645 \u0645\u0634\u062a\u0631\u06cc", "\u0633\u0627\u0644 \u0633\u0627\u062e\u062a", "\u0631\u0646\u06af", "\u062a\u0627\u0631\u06cc\u062e \u0648\u0631\u0648\u062f \u0628\u0647 \u0628\u0646\u062f\u0631 (\u0634\u0645\u0633\u06cc)", "\u0647\u0632\u06cc\u0646\u0647 \u0631\u06cc\u06a9\u0627\u0648\u0631\u06cc", "\u0645\u0642\u0635\u062f", "\u0647\u0632\u06cc\u0646\u0647 \u062d\u0645\u0644"];
 type ImportRow = { id?: string; excelRowNumber: number; classification: string; outcome?: string; errors?: unknown; importData?: { sourceValues?: unknown[] } | null };
-type Preview = { batchId: string; vesselName: string; partNumber: string | null; rows: ImportRow[]; totalRows: number; importableRows: number; skippedRows: number };
+type Preview = { batchId: string; vesselName: string; partNumber: string | null; costCurrency: string; rows: ImportRow[]; totalRows: number; importableRows: number; skippedRows: number; file: File };
 
 export function VehicleImport() {
   const router = useRouter();
@@ -20,14 +20,17 @@ export function VehicleImport() {
   const [busy, setBusy] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [historyVersion, setHistoryVersion] = useState(0);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   async function upload(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setReceipt(""); setBusy(true);
+    const uploadForm = new FormData(event.currentTarget);
+    const uploadedFile = selectedFile ?? (event.currentTarget.elements.namedItem("file") as HTMLInputElement).files?.[0];
     try {
-      const response = await fetch("/api/vehicles/import/preview", { method: "POST", body: new FormData(event.currentTarget) });
+      const response = await fetch("/api/vehicles/import/preview", { method: "POST", body: uploadForm });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error?.message || "بارگذاری فایل انجام نشد.");
-      setPreview(result.data); setConfirmed(false);
+      setPreview({ ...result.data, file: uploadedFile ?? uploadForm.get("file") as File }); setConfirmed(false);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "بارگذاری فایل انجام نشد."); }
     finally { setBusy(false); }
   }
@@ -38,7 +41,12 @@ export function VehicleImport() {
     try {
       const sendConfirmation = async () => {
         let response: Response;
-        try { response = await fetch("/api/vehicles/import/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ batchId: preview.batchId }) }); }
+        try {
+          const form = new FormData();
+          form.set("batchId", preview.batchId); form.set("file", preview.file); form.set("vesselName", preview.vesselName);
+          form.set("partNumber", preview.partNumber ?? ""); form.set("costCurrency", preview.costCurrency);
+          response = await fetch("/api/vehicles/import/confirm", { method: "POST", body: form });
+        }
         catch { return null; }
         const body = await response.json();
         if (!response.ok && response.status < 500) throw new Error(body.error?.message || "ثبت اطلاعات انجام نشد.");
@@ -84,7 +92,7 @@ export function VehicleImport() {
             <option value="" disabled>واحد پول را انتخاب کنید</option><option value="IRR">ریال ایران (IRR)</option><option value="USD">دلار آمریکا (USD)</option><option value="EUR">یورو (EUR)</option><option value="AED">درهم امارات (AED)</option>
           </select>
         </label>
-        <label className="grid gap-1 text-sm font-semibold md:col-span-2">فایل XLSX<Input name="file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required /></label>
+        <label className="grid gap-1 text-sm font-semibold md:col-span-2">فایل XLSX<Input name="file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required onChange={event => setSelectedFile(event.target.files?.[0] ?? null)} /></label>
         <Button type="submit" disabled={busy} className="md:col-span-2">{busy ? "در حال بارگذاری…" : "بارگذاری و نمایش پیش‌نمایش"}</Button>
       </form>
     </Card>

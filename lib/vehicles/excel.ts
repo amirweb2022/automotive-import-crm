@@ -218,21 +218,21 @@ export async function parseWorkbook(buffer: Uint8Array): Promise<ImportRow[]> {
   return rows;
 }
 
-export async function savePreview(
+export async function persistConfirmedBatch(
   filename: string,
   employeeId: string,
   rows: ImportRow[],
   vesselName = "نامشخص",
   costCurrency: string | null = null,
   partValue: unknown = null,
+  batchId = newId(),
+  token = randomBytes(32).toString("base64url"),
 ) {
   const partNumber = normalizePartNumber(partValue);
-  const token = randomBytes(32).toString("base64url");
   const tokenHash = createHash("sha256").update(token).digest("hex");
-  const batchId = newId();
   const saved = await withTransaction(async (client) => {
-    await client.query(
-      `INSERT INTO vehicle_import_batches (id,filename,vessel_name,cost_currency,requested_part_number,uploaded_by_id,total_rows,preview_token_hash) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+    const batch = await client.query(
+      `INSERT INTO vehicle_import_batches (id,filename,vessel_name,cost_currency,requested_part_number,uploaded_by_id,total_rows,preview_token_hash) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (id) DO NOTHING RETURNING id`,
       [
         batchId,
         filename.slice(0, 255),
@@ -244,6 +244,13 @@ export async function savePreview(
         tokenHash,
       ],
     );
+    if (!batch.rowCount) {
+      const existing = await client.query(
+        `SELECT id,batch_id AS "batchId",excel_row_number AS "excelRowNumber",vin,vehicle_data AS "vehicleData",import_data AS "importData",classification,outcome,errors,vehicle_id AS "vehicleId",created_at AS "createdAt" FROM vehicle_import_rows WHERE batch_id=$1 ORDER BY excel_row_number`,
+        [batchId],
+      );
+      return existing.rows;
+    }
     const results = [];
     for (const row of rows) {
       const result = await client.query(

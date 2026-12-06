@@ -27,7 +27,9 @@ describe("vehicle import confirmation UI", () => {
     fireEvent.click(screen.getByRole("button", { name: "تأیید و ثبت اطلاعات" }));
     await waitFor(() => expect(screen.getByText(/واردشده: ۱/)).toBeInTheDocument());
     expect(refresh).toHaveBeenCalled();
-    expect(JSON.parse(String(fetchMock.mock.calls[2][1]?.body))).toEqual({ batchId: "b1" });
+    expect(fetchMock.mock.calls[2][1]?.body).toBeInstanceOf(FormData);
+    expect((fetchMock.mock.calls[2][1]?.body as FormData).get("batchId")).toBe("b1");
+    expect(((fetchMock.mock.calls[2][1]?.body as FormData).get("file") as File).name).toBe(file.name);
   });
 
   it("reports in-batch duplicates separately and does not show chassis-format errors", async () => {

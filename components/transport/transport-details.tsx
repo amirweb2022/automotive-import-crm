@@ -41,8 +41,8 @@ function isCaseData(data: unknown): data is CaseData {
   return typeof data === "object" && data !== null && "transportLegs" in data;
 }
 
-function isVoyageData(data: unknown): data is VoyageData {
-  return typeof data === "object" && data !== null && "identifier" in data && "vesselName" in data;
+export function isVoyageData(data: unknown): data is VoyageData {
+  return typeof data === "object" && data !== null && !isCaseData(data) && "identifier" in data && "vesselName" in data && "actualDepartureAt" in data && "actualArrivalAt" in data;
 }
 
 function isTripData(data: unknown): data is TripData {
@@ -108,7 +108,8 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
     : isTrip
       ? `/api/carrier-trips/${data.id}`
       : `/api/shipment-cases/${data.id}`;
-  const assignments: Assignment[] = ("assignments" in data ? data.assignments : []).filter((a) => !a.removedAt);
+  const rawAssignments = "assignments" in data ? data.assignments : null;
+  const assignments: Assignment[] = Array.isArray(rawAssignments) ? rawAssignments.filter((a) => !a.removedAt) : [];
   const limit: number = isTripData(data) ? data.carrier.capacity : Infinity;
   const assignedVehicleCount = assignments.length;
   const selectedVehicleCount = selected.length;
@@ -475,7 +476,7 @@ function MilestoneControls({ data, moment, setMoment, busy, onSubmit }: Mileston
       </>
     );
   }
-  const loaded = data.assignments.filter((a) => !a.removedAt);
+  const loaded = (data.assignments ?? []).filter((a) => !a.removedAt);
   const allLoaded = loaded.length > 0 && loaded.every((a) => a.shipmentCase.status === "LOADED_ON_VESSEL");
   return (
     <>

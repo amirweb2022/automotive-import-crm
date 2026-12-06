@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { destinationLabel, portLabel, transportStatusLabels } from "@/lib/transport/presentation";
+import { isVoyageData } from "./transport-details";
+
+describe("transport detail entity guards", () => {
+  it("does not route shipment cases into vessel milestone controls", () => {
+    expect(isVoyageData({ identifier: "CASE-1", vesselName: "Ramesh", transportLegs: [], statusHistory: [] })).toBe(false);
+  });
+
+  it("recognizes vessel details independently of missing or null assignment collections", () => {
+    const vessel = { identifier: "VOY-1", vesselName: "Ramesh", actualDepartureAt: null, actualArrivalAt: null };
+    expect(isVoyageData({ ...vessel, assignments: [] })).toBe(true);
+    expect(isVoyageData({ ...vessel, assignments: null })).toBe(true);
+    expect(isVoyageData(vessel)).toBe(true);
+  });
+});
 
 describe("transport status labels", () => {
   it("presents every operational and lifecycle status in Persian", () => {

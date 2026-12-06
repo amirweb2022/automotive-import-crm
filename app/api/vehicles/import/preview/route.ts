@@ -1,6 +1,8 @@
 ﻿import { getCurrentEmployee } from "@/lib/auth";
 import { cookies } from "next/headers";
-import { MAX_IMPORT_BYTES, parseWorkbook, savePreview } from "@/lib/vehicles/excel";
+import { randomBytes } from "node:crypto";
+import { newId } from "@/lib/db";
+import { MAX_IMPORT_BYTES, parseWorkbook } from "@/lib/vehicles/excel";
 import { normalizePartNumber } from "@/lib/vessels/part";
 export const runtime = "nodejs";
 export async function POST(request: Request) {
@@ -24,10 +26,8 @@ export async function POST(request: Request) {
  let rows;
  try { rows = await parseWorkbook(Buffer.from(await file.arrayBuffer())); }
  catch (error) { console.error("Persian manifest parse failed", error); return Response.json({ error: { code: "INVALID_WORKBOOK", message: "ساختار برگه فارسی فایل معتبر نیست." } }, { status: 400 }); }
- try {
-  const receipt = await savePreview(file.name, employee.id, rows, vesselName, costCurrency, partNumber);
-  (await cookies()).set(`vehicle_import_${receipt.batchId}`, receipt.previewToken, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/api/vehicles/import/confirm", maxAge: 60 * 30 });
-  const previewRows = receipt.rows ?? rows;
-  return Response.json({ data: { batchId: receipt.batchId, vesselName, partNumber, rows: previewRows, totalRows: previewRows.length, importableRows: previewRows.filter(row => row.classification === "VALID").length, skippedRows: previewRows.filter(row => row.classification === "DUPLICATE_IN_FILE").length } });
- } catch (error) { console.error("Import preview persistence failed", error); return Response.json({ error: { code: "IMPORT_PREVIEW_FAILED", message: "ثبت پیش‌نمایش انجام نشد." } }, { status: 500 }); }
+ const batchId = newId();
+ const previewToken = randomBytes(32).toString("base64url");
+ (await cookies()).set(`vehicle_import_${batchId}`, previewToken, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/api/vehicles/import/confirm", maxAge: 60 * 30 });
+ return Response.json({ data: { batchId, vesselName, partNumber, costCurrency, filename: file.name, rows, totalRows: rows.length, importableRows: rows.filter(row => row.classification === "VALID").length, skippedRows: rows.filter(row => row.classification === "DUPLICATE_IN_FILE").length } });
 }
