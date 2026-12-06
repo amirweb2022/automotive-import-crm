@@ -5,12 +5,10 @@ import { normalizeSearchDigits } from "./search";
 import { customerInputSchema } from "@/lib/customers/validation";
 
 export const vehicleInputSchema = z.object({
-  chassisSuffix: z.string().trim().transform((value) => value.replace(/[۰-۹٠-٩]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩".indexOf(digit) % 10))).pipe(
-    z.string().regex(/^\d{6}$/, "شماره شاسی باید دقیقاً شامل ۶ رقم باشد."),
-  ),
+  chassisSuffix: z.string(),
   manufacturer: optionalText(100, true),
   model: optionalText(100, true),
-  modelYear: z.preprocess((value) => value === "" || value === undefined || (typeof value === "number" && Number.isNaN(value)) ? null : value, z.coerce.number().int().min(1886).max(new Date().getFullYear() + 1).nullable()),
+  modelYear: z.preprocess((value) => value === "" || value === null || value === undefined || (typeof value === "number" && Number.isNaN(value)) ? null : value, z.coerce.number().int().min(1886).max(new Date().getFullYear() + 1).nullable()),
   exteriorColor: optionalText(60, true),
   notes: optionalText(5000, true),
 });

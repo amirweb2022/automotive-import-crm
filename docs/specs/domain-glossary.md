@@ -6,8 +6,8 @@ This glossary records the concepts in `docs/PRD.md` and the accepted P0-01 domai
 
 | Concept | Meaning and relationships |
 | --- | --- |
-| Vehicle | The physical automobile identified by a separate immutable internal vehicle ID. New records store a six-digit chassis suffix; legacy records may retain their full VIN. A vehicle may exist before any shipment process begins and may have multiple historical shipment cases, but no more than one active case. Ownership and customer-assignment histories are vehicle-level and independent. |
-| Chassis suffix | The last six numeric chassis digits entered for new vehicle intake. It is searchable but not unique; vehicle selection uses additional vehicle details to distinguish matching suffixes. |
+| Vehicle | The physical automobile identified by a separate immutable internal vehicle ID. A vehicle may exist before any shipment process begins and may have multiple historical shipment cases, but no more than one active case. Ownership and customer-assignment histories are vehicle-level and independent. |
+| Chassis number | A non-unique string identifying a vehicle. It may contain any characters and have any length; Excel import stores the last six displayed characters, or the complete shorter value. |
 | ShipmentCase | The operational record for one initiated transport process and exactly one vehicle. It owns that vehicle's independent operational status, status history, lifecycle, ETA, clearance process, handover, closure, and transport progression. All cases and their histories are retained. See [shipment case relationship](shipment-case-grouping.md). |
 | Case lifecycle state | Whether a ShipmentCase is `Open` or `Closed`. This is separate from its operational status. A case closes after document handover under either clearance path. |
 | Administrative tracking links | A staff worklist of customers whose currently assigned vehicle has at least one open ShipmentCase. Eligibility follows current customer assignment and open-case lifecycle; it does not change the customer's permanent public tracking token. |
@@ -31,7 +31,7 @@ This glossary records the concepts in `docs/PRD.md` and the accepted P0-01 domai
 | Document handover | Records recipient name and date. Handover precedes case closure; file uploads are outside MVP. |
 | Vehicle cost / payment | A vehicle may have multiple cost items, each with independent amount, currency, payment amount/state and dates. Payment processing is not part of the product. |
 | Staff user / audit log | Authenticated staff actor and trace of significant writes. All staff may initially view/edit vehicle records; account/configuration/destructive administration is admin-only. |
-| Import batch / row | An auditable upload of the canonical six-column XLSX workbook and one source data row. The chassis suffix is required and non-unique; other supported attributes may be blank. Invalid rows are rejected while valid rows import; unexpected system failures leave the batch resumable. |
+| Import batch / row | An auditable upload of the canonical 11-column XLSX workbook and one source data row. The first occurrence of each extracted chassis value imports; later exact matches in that batch are skipped. Chassis values in other batches may repeat. |
 
 ## Relationship summary
 
@@ -46,7 +46,7 @@ This glossary records the concepts in `docs/PRD.md` and the accepted P0-01 domai
 
 ## Terms to keep distinct
 
-- **Vehicle** is the automobile; **ShipmentCase** is an initiated transport process. New intake uses a chassis suffix; a full VIN may appear only on legacy records.
+- **Vehicle** is the automobile; **ShipmentCase** is an initiated transport process. VIN is a possible chassis-number value, not a formatting requirement.
 - **Operational status** is process progress; **physical location** is last reported whereabouts.
 - **Case lifecycle state** (`Open`/`Closed`) is separate from operational status.
 - **Owner** is not necessarily the customer or document recipient.

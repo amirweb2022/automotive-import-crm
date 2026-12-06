@@ -25,7 +25,7 @@ Issue: Phase 3 — Customer Management and Vehicle Ownership (requested scope; n
 6. Repeating assignment to the current customer creates no duplicate record; vehicles may remain unassigned.
 7. Customer list/create/detail/edit pages support Persian RTL; detail includes related vehicles and status links.
 8. Vehicle detail supports searchable assignment, displays contact and full relationship history. ShipmentCase detail shows current customer link.
-9. Vehicle identifiers follow the chassis-suffix intake rule: new records accept non-unique six-digit suffixes, while existing full VIN values remain searchable. ShipmentCase lifecycle behavior is unchanged.
+9. Vehicle chassis values are unrestricted strings and remain non-unique. Excel extraction and within-batch duplicate handling follow the [vehicle Excel import specification](vehicle-excel-import.md). ShipmentCase lifecycle behavior is unchanged.
 10. Excel rows with an identical customer name and no phone require a customer resolution before import; all rows in that name group use the same customer. See `components/vehicles/vehicle-import.test.tsx` and `lib/vehicles/excel-confirm.test.ts`.
 
 ## Checks

@@ -17,7 +17,7 @@ export async function POST(request: Request) {
     return Response.json({ data: result });
   } catch (error) {
     if (error instanceof ImportWorkflowError) {
-      const message = error.code === "BATCH_NOT_FOUND" ? "پیش‌نمایش پیدا نشد." : error.code === "INVALID_RESOLUTION" ? "برای نام‌های مشتریِ بدون شماره تماس، انتخاب معتبر لازم است." : "پیش‌نمایش نامعتبر یا منقضی شده است.";
+      const message = error.code === "BATCH_NOT_FOUND" ? "پیش‌نمایش پیدا نشد." : "پیش‌نمایش نامعتبر یا منقضی شده است.";
       return Response.json({ error: { code: error.code, message } }, { status: error.status });
     }
     console.error("Vehicle import confirmation failed", error);

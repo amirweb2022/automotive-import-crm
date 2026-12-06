@@ -25,7 +25,7 @@ export function VehicleForm({ onSuccess }: { onSuccess?: (id: string) => void })
   return <form className="grid gap-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" onSubmit={handleSubmit(submit)} noValidate dir="rtl">
     {serverError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{serverError}</p>}
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="شش رقم پایانی شماره شاسی" required error={errors.chassisSuffix?.message}><Input dir="ltr" inputMode="numeric" maxLength={6} autoComplete="off" {...register("chassisSuffix")} aria-invalid={!!errors.chassisSuffix} /></Field>
+      <Field label="شماره شاسی" error={errors.chassisSuffix?.message}><Input dir="ltr" type="text" autoComplete="off" {...register("chassisSuffix")} aria-invalid={!!errors.chassisSuffix} /></Field>
       <Field label="سازنده / برند" error={errors.manufacturer?.message}><Input {...register("manufacturer")} aria-invalid={!!errors.manufacturer} /></Field>
       <Field label="مدل" error={errors.model?.message}><Input {...register("model")} aria-invalid={!!errors.model} /></Field>
       <Field label="سال ساخت" error={errors.modelYear?.message}><Input type="number" {...register("modelYear", { valueAsNumber: true })} aria-invalid={!!errors.modelYear} /></Field>

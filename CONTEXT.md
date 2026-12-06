@@ -8,12 +8,12 @@ This context defines the vehicle and transport terms used by the automotive impo
 The physical automobile identified internally by an immutable database ID.
 _Avoid_: ShipmentCase
 
-**Chassis suffix**:
-The last six numeric chassis digits entered for new vehicle intake. Suffixes are not unique; vehicle details distinguish matching results.
-_Avoid_: VIN (for newly entered suffixes)
+**Chassis number**:
+A string identifying a vehicle in the source records. It may contain letters, digits, or other characters, may have any length, and is not unique; vehicle details distinguish matching results. Excel intake stores its final six displayed characters, or the complete value if shorter.
+_Avoid_: Chassis suffix
 
-**Legacy VIN**:
-A full 17-character vehicle identification number retained on records created before suffix-based intake.
+**VIN**:
+A source vehicle identification number, often 17 characters. It is one possible chassis-number value, not a format requirement.
 _Avoid_: Chassis suffix
 
 ## Transport

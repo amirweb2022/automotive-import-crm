@@ -10,7 +10,7 @@ import { Toast } from "@/components/ui/toast";
 
 const headers = ["\u0631\u062f\u06cc\u0641", "\u0646\u0627\u0645 \u062e\u0648\u062f\u0631\u0648", "\u0634\u0645\u0627\u0631\u0647 \u0634\u0627\u0633\u06cc", "\u0634\u0645\u0627\u0631\u0647 \u062a\u0644\u0641\u0646", "\u0646\u0627\u0645 \u0645\u0634\u062a\u0631\u06cc", "\u0633\u0627\u0644 \u0633\u0627\u062e\u062a", "\u0631\u0646\u06af", "\u062a\u0627\u0631\u06cc\u062e \u0648\u0631\u0648\u062f \u0628\u0647 \u0628\u0646\u062f\u0631 (\u0634\u0645\u0633\u06cc)", "\u0647\u0632\u06cc\u0646\u0647 \u0631\u06cc\u06a9\u0627\u0648\u0631\u06cc", "\u0645\u0642\u0635\u062f", "\u0647\u0632\u06cc\u0646\u0647 \u062d\u0645\u0644"];
 type ImportRow = { id?: string; excelRowNumber: number; classification: string; outcome?: string; errors?: unknown; importData?: { sourceValues?: unknown[] } | null };
-type Preview = { batchId: string; vesselName: string; partNumber: string | null; rows: ImportRow[]; totalRows: number; validRows: number; skippedRows: number; invalidRows: number };
+type Preview = { batchId: string; vesselName: string; partNumber: string | null; rows: ImportRow[]; totalRows: number; importableRows: number; skippedRows: number };
 
 export function VehicleImport() {
   const router = useRouter();
@@ -90,21 +90,15 @@ export function VehicleImport() {
     </Card>
     {error && <Toast tone="error">{error}</Toast>}{receipt && <Toast>{receipt}</Toast>}
     {preview && <Card className="grid min-w-0 gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">پیش‌نمایش فقط‌خواندنی ({preview.totalRows.toLocaleString("fa-IR")} ردیف)</h2><span className="text-sm text-slate-600">نام کشتی: {preview.vesselName} · پارت: {preview.partNumber ? `پارت ${BigInt(preview.partNumber).toLocaleString("fa-IR")}` : "تعیین نشده"} · معتبر: {preview.validRows.toLocaleString("fa-IR")} · تکراری: {(preview.skippedRows ?? 0).toLocaleString("fa-IR")} · نامعتبر: {preview.invalidRows.toLocaleString("fa-IR")}</span></div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">پیش‌نمایش فقط‌خواندنی ({preview.totalRows.toLocaleString("fa-IR")} ردیف)</h2><span className="text-sm text-slate-600">نام کشتی: {preview.vesselName} · پارت: {preview.partNumber ? `پارت ${BigInt(preview.partNumber).toLocaleString("fa-IR")}` : "تعیین نشده"} · قابل ورود: {preview.importableRows.toLocaleString("fa-IR")} · تکراری: {(preview.skippedRows ?? 0).toLocaleString("fa-IR")}</span></div>
       <div className="max-w-full overflow-auto rounded-lg border border-slate-200"><table className="min-w-max border-collapse text-sm"><thead><tr>{headers.map(header => <th key={header} className="border-b bg-slate-50 px-3 py-2 text-right font-semibold">{header}</th>)}</tr></thead><tbody>{preview.rows.map(row => <tr key={row.id ?? row.excelRowNumber}>{headers.map((header, index) => <td key={`${row.excelRowNumber}-${index}`} className="border-b px-3 py-2">{String(row.importData?.sourceValues?.[index] ?? "")}</td>)}</tr>)}</tbody></table></div>
       <p className="text-sm text-slate-600">ردیف‌های تکراری به‌طور خودکار نادیده گرفته می‌شوند و فقط شماره شاسی بررسی می‌شود.</p>
-      <div className="grid gap-1" aria-label="نتیجه اعتبارسنجی ردیف‌ها">{preview.rows.filter(row => row.classification === "INVALID" || row.classification.startsWith("DUPLICATE")).map(row => <p key={`issue-${row.excelRowNumber}`} className="text-sm text-amber-800">ردیف {row.excelRowNumber}: {row.classification.startsWith("DUPLICATE") ? "شماره شاسی تکراری است و این ردیف وارد نمی‌شود." : formatRowErrors(row.errors)}</p>)}</div>
+      <div className="grid gap-1" aria-label="ردیف‌های تکراری">{preview.rows.filter(row => row.classification === "DUPLICATE_IN_FILE").map(row => <p key={`issue-${row.excelRowNumber}`} className="text-sm text-amber-800">ردیف {row.excelRowNumber}: شماره شاسی تکراری است و این ردیف وارد نمی‌شود.</p>)}</div>
       {busy && <p role="status" aria-live="polite">در حال ثبت اطلاعات و بررسی وضعیت ذخیره‌سازی…</p>}
-      <Button type="button" disabled={busy || confirmed || preview.validRows === 0} onClick={() => void confirm()}>{busy ? "در حال ثبت اطلاعات…" : confirmed ? "ورود انجام شد" : "تأیید و ثبت اطلاعات"}</Button>
+      <Button type="button" disabled={busy || confirmed || preview.importableRows === 0} onClick={() => void confirm()}>{busy ? "در حال ثبت اطلاعات…" : confirmed ? "ورود انجام شد" : "تأیید و ثبت اطلاعات"}</Button>
     </Card>}
     <ImportHistory version={historyVersion} />
   </section>;
-}
-
-function formatRowErrors(errors: unknown) {
-  if (Array.isArray(errors)) return errors.map(item => typeof item === "object" && item !== null && "message" in item ? String(item.message) : String(item)).join("، ");
-  if (typeof errors === "object" && errors !== null) return Object.values(errors).flatMap(value => Array.isArray(value) ? value : [value]).map(String).join("، ");
-  return "اطلاعات ردیف قابل ثبت نیست.";
 }
 
 function ImportHistory({ version }: { version: number }) {

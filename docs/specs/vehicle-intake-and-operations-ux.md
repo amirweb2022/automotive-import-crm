@@ -1,15 +1,17 @@
 # Vehicle Intake and Operations UX
 
-Scope: chassis-suffix intake, transport selectors and generated identifiers, CRUD actions, responsive forms, SMS variable editing, and application navigation.
+Scope: chassis-number intake, transport selectors and generated identifiers, CRUD actions, responsive forms, SMS variable editing, and application navigation.
 
 Owner scope update (4 December 2026): Excel import is the primary vehicle intake path and vessel shipments replace the legacy voyage module. Legacy voyage routes are unavailable. SMS management screens and APIs are disabled. These decisions supersede the older voyage/SMS UI requirements below; historical data remains retained.
 
+Owner direction update (6 December 2026): chassis intake now follows the arbitrary-length string contract in [the vehicle Excel import specification](vehicle-excel-import.md). This update supersedes numeric-length acceptance criteria and the older schema-check description in this document.
+
 ## Requirements and contracts
 
-- New manual and Excel vehicle intake accepts exactly six numeric chassis digits, normalizing Persian and Arabic digits while preserving leading zeroes. Suffixes may repeat within a file or in the database.
+- New manual intake accepts the chassis-number string unchanged. Excel intake stores the last six characters of the displayed cell text, or the complete value when shorter. Length, format, and character type are unrestricted. Exact duplicates are skipped only within the current Excel batch; matching values in other batches remain importable.
 - Manual vehicle intake may select an existing service customer or create one inline. Customer creation, vehicle creation, and the current customer relationship are atomic; inline customer data follows the customer duplicate checks and never changes legal ownership.
 - Vehicle intake may explicitly open a ShipmentCase for that vehicle in the same atomic submission. This option is off by default; vehicle records without an active case remain supported. The case begins at `RECEIVED_IN_DUBAI` and keeps the existing case lifecycle and history rules.
-- Existing 17-character VIN values remain unchanged and searchable. The database accepts those legacy values and new six-digit suffixes; the suffix column is indexed but not unique.
+- Existing chassis values remain unchanged and searchable. Chassis numbers are stored as unrestricted text and are not unique.
 - Shipment-case vehicle selection searches and browses vehicles without an open case. Carrier-trip selection searches and browses active carriers. Both APIs return display data and database IDs; creation endpoints revalidate eligibility.
 - Voyage identifiers are generated as `VOY-YYYY-NNNNNN` from a year-scoped counter. Carrier identifiers are generated as `CAR-NNNNNN` from a global counter. Counter allocation and record creation are transactional; database unique constraints remain authoritative. Existing identifiers are retained and seed matching counters.
 - Voyage and carrier create contracts do not accept an identifier. Vehicle create contracts accept `chassisSuffix` rather than a manually entered database ID or full VIN.
@@ -28,8 +30,8 @@ Owner scope update (4 December 2026): Excel import is the primary vehicle intake
 ## Acceptance criteria and test map
 
 1. Suffix validation accepts six ASCII/Persian/Arabic digits and leading zeroes; it rejects letters and other lengths. See `lib/vehicles/validation.test.ts`.
-2. Manual and Excel creation allow duplicate suffixes; the import template documents text entry and preserves leading zeroes. See `lib/vehicles/service.test.ts` and `lib/vehicles/excel.test.ts`.
-3. Search still finds full legacy VINs and six-digit suffixes. Selectors show eligible records, submit internal IDs, and creation rejects stale eligibility. See vehicle search/API and transport service/API tests.
+2. Manual and Excel creation preserve arbitrary chassis text and leading zeroes; only later exact duplicates in the same Excel batch are skipped. See `lib/vehicles/validation.test.ts` and `lib/vehicles/excel.test.ts`.
+3. Search finds existing and newly imported chassis strings. Selectors show eligible records, submit internal IDs, and creation rejects stale eligibility. See vehicle search/API and transport service/API tests.
 4. Voyage/carrier creation omits identifiers from client payloads and generates unique formatted codes under concurrent counter allocation. See `lib/transport/identifiers.test.ts` and `lib/transport/validation.test.ts`.
 5. Delete APIs reject non-admin users and records with dependent history; the UI confirms deletion and handles conflicts without hiding server errors. See admin record route tests.
 6. Responsive create/edit dialogs preserve validation, pending state, API errors, focus behavior, and the existing create/detail workflow. Cover all list entry points with component or E2E tests.
@@ -42,7 +44,7 @@ Owner scope update (4 December 2026): Excel import is the primary vehicle intake
 
 ## Database migration
 
-Drop the unique VIN index, add a non-unique search index and a check allowing existing 17-character values or six-digit suffixes, and create transactional identifier counters seeded from matching existing generated codes. Do not rewrite existing vehicle identifiers or cascade-delete operational history.
+Keep the existing non-unique chassis search index and use unrestricted text storage without a chassis-format check. Apply the separate incremental migration in `database/migrations/003_vehicle_chassis_text.sql`; create transactional identifier counters seeded from matching existing generated codes. Do not rewrite existing vehicle values or cascade-delete operational history.
 
 ## Temporary transport module deactivation
 

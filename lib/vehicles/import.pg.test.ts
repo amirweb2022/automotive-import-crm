@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { query, client, db, state } = vi.hoisted(() => {
   const client={query:vi.fn()};
-  const state={status:"PREVIEWED",existingVehicle:false,failVehicleInsert:false,hash:"",vesselShipmentId:"vessel-1" as string|null,requestedPartNumber:null as string|null};
+  const state={status:"PREVIEWED",existingVehicle:false,failVehicleInsert:false,totalRows:1,hash:"",vesselShipmentId:"vessel-1" as string|null,requestedPartNumber:null as string|null};
   const query=vi.fn();
   const db={newId:vi.fn(()=>"generated-id"),query:vi.fn(),withTransaction:vi.fn(async (work:(client:typeof client)=>Promise<unknown>)=>{
     await client.query("BEGIN");try{const result=await work(client);await client.query("COMMIT");return result;}catch(error){await client.query("ROLLBACK");throw error;}
@@ -16,11 +16,11 @@ import { confirmImport } from "./excel";
 
 const validData={chassisSuffix:"004352",manufacturer:"Honda",model:"Accord",modelYear:2020,exteriorColor:null,notes:null};
 const rows=(records:unknown[]=[])=>({rows:records,rowCount:records.length});
-const batch=()=>({id:"batch-1",filename:"cars.xlsx",vesselName:"Test vessel",costCurrency:null,requestedPartNumber:state.requestedPartNumber,vesselShipmentId:state.vesselShipmentId,uploadedById:"employee-1",createdAt:new Date(),confirmedAt:null,processingStartedAt:null,totalRows:1,importedRows:0,skippedRows:0,failedRows:0,rejectedRows:0,status:state.status,previewTokenHash:state.hash});
+const batch=()=>({id:"batch-1",filename:"cars.xlsx",vesselName:"Test vessel",costCurrency:null,requestedPartNumber:state.requestedPartNumber,vesselShipmentId:state.vesselShipmentId,uploadedById:"employee-1",createdAt:new Date(),confirmedAt:null,processingStartedAt:null,totalRows:state.totalRows,importedRows:0,skippedRows:0,failedRows:0,rejectedRows:0,status:state.status,previewTokenHash:state.hash});
 
 describe("PostgreSQL Excel import workflow",()=>{
   beforeEach(()=>{
-    vi.clearAllMocks();state.status="PREVIEWED";state.existingVehicle=false;state.failVehicleInsert=false;state.vesselShipmentId="vessel-1";state.requestedPartNumber=null;
+    vi.clearAllMocks();state.status="PREVIEWED";state.existingVehicle=false;state.failVehicleInsert=false;state.totalRows=1;state.vesselShipmentId="vessel-1";state.requestedPartNumber=null;
     state.hash=createHash("sha256").update("token").digest("hex");
     query.mockImplementation(async(sql:string)=>{
       if(sql.includes("FROM vehicle_import_batches WHERE id=$1 AND uploaded_by_id=$2"))return rows([batch()]);
@@ -38,7 +38,7 @@ describe("PostgreSQL Excel import workflow",()=>{
       if(sql.includes("UPDATE vehicle_import_batches SET imported_rows="))return rows([{id:"batch-1"}]);
       if(sql.includes("SELECT id FROM vehicles WHERE vin=$1 LIMIT 1"))return state.existingVehicle?rows([{id:"existing-vehicle"}]):rows();
       if(sql.includes("INSERT INTO vehicles")){if(state.failVehicleInsert)throw Object.assign(new Error("unique conflict"),{code:"23505"});return rows([{id:"vehicle-1",identifier:"VEH-000001",vin:"004352",manufacturer:"Honda",model:"Accord",modelYear:2020,exteriorColor:null,notes:null,createdAt:new Date(),updatedAt:new Date()}]);}
-      if(sql.includes("SELECT outcome,classification,count(*)"))return rows(state.existingVehicle?[{outcome:"REJECTED",classification:"DUPLICATE_IN_DATABASE",count:"1"}]:[{outcome:"IMPORTED",classification:"VALID",count:"1"}]);
+      if(sql.includes("SELECT outcome,classification,count(*)"))return rows(state.totalRows===2?[{outcome:"IMPORTED",classification:"VALID",count:"1"},{outcome:"REJECTED",classification:"DUPLICATE_IN_FILE",count:"1"}]:[{outcome:"IMPORTED",classification:"VALID",count:"1"}]);
       return rows();
     });
   });
@@ -58,7 +58,7 @@ describe("PostgreSQL Excel import workflow",()=>{
     await expect(confirmImport("batch-1","token","employee-1")).resolves.toMatchObject({imported:1,rejected:0,failed:0});
     const statements=client.query.mock.calls.map(([sql])=>String(sql));
     expect(statements).toContain("BEGIN");
-    expect(statements.some(sql=>sql.includes("pg_advisory_xact_lock"))).toBe(true);
+    expect(statements.some(sql=>sql.includes("pg_advisory_xact_lock"))).toBe(false);
     expect(statements.some(sql=>sql.includes("UPDATE vehicle_import_rows SET outcome='IMPORTED'"))).toBe(true);
     expect(statements).toContain("COMMIT");
     expect(client.query).not.toHaveBeenCalledWith("ROLLBACK");
@@ -83,11 +83,18 @@ describe("PostgreSQL Excel import workflow",()=>{
     expect(statements.some(sql=>sql.includes("requested_part_number=NULL"))).toBe(true);
   });
 
-  it("rejects an existing VIN without creating a second vehicle",async()=>{
+  it("imports a chassis value that already exists from a previous batch",async()=>{
     state.existingVehicle=true;
-    await expect(confirmImport("batch-1","token","employee-1")).resolves.toMatchObject({imported:0,skipped:1,rejected:1});
-    expect(client.query.mock.calls.some(([sql])=>String(sql).includes("INSERT INTO vehicles"))).toBe(false);
-    expect(client.query.mock.calls.some(([sql])=>String(sql).includes("classification='DUPLICATE_IN_DATABASE'"))).toBe(true);
+    await expect(confirmImport("batch-1","token","employee-1")).resolves.toMatchObject({imported:1,skipped:0,rejected:0});
+    expect(client.query.mock.calls.some(([sql])=>String(sql).includes("INSERT INTO vehicles"))).toBe(true);
+    expect(client.query.mock.calls.some(([sql])=>String(sql).includes("SELECT id FROM vehicles WHERE vin"))).toBe(false);
+    expect(client.query.mock.calls.some(([sql])=>String(sql).includes("pg_advisory_xact_lock"))).toBe(false);
+  });
+
+  it("finalizes later in-batch duplicates as skipped rows",async()=>{
+    state.totalRows=2;
+    await expect(confirmImport("batch-1","token","employee-1")).resolves.toMatchObject({imported:1,skipped:1,failed:0,rejected:1});
+    expect(client.query.mock.calls.some(([sql])=>String(sql).includes("classification='DUPLICATE_IN_FILE'"))).toBe(true);
   });
 
   it("rolls a failed row transaction back and leaves the batch recoverable",async()=>{

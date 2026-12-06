@@ -36,3 +36,9 @@ Preserve existing business rules, identifiers, history, precision, authorization
 ## Vessel shipment part migration
 
 `database/migrations/002_vessel_shipment_parts.sql` is an incremental Liara-compatible migration. It adds a nullable positive `BIGINT` part number to `vessel_shipments`, indexes vessel name and part number, and creates append-only part-change history. Apply this migration once to the configured Liara database; never modify or rerun `001_initial_schema.sql`. Verify existing row counts and representative relationships before and after application, then use temporary identified fixtures for write/read verification and clean them up.
+
+## Chassis text migration
+
+`database/migrations/003_vehicle_chassis_text.sql` widens vehicle and import-row chassis values to `TEXT` and drops the historical VIN-format check. Apply it transactionally to Liara once; do not alter or rerun the initial schema migration. Chassis values remain non-unique. Record table counts before and after, then verify long, short, mixed-character, blank, and repeated-across-batches values with identified temporary import fixtures and remove those fixtures after verification.
+
+Liara verification completed 2026-12-06: migration 003 changed both columns to `TEXT` and removed `vehicles_identifier_format`; `vehicles` remained at 56 rows and `vehicle_import_rows` at 423 rows. A temporary integration fixture ran through `parseWorkbook`, preview persistence, and import confirmation twice. Each batch imported six distinct extracted values and skipped only its repeated in-batch value; the second batch imported the same chassis values successfully. The fixture exercised short values (`AB12`), values longer than 17 characters, letters and mixed suffixes, leading zeroes (`001234`), and exact duplicates. All temporary fixture rows and associated shipment records were removed. No non-duplicate invalid classifications were recorded.

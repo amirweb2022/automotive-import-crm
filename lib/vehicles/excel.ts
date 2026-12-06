@@ -25,11 +25,11 @@ export const HEADERS = [
   "\u0645\u0642\u0635\u062f",
   "\u0647\u0632\u06cc\u0646\u0647 \u062d\u0645\u0644",
 ] as const;
-export type Classification = "VALID" | "INVALID" | "DUPLICATE_IN_FILE" | "DUPLICATE_IN_DATABASE";
+export type Classification = "VALID" | "DUPLICATE_IN_FILE";
 export type ImportRow = {
   excelRowNumber: number;
-  chassisSuffix: string | null;
-  vehicle: VehicleInput | null;
+  chassisSuffix: string;
+  vehicle: VehicleInput;
   sourceValues?: unknown[];
   importData?: Record<string, unknown>;
   classification: Classification;
@@ -38,7 +38,7 @@ export type ImportRow = {
 
 export class ImportWorkflowError extends Error {
   constructor(
-    public code: "BATCH_NOT_FOUND" | "PREVIEW_TOKEN_INVALID" | "INVALID_RESOLUTION",
+    public code: "BATCH_NOT_FOUND" | "PREVIEW_TOKEN_INVALID",
     message: string,
     public status: number,
   ) {
@@ -107,6 +107,20 @@ function text(cell: ExcelJS.Cell): string | number | Date | null {
   return null;
 }
 
+function chassisCellText(cell: ExcelJS.Cell): string {
+  const value = cell.value;
+  const numericValue =
+    typeof value === "number"
+      ? value
+      : typeof value === "object" && value !== null && "result" in value && typeof value.result === "number"
+        ? value.result
+        : null;
+  const zeroFormat = (cell.numFmt ?? "").split(";")[0].replace(/\[[^\]]*\]/g, "");
+  if (numericValue !== null && /^0+$/.test(zeroFormat))
+    return String(Math.trunc(numericValue)).padStart(zeroFormat.length, "0");
+  return cell.text;
+}
+
 export async function parseWorkbook(buffer: Uint8Array): Promise<ImportRow[]> {
   if (!buffer.length) throw new Error("Empty workbook");
   const workbook = new ExcelJS.Workbook();
@@ -137,28 +151,14 @@ export async function parseWorkbook(buffer: Uint8Array): Promise<ImportRow[]> {
     let values: (string | number | Date | null)[];
     try {
       values = HEADERS.map((_, index) => text(row.getCell(index + 1)));
+      values[2] = chassisCellText(row.getCell(3));
     } catch (error) {
-      rows.push({
-        excelRowNumber: rowNo,
-        chassisSuffix: null,
-        vehicle: null,
-        classification: "INVALID",
-        errors: { row: [(error as Error).message] },
-      });
-      continue;
+      throw new Error(`Unable to read worksheet row ${rowNo}: ${(error as Error).message}`);
     }
     if (values.every((value) => value === null || value === "")) continue;
-    const chassis = String(values[2] ?? "")
-      .normalize("NFKC")
-      .replace(/[\u06F0-\u06F9]/g, (digit) => String(digit.charCodeAt(0) - 1776))
-      .replace(/[\u0660-\u0669]/g, (digit) => String(digit.charCodeAt(0) - 1632))
-      .replace(/\s/g, "");
-    const normalizedDigits = chassis.replace(/\D/g, "");
-    const suffix = /^\d{6}$/.test(chassis)
-      ? chassis
-      : /^[A-Z0-9]{17}$/i.test(chassis) && normalizedDigits.length >= 6
-        ? normalizedDigits.slice(-6)
-        : "";
+    const chassis = String(values[2] ?? "");
+    const characters = Array.from(chassis);
+    const suffix = characters.length > 6 ? characters.slice(-6).join("") : chassis;
     const yearValue = values[5] === null || values[5] === "" ? null : Number(values[5]);
     const year =
       yearValue !== null &&
@@ -170,16 +170,14 @@ export async function parseWorkbook(buffer: Uint8Array): Promise<ImportRow[]> {
     const carName = String(values[1] ?? "")
       .trim()
       .slice(0, 100);
-    const vehicle: VehicleInput | null = suffix
-      ? {
-          chassisSuffix: suffix,
-          manufacturer: null,
-          model: carName || null,
-          modelYear: year,
-          exteriorColor: typeof values[6] === "string" ? values[6].slice(0, 60) || null : null,
-          notes: null,
-        }
-      : null;
+    const vehicle: VehicleInput = {
+      chassisSuffix: suffix,
+      manufacturer: null,
+      model: carName || null,
+      modelYear: year,
+      exteriorColor: typeof values[6] === "string" ? values[6].slice(0, 60) || null : null,
+      notes: null,
+    };
     const recovery = values[8] === null || values[8] === "" ? null : String(values[8]).trim();
     let destination = values[9] === null || values[9] === "" ? null : String(values[9]).trim();
     let shipping = values[10] === null || values[10] === "" ? null : String(values[10]).trim();
@@ -194,12 +192,11 @@ export async function parseWorkbook(buffer: Uint8Array): Promise<ImportRow[]> {
       shipping = null;
     }
     const customerName = String(values[4] ?? "").trim();
-    const duplicate = Boolean(suffix && seenChassis.has(suffix));
-    if (suffix) seenChassis.add(suffix);
-    const valid = Boolean(suffix);
+    const duplicate = seenChassis.has(suffix);
+    seenChassis.add(suffix);
     rows.push({
       excelRowNumber: rowNo,
-      chassisSuffix: suffix || null,
+      chassisSuffix: suffix,
       vehicle,
       sourceValues: values.map((value) => (value instanceof Date ? value.toISOString() : value)),
       importData: {
@@ -213,14 +210,8 @@ export async function parseWorkbook(buffer: Uint8Array): Promise<ImportRow[]> {
         destination,
         shippingCost: shipping,
       },
-      classification: duplicate && valid ? "DUPLICATE_IN_FILE" : valid ? "VALID" : "INVALID",
-      errors: valid
-        ? {}
-        : {
-            chassis: [
-              "شماره شاسی باید شش رقم داشته باشد؛ برای شناسه ۱۷ نویسه‌ای، شش رقم پایانیِ عددی استخراج می‌شود.",
-            ],
-          },
+      classification: duplicate ? "DUPLICATE_IN_FILE" : "VALID",
+      errors: {},
     });
   }
   if (!rows.length) throw new Error("No data rows found");
@@ -237,22 +228,6 @@ export async function savePreview(
 ) {
   const partNumber = normalizePartNumber(partValue);
   const token = randomBytes(32).toString("base64url");
-  const suffixes = [
-    ...new Set(rows.flatMap((row) => (row.chassisSuffix ? [row.chassisSuffix] : []))),
-  ];
-  const existing = (
-    await query<{ vin: string }>(`SELECT vin FROM vehicles WHERE vin=ANY($1::text[])`, [suffixes])
-  ).rows;
-  const existingSuffixes = new Set(existing.map((vehicle) => vehicle.vin));
-  const auditedRows = rows.map((row) =>
-    row.classification === "VALID" && row.chassisSuffix && existingSuffixes.has(row.chassisSuffix)
-      ? {
-          ...row,
-          classification: "DUPLICATE_IN_DATABASE" as const,
-          errors: { chassis: ["این شماره شاسی پیش‌تر در سامانه ثبت شده است."] },
-        }
-      : row,
-  );
   const tokenHash = createHash("sha256").update(token).digest("hex");
   const batchId = newId();
   const saved = await withTransaction(async (client) => {
@@ -265,12 +240,12 @@ export async function savePreview(
         costCurrency,
         partNumber,
         employeeId,
-        auditedRows.length,
+        rows.length,
         tokenHash,
       ],
     );
     const results = [];
-    for (const row of auditedRows) {
+    for (const row of rows) {
       const result = await client.query(
         `INSERT INTO vehicle_import_rows (id,batch_id,excel_row_number,vin,vehicle_data,import_data,classification,outcome,errors) VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,'PENDING',$8::jsonb) RETURNING id,batch_id AS "batchId",excel_row_number AS "excelRowNumber",vin,vehicle_data AS "vehicleData",import_data AS "importData",classification,outcome,errors,vehicle_id AS "vehicleId",created_at AS "createdAt"`,
         [
@@ -294,9 +269,9 @@ export async function savePreview(
     rows: saved.map((row, index) => ({
       ...row,
       chassisSuffix: row.vin,
-      vehicle: auditedRows[index].vehicle,
-      sourceValues: auditedRows[index].sourceValues,
-      importData: auditedRows[index].importData,
+      vehicle: rows[index].vehicle,
+      sourceValues: rows[index].sourceValues,
+      importData: rows[index].importData,
     })),
   };
 }
@@ -432,43 +407,15 @@ export async function confirmImport(batchId: string, token: string | null, emplo
       `UPDATE vehicle_import_batches SET processing_started_at=now() WHERE id=$1 AND status='PROCESSING'`,
       [batchId],
     );
-    const parsed = vehicleInputSchema.safeParse(row.vehicleData);
-    if (!parsed.success) {
-      await query(
-        `UPDATE vehicle_import_rows SET outcome='REJECTED',classification='INVALID',errors=$2::jsonb WHERE id=$1`,
-        [
-          row.id,
-          JSON.stringify(
-            parsed.error.issues.map((issue) => ({
-              field: issue.path.join("."),
-              message: issue.message,
-            })),
-          ),
-        ],
-      );
-      continue;
-    }
     try {
+      const parsed = vehicleInputSchema.parse(row.vehicleData);
       await withTransaction(async (client) => {
         const rowClaim = await client.query(
           `UPDATE vehicle_import_rows SET outcome='PROCESSING' WHERE id=$1 AND outcome='PENDING' RETURNING id`,
           [row.id],
         );
         if (!rowClaim.rowCount) return;
-        await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, [
-          parsed.data.chassisSuffix,
-        ]);
-        const existing = await client.query(`SELECT id FROM vehicles WHERE vin=$1 LIMIT 1`, [
-          parsed.data.chassisSuffix,
-        ]);
-        if (existing.rowCount) {
-          await client.query(
-            `UPDATE vehicle_import_rows SET classification='DUPLICATE_IN_DATABASE',outcome='REJECTED',errors=$2::jsonb WHERE id=$1 AND outcome='PROCESSING'`,
-            [row.id, JSON.stringify({ chassis: ["این شماره شاسی پیش‌تر در سامانه ثبت شده است."] })],
-          );
-          return;
-        }
-        const vehicle = await vehicleService.createWithin(client, parsed.data);
+        const vehicle = await vehicleService.createWithin(client, parsed);
         if (row.importData && String(details.customerName ?? "").trim()) {
           const rawPhone =
             typeof details.phone === "string" && details.phone.trim()
@@ -591,22 +538,6 @@ export async function confirmImport(batchId: string, token: string | null, emplo
         if (!saved.rowCount) throw new Error("Import row claim was lost");
       });
     } catch (error) {
-      if (
-        typeof error === "object" &&
-        error !== null &&
-        "code" in error &&
-        error.code === "23505" &&
-        row.vin
-      ) {
-        const exists = await query(`SELECT id FROM vehicles WHERE vin=$1`, [row.vin]);
-        if (exists.rowCount) {
-          await query(
-            `UPDATE vehicle_import_rows SET classification='DUPLICATE_IN_DATABASE',outcome='REJECTED',errors=$2::jsonb WHERE id=$1 AND outcome IN ('PENDING','PROCESSING')`,
-            [row.id, JSON.stringify({ chassis: ["این شماره شاسی پیش‌تر در سامانه ثبت شده است."] })],
-          );
-          continue;
-        }
-      }
       try {
         await query(
           `UPDATE vehicle_import_batches SET processing_started_at='epoch'::timestamptz WHERE id=$1 AND status='PROCESSING'`,
@@ -620,7 +551,7 @@ export async function confirmImport(batchId: string, token: string | null, emplo
   }
   const totals = await withTransaction(async (client) => {
     await client.query(
-      `UPDATE vehicle_import_rows SET outcome='REJECTED' WHERE batch_id=$1 AND outcome='PENDING' AND classification IN ('INVALID','DUPLICATE_IN_FILE','DUPLICATE_IN_DATABASE')`,
+      `UPDATE vehicle_import_rows SET outcome='REJECTED' WHERE batch_id=$1 AND outcome='PENDING' AND classification='DUPLICATE_IN_FILE'`,
       [batchId],
     );
     const groups = await client.query<{ outcome: string; classification: string; count: string }>(
@@ -635,7 +566,7 @@ export async function confirmImport(batchId: string, token: string | null, emplo
       .filter(
         (r) =>
           r.outcome === "REJECTED" &&
-          ["DUPLICATE_IN_FILE", "DUPLICATE_IN_DATABASE"].includes(r.classification),
+          ["DUPLICATE_IN_FILE"].includes(r.classification),
       )
       .reduce((n, r) => n + Number(r.count), 0);
     const failed = rejected - skipped;

@@ -14,10 +14,12 @@ describe("vehicle API", () => {
     expect(response.status).toBe(200);
     expect(vehicleService.search).toHaveBeenCalledWith("honda", 1, 10, undefined, undefined, { vesselName: undefined, partNumber: undefined });
   });
-  it("rejects invalid VINs before creating", async () => {
-    const response = await POST(new Request("http://local/api/vehicles", { method: "POST", body: JSON.stringify({ chassisSuffix: "bad", manufacturer: "Honda", model: "Accord", modelYear: 2020 }) }));
-    expect(response.status).toBe(400);
-    expect(vehicleService.create).not.toHaveBeenCalled();
+  it("creates a vehicle with an unrestricted chassis string", async () => {
+    vi.mocked(vehicleService.create).mockResolvedValue({ id: "vehicle-1" } as never);
+    const chassisSuffix = "JTMAB1234567A9B12-EXTRA";
+    const response = await POST(new Request("http://local/api/vehicles", { method: "POST", body: JSON.stringify({ chassisSuffix, manufacturer: "Honda", model: "Accord", modelYear: 2020 }) }));
+    expect(response.status).toBe(201);
+    expect(vehicleService.create).toHaveBeenCalledWith(expect.objectContaining({ chassisSuffix }));
   });
   it("creates a vehicle when optional attributes are blank", async () => {
     vi.mocked(vehicleService.create).mockResolvedValue({ id: "vehicle-1" } as never);

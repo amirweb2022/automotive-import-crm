@@ -12,13 +12,22 @@ The project owner authorized completion of the remaining implementation and veri
 
 - Vehicle registration through Excel import is the primary workflow; manual vehicle registration remains available as a secondary action.
 - Vessel shipments are the active sea grouping workflow. Legacy voyage pages and APIs are disabled; existing voyage records and historical references remain preserved.
-- Excel import uses the canonical 11-column Persian vehicle worksheet as a read-only preview, validates only the six-digit chassis suffix, automatically skips duplicates, selects currency explicitly, and identifies customers automatically by normalized name and phone. See [vehicle Excel import specification](specs/vehicle-excel-import.md).
+- Excel import uses the canonical 11-column Persian vehicle worksheet as a read-only preview, extracts the last six displayed chassis characters, skips exact duplicates only within the current batch, selects currency explicitly, and identifies customers automatically by normalized name and phone. See [vehicle Excel import specification](specs/vehicle-excel-import.md).
 - Import batches accept an optional positive integer Part (پارت), stored on their distinct vessel shipment. Vessel name and part are searchable, filterable, auditable, and displayed throughout vehicle/case operations, reports, and exports. See [shipment case relationship](specs/shipment-case-grouping.md).
 - SMS is outside the product scope and has been removed from the application. Customer updates are available through permanent tracking links.
 - Permanent customer tracking pages are public, read-only, token-scoped pages with no internal navigation; only open shipment cases and customer-approved vehicle/status/parking fields are displayed.
 - Staff status updates may select any canonical status while preserving clearance guards, case lifecycle, transport assignment integrity, and append-only status history.
 - The explicit scope in this change authorizes preparing and applying the required tracking/status migrations in the target development environment; this supersedes the earlier migration restriction above.
 - At the time of this direction, migrations could be prepared but not applied by the implementation agent. A subsequent approved request authorizes applying the migrations required for public tracking and status/lifecycle changes when the configured database is reachable.
+
+## Owner direction — 6 December 2026
+
+The project owner authorized replacing VIN-format validation in vehicle intake and Excel import:
+
+- Treat chassis numbers as strings of any length and character composition. For Excel, extract the final six characters of the cell's displayed text, or keep the complete value when it has fewer than six characters. Preserve letters, case, and leading zeroes; accept blank values.
+- The only business validation in an Excel batch is exact, case-sensitive duplicate chassis-number detection within that batch. Import the first occurrence and skip later occurrences. Matching values in other batches remain importable.
+- Keep workbook structure/file checks and required batch metadata (vessel name and explicit currency). Preserve vehicle, customer, shipment case, vessel, cost, and import-history behavior. See [vehicle Excel import specification](specs/vehicle-excel-import.md).
+- Apply the separate incremental chassis schema migration to Liara and verify the import with temporary fixtures, preserving existing records and relationships.
 
 ## 1. Product Summary
 
@@ -42,7 +51,7 @@ Initially approximately six staff members; scalable up or down. All staff may vi
 
 | Step | Operation | Expected data / outcome |
 | --- | --- | --- |
-| 01 | Register vehicle | Last six numeric chassis digits required; manufacturer, model, year, price optional; customer optional; seller identified when known. Existing full VIN records remain supported. |
+| 01 | Register vehicle | Chassis number is a string of any length and character composition, including blank; manufacturer, model, year, price optional; customer optional; seller identified when known. Existing vehicle identifiers remain supported. |
 | 02 | Dubai receipt | Seller/handover party and information communicated by Mr. Shabani; staff records event. |
 | 03 | Vessel loading | Assign vehicle to voyage; vessel name, bill of lading number, loading/departure/estimated arrival dates. |
 | 04 | Sea transit | Voyage departs Dubai toward Bandar Lengeh; customer status event. |
@@ -53,7 +62,7 @@ Initially approximately six staff members; scalable up or down. All staff may vi
 
 ## 5. Core Business Rules
 
-- New vehicle intake stores the last six numeric chassis digits as a non-unique suffix; existing full 17-character VIN values remain unchanged for legacy records. Use a separate internal immutable vehicle ID and a separate shipment/case ID to allow future repeat shipments.
+- Vehicle intake preserves the submitted chassis-number string. Excel import stores the last six displayed characters (or the full shorter value); chassis values are non-unique. Use a separate internal immutable vehicle ID and a separate shipment/case ID to allow repeat shipments.
 - Company-owned vehicles may exist without a buyer; assignment or sale before destination arrival is allowed. Preserve ownership/customer-assignment history and effective dates.
 - Customer, owner, seller, service buyer, and document recipient are distinct concepts even if the same person fills several roles.
 - Each shipment case belongs to exactly one vehicle and has independent status, status history, clearance process, and lifecycle. A vehicle may have multiple historical shipment cases but at most one open case.
@@ -72,9 +81,9 @@ Initially approximately six staff members; scalable up or down. All staff may vi
 
 | ID | Requirement |
 | --- | --- |
-| FR-01 Vehicle registry | Create/edit/search vehicle by chassis suffix or legacy VIN, validate six-digit suffixes for new intake, optional attributes, customer assignment, detailed timeline, case closure. |
+| FR-01 Vehicle registry | Create/edit/search vehicle by chassis number, accept it as an unrestricted string, optional attributes, customer assignment, detailed timeline, case closure. |
 | FR-02 Parties and ownership | Individual/company customers, sellers, contacts, owner changes with history and effective date. |
-| FR-03 Excel import | Import the approved 11-column XLSX worksheet, show an exact read-only preview, validate the six-digit chassis suffix only, select cost currency explicitly, automatically identify customers and skip duplicates, and preserve transactional imported/skipped/failed row outcomes. |
+| FR-03 Excel import | Import the approved 11-column XLSX worksheet, show a read-only preview, extract the last six displayed chassis characters, validate only exact duplicates within the batch, select cost currency explicitly, automatically identify customers, and preserve transactional imported/skipped/failed outcomes. |
 | FR-04 Vessel voyages | Vessels, voyage records, bill of lading reference, schedule, vehicle manifest, group events. |
 | FR-05 Port operations | Bandar Lengeh unloading, holds, staging, exception notes, group confirmation. |
 | FR-06 Transport legs | Drivers, carriers, plate numbers, trip manifests, one destination per carrier trip, reassignment and mixed-mode legs. |
@@ -109,7 +118,7 @@ Next.js (App Router), TypeScript, React, Tailwind CSS, shadcn/ui, React Hook For
 Design language: modern enterprise operations console. Persian RTL, Vazirmatn, restrained navy/blue accent, neutral light surfaces, generous spacing, consistent typography, semantic status colors with text labels, minimal decorative elements. Mobile-friendly but optimized for desktop operations.
 
 - Dashboard: actionable cards for awaiting unloading, awaiting carrier, overdue ETA, and behind-fence arrivals. Avoid vanity metrics.
-- Vehicle list: sticky filters, chassis-suffix/legacy-VIN search, saved views, visible current status, destination, ETA, owner/customer, last update, bulk actions.
+- Vehicle list: sticky filters, chassis-number search, saved views, visible current status, destination, ETA, owner/customer, last update, bulk actions.
 - Vehicle detail: clear summary header; next-action panel; chronological event timeline; tabs for transport, parties, costs, and audit history.
 - Forms: guided steps, explicit required fields, inline validation, sensible defaults, unsaved-change warnings, and confirmation for irreversible actions.
 - Create and edit actions open shared responsive dialogs; destructive actions require confirmation and enforce ADMIN authorization and relational-history restrictions.
@@ -156,7 +165,7 @@ Phase exit gate: Exit: CI green, app shell works in RTL, specifications and issu
 | --- | --- |
 | P1-01 | Write data invariants and schema tests |
 | P1-02 | Implement parties and contacts schema |
-| P1-03 | Implement vehicle and case schema with chassis-suffix and legacy-VIN constraints |
+| P1-03 | Implement vehicle and case schema with string-valued chassis numbers |
 | P1-04 | Implement ownership/customer assignment history |
 | P1-05 | Implement staff authentication and session tests |
 | P1-06 | Implement admin/staff access boundaries |
@@ -170,7 +179,7 @@ Phase exit gate: Exit: staff can sign in; schema and audit integration tests pas
 | Issue | Small deliverable |
 | --- | --- |
 | P2-01 | Party create/edit/list with validation tests |
-| P2-02 | Vehicle create/edit and chassis-suffix search |
+| P2-02 | Vehicle create/edit and chassis-number search |
 | P2-03 | Customer assignment and reassignment history |
 | P2-04 | Vehicle search/filter and details view |
 | P2-05 | Define and generate Excel template — Implementation present; verification pending |
@@ -288,7 +297,7 @@ Reusable AI task prompt (English): "Read docs/PRD.md and the relevant feature sp
 ## 17. Release Acceptance Scenarios
 
 - Create a company-owned vehicle without a buyer; assign a buyer later and retain assignment history.
-- Import a spreadsheet with valid, repeated-suffix, and invalid rows; preview and reconcile outcomes.
+- Import a spreadsheet with unrestricted chassis strings and repeated values; verify first occurrence import, within-batch duplicate skips, and no chassis-format invalid rows.
 - Load vehicles for multiple customers onto one voyage and confirm unloading at Bandar Lengeh.
 - Assign six vehicles with different buyers to one carrier trip for Bandar Anzali; reject mixed destinations.
 - Move a vehicle to a different voyage/carrier trip and verify history remains intact.
