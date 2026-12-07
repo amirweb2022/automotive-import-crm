@@ -1,19 +1,26 @@
 import { z } from "zod";
 import { getCurrentEmployee } from "@/lib/auth";
-import { query } from "@/lib/db";
 import { transportService } from "@/lib/transport/service";
+import { transportErrorResponse } from "@/lib/transport/http";
 import { manualStatusTransitionSchema } from "@/lib/transport/validation";
 
-const schema = z.object({ ...manualStatusTransitionSchema.shape, reason: z.string().trim().max(1000).optional() });
+const schema = z.object({
+  ...manualStatusTransitionSchema.shape,
+  vehicleIds: z.array(z.string().min(1).max(40)).min(1)
+    .refine((ids) => new Set(ids).size === ids.length, "Duplicate vehicles are not allowed"),
+  reason: z.string().trim().max(1000).optional(),
+});
+
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const employee = await getCurrentEmployee();
-  if (!employee) return Response.json({ error: { code: "UNAUTHORIZED" } }, { status: 401 });
-  const { id } = await params;
+  if (!employee) return Response.json({ error: { code: "UNAUTHORIZED", message: "برای ادامه، دوباره وارد سامانه شوید." } }, { status: 401 });
   const input = schema.safeParse(await request.json().catch(() => null));
-  if (!input.success) return Response.json({ error: { code: "INVALID_INPUT", issues: input.error.issues } }, { status: 400 });
-  const customer = await query(`SELECT id FROM customers WHERE id = $1`, [id]);
-  if (!customer.rowCount) return Response.json({ error: { code: "NOT_FOUND" } }, { status: 404 });
-  const cases = await query<{ id: string }>(`SELECT DISTINCT s.id FROM vehicle_customer_relationships r JOIN shipment_cases s ON s.vehicle_id = r.vehicle_id WHERE r.customer_id = $1 AND r.ended_at IS NULL AND s.lifecycle = 'OPEN'`, [id]);
-  const caseIds = cases.rows.map(row => row.id);
-  return Response.json({ data: await transportService.setStatusEligible(caseIds, input.data.status, employee.id, input.data.reason) });
+  if (!input.success) return Response.json({ error: { code: "INVALID_INPUT", message: "اطلاعات واردشده معتبر نیست.", issues: input.error.issues } }, { status: 400 });
+  try {
+    const { id } = await params;
+    const data = await transportService.setCustomerVehiclesStatus(id, input.data.vehicleIds, input.data.status, employee.id, input.data.reason);
+    return Response.json({ data });
+  } catch (error) {
+    return transportErrorResponse(error);
+  }
 }

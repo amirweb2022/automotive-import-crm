@@ -19,4 +19,12 @@ describe("public customer tracking data", () => {
     query.mockResolvedValue({ rows: [{ displayName: "Customer", relationships: [] }] });
     await expect(getCustomerTracking("still-valid-token")).resolves.toMatchObject({ relationships: [] });
   });
+
+  it("selects the stored chassis string as a public vehicle field", async () => {
+    query.mockResolvedValue({ rows: [{ displayName: "Customer", relationships: [{ vehicle: { identifier: "VEH-1", vin: "00Ab-123", manufacturer: null, model: null, modelYear: null, shipmentCases: [] } }] }] });
+    const result = await getCustomerTracking("permanent-token");
+    expect(query.mock.calls[0][0]).toContain("'vin', v.vin");
+    expect(result?.relationships[0].vehicle.vin).toBe("00Ab-123");
+    expect(query.mock.calls[0][0]).not.toContain("'id', v.id");
+  });
 });

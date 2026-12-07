@@ -149,6 +149,39 @@ async function createRoadAssignmentsInTransaction(
   return assignments;
 }
 export const transportService = {
+  async setCustomerVehiclesStatus(
+    customerId: string,
+    vehicleIds: string[],
+    toStatus: ShipmentStatus,
+    actorId: string,
+    reason?: string | null,
+  ) {
+    const ids = [...new Set(vehicleIds)].sort();
+    if (!ids.length) throw new TransportError("EMPTY_SELECTION", "At least one vehicle must be selected", 400);
+    return withTransaction(async (tx) => {
+      const customer = await tx.query(`SELECT id FROM customers WHERE id=$1 FOR UPDATE`, [customerId]);
+      if (!customer.rowCount) throw new TransportError("CUSTOMER_NOT_FOUND", "Customer not found", 404);
+      const vehicles = await tx.query<{ id: string }>(`SELECT id FROM vehicles WHERE id=ANY($1::text[]) ORDER BY id FOR UPDATE`, [ids]);
+      if (vehicles.rowCount !== ids.length)
+        throw new TransportError("INELIGIBLE_VEHICLE", "Every selected vehicle must be current and eligible for this customer");
+      const relationships = await tx.query<{ vehicleId: string }>(
+        `SELECT vehicle_id AS "vehicleId" FROM vehicle_customer_relationships WHERE customer_id=$1 AND vehicle_id=ANY($2::text[]) AND ended_at IS NULL ORDER BY vehicle_id FOR UPDATE`,
+        [customerId, ids],
+      );
+      if (relationships.rowCount !== ids.length)
+        throw new TransportError("INELIGIBLE_VEHICLE", "Every selected vehicle must be current and eligible for this customer");
+      const cases = await tx.query<{ id: string; vehicleId: string; status: ShipmentStatus }>(
+        `SELECT id,vehicle_id AS "vehicleId",status FROM shipment_cases WHERE vehicle_id=ANY($1::text[]) AND lifecycle='OPEN' ORDER BY id FOR UPDATE`,
+        [ids],
+      );
+      if (cases.rowCount !== ids.length || new Set(cases.rows.map((item) => item.vehicleId)).size !== ids.length)
+        throw new TransportError("INELIGIBLE_VEHICLE", "Every selected vehicle must have one open shipment case");
+      const unchanged = cases.rows.filter((item) => item.status === toStatus).map((item) => item.id);
+      const changedIds = cases.rows.filter((item) => item.status !== toStatus).map((item) => item.id);
+      const updated = await transitionBatchInTransaction(tx, changedIds, toStatus, actorId, reason, true);
+      return { updated: updated.map((item) => item.shipmentCaseId), unchanged, skipped: [] as string[] };
+    });
+  },
   async updateClearanceResponsibility(
     id: string,
     value: ClearanceResponsibility,

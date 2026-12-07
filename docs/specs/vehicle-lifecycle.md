@@ -6,6 +6,7 @@ Owner direction (4 December 2026): customer tracking pages use permanent trackin
 
 ## Public customer tracking
 
+- Each public vehicle card also displays the exact stored chassis string under «شماره شاسی». Null and empty values display «ثبت نشده»; other values, including leading zeroes and mixed characters, are displayed without formatting or truncation.
 - `/track/[token]` is a standalone, read-only public page. It renders no staff navigation, dashboard/internal links, controls, customer contact details, costs/payments, notes, or operational histories.
 - The unguessable permanent customer tracking token scopes all data to that customer. Only vehicles with a current customer relationship and an `OPEN` ShipmentCase are listed. Payment state and current shipment status do not affect visibility; closing a case removes it and reopening it makes it visible again. The link remains valid for customers with no open cases.
 - Each vehicle card shows its customer-safe vehicle description, current shipment status, latest status date, and the latest parking location for that case. Missing location is shown as «محل پارک هنوز مشخص نشده است».
@@ -27,6 +28,15 @@ Owner direction (4 December 2026): customer tracking pages use permanent trackin
 4. `lib/transport/status-transition.test.ts` and `lib/transport/manual-status.test.ts` cover forward, backward, skipped statuses, clearance guards, actor attribution, and preserved history. Bulk updates retain per-case outcomes.
 5. Case close/reopen service tests verify visibility lifecycle, conflict checks, and append-only closure/reopen audit history.
 6. Route tests verify unauthenticated access is rejected for dashboard data and internal APIs; ADMIN-only operations reject EMPLOYEE users.
+7. Tracking page tests verify exact chassis display, the Persian empty-value label, RTL output, and continued read-only rendering.
+
+## Customer-selective status updates
+
+- On `/customers/[id]`, only a vehicle with a current relationship to that customer and one open ShipmentCase is selectable. Historical relationships and vehicles without an open case remain visible but cannot be selected.
+- Staff may select individual vehicles, toggle selection, select all eligible vehicles, or clear selection. A selected count, checkmark, distinct selected-card styling, keyboard operation, and Persian loading/result/error feedback are provided.
+- The API accepts selected vehicle IDs and a canonical target status. It validates customer ownership and open-case membership while holding the relevant rows in one transaction. Invalid membership or existing status-rule failure rolls back the whole request; unselected vehicles and cases are not modified.
+- Existing manual status and clearance rules remain authoritative. Every changed case gets actor-attributed append-only status history. Cases already at the target status are no-ops, making request retries safe from duplicate history entries.
+- Regression coverage is in `components/customers/customer-bulk-status.test.tsx`, `app/api/customers/[id]/status/route.test.ts`, and `lib/transport/service.pg.test.ts`.
 
 See `shipment-handover-closure.md` for closure prerequisites and `shipment-case-grouping.md` for manifest eligibility and assignment invariants.
 

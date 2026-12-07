@@ -8,6 +8,13 @@ const { client, db, state } = vi.hoisted(() => {
     handover: false,
     clearanceComplete: false,
     eligibleCases: [{ id: "case-1" }],
+    batchVehicles: [{ id: "vehicle-1" }, { id: "vehicle-2" }, { id: "vehicle-3" }],
+    batchRelationships: [{ vehicleId: "vehicle-1" }, { vehicleId: "vehicle-2" }, { vehicleId: "vehicle-3" }],
+    batchCases: [
+      { id: "case-1", vehicleId: "vehicle-1", status: "AT_SEA", lifecycle: "OPEN", clearanceResponsibility: "CUSTOMER" },
+      { id: "case-2", vehicleId: "vehicle-2", status: "WAITING_FOR_CARRIER", lifecycle: "OPEN", clearanceResponsibility: "CUSTOMER" },
+      { id: "case-3", vehicleId: "vehicle-3", status: "RECEIVED_IN_DUBAI", lifecycle: "OPEN", clearanceResponsibility: "CUSTOMER" },
+    ],
   };
   const result = (rows: unknown[] = []) => ({ rows, rowCount: rows.length });
   const db = {
@@ -25,8 +32,27 @@ const { client, db, state } = vi.hoisted(() => {
       }
     }),
   };
-  client.query.mockImplementation(async (sql: string) => {
+  client.query.mockImplementation(async (sql: string, values?: unknown[]) => {
     if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK") return result();
+    if (sql.includes("FROM customers WHERE id=$1 FOR UPDATE")) return result([{ id: "customer-1" }]);
+    if (sql.includes("FROM vehicles WHERE id=ANY")) {
+      const ids = (values?.[0] as string[] | undefined) ?? [];
+      return result(state.batchVehicles.filter((item) => ids.includes(item.id)));
+    }
+    if (sql.includes("FROM vehicle_customer_relationships WHERE customer_id=$1")) {
+      const ids = (values?.[1] as string[] | undefined) ?? [];
+      return result(state.batchRelationships.filter((item) => ids.includes(item.vehicleId)));
+    }
+    if (sql.includes("FROM shipment_cases WHERE vehicle_id=ANY") && sql.includes("lifecycle='OPEN'")) {
+      const ids = (values?.[0] as string[] | undefined) ?? [];
+      return result(state.batchCases.filter((item) => ids.includes(item.vehicleId)));
+    }
+    if (sql.includes("SELECT id,status,lifecycle,clearance_responsibility")) {
+      const ids = (values?.[0] as string[] | undefined) ?? [];
+      if (ids.length === 1 && ids[0] === "case-1") return result([{ ...state.caseRow, clearanceResponsibility: state.caseRow.clearanceResponsibility }]);
+      return result(state.batchCases.filter((item) => ids.includes(item.id)));
+    }
+    if (sql.includes("INSERT INTO shipment_status_history")) return result([{ shipmentCaseId: values?.[1] }]);
     if (sql.includes("INSERT INTO identifier_counters")) return result([{ value: "1" }]);
     if (sql.includes("SELECT lifecycle,vehicle_id AS \"vehicleId\" FROM shipment_cases")) return result([{ lifecycle: state.caseRow.lifecycle, vehicleId: "vehicle-1" }]);
     if (sql.includes("SELECT lifecycle,status,clearance_responsibility") || sql.includes("SELECT lifecycle, status")) return result([state.caseRow]);
@@ -65,6 +91,13 @@ describe("transport PostgreSQL workflows", () => {
     state.handover = false;
     state.clearanceComplete = false;
     state.eligibleCases = [{ id: "case-1" }];
+    state.batchVehicles = [{ id: "vehicle-1" }, { id: "vehicle-2" }, { id: "vehicle-3" }];
+    state.batchRelationships = [{ vehicleId: "vehicle-1" }, { vehicleId: "vehicle-2" }, { vehicleId: "vehicle-3" }];
+    state.batchCases = [
+      { id: "case-1", vehicleId: "vehicle-1", status: "AT_SEA", lifecycle: "OPEN", clearanceResponsibility: "CUSTOMER" },
+      { id: "case-2", vehicleId: "vehicle-2", status: "WAITING_FOR_CARRIER", lifecycle: "OPEN", clearanceResponsibility: "CUSTOMER" },
+      { id: "case-3", vehicleId: "vehicle-3", status: "RECEIVED_IN_DUBAI", lifecycle: "OPEN", clearanceResponsibility: "CUSTOMER" },
+    ];
   });
 
   it("creates a case and initial status history on the same transaction client", async () => {
@@ -89,6 +122,25 @@ describe("transport PostgreSQL workflows", () => {
     await transportService.setStatus("case-1", "AT_SEA", "employee-1", "manual correction");
     expect(client.query.mock.calls.some(([sql, values]) => String(sql).includes("UPDATE shipment_cases SET status") && values?.[1] === "AT_SEA")).toBe(true);
     expect(client.query.mock.calls.some(([sql, values]) => String(sql).includes("INSERT INTO shipment_status_history") && values?.[3] === "AT_SEA" && values?.[4] === "employee-1")).toBe(true);
+  });
+
+  it("updates only selected customer vehicles and treats an already matching status as a no-op", async () => {
+    const outcome = await transportService.setCustomerVehiclesStatus("customer-1", ["vehicle-1", "vehicle-2"], "AT_SEA", "employee-1");
+    expect(outcome).toEqual({ updated: ["case-2"], unchanged: ["case-1"], skipped: [] });
+    const updates = client.query.mock.calls.filter(([sql]) => String(sql).includes("UPDATE shipment_cases SET status"));
+    expect(updates).toHaveLength(1);
+    expect(updates[0][1]).toEqual(["case-2", "AT_SEA"]);
+    expect(client.query.mock.calls.some(([sql, values]) => String(sql).includes("INSERT INTO shipment_status_history") && values?.[1] === "case-2" && values?.[4] === "employee-1")).toBe(true);
+    expect(client.query).toHaveBeenLastCalledWith("COMMIT");
+  });
+
+  it("rolls back when any selected vehicle no longer belongs to the customer", async () => {
+    state.batchRelationships = [{ vehicleId: "vehicle-1" }];
+    await expect(transportService.setCustomerVehiclesStatus("customer-1", ["vehicle-1", "vehicle-2"], "AT_SEA", "employee-1"))
+      .rejects.toMatchObject({ code: "INELIGIBLE_VEHICLE" });
+    expect(client.query).toHaveBeenLastCalledWith("ROLLBACK");
+    expect(client.query.mock.calls.some(([sql]) => String(sql).includes("UPDATE shipment_cases SET status"))).toBe(false);
+    expect(client.query.mock.calls.some(([sql]) => String(sql).includes("INSERT INTO shipment_status_history"))).toBe(false);
   });
 
   it("rejects entry to company clearance without a completed clearance process and rolls back", async () => {

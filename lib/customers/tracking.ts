@@ -1,11 +1,11 @@
 import { query } from "@/lib/db";
 
 export async function getCustomerTracking(token: string) {
-  type TrackVehicleJson = { identifier: string; manufacturer: string | null; model: string | null; modelYear: number | null; shipmentCases: Array<{ identifier: string; status: string; statusHistory: Array<{ occurredAt: string }>; parkingHistory: Array<{ newValue: string | null }> }> };
+  type TrackVehicleJson = { identifier: string; vin: string | null; manufacturer: string | null; model: string | null; modelYear: number | null; shipmentCases: Array<{ identifier: string; status: string; statusHistory: Array<{ occurredAt: string }>; parkingHistory: Array<{ newValue: string | null }> }> };
   const result = await query<{ displayName: string; relationships: Array<{ vehicle: TrackVehicleJson }> }>(
     `SELECT c.display_name AS "displayName",
       COALESCE(jsonb_agg(jsonb_build_object('vehicle', jsonb_build_object(
-        'identifier', v.identifier, 'manufacturer', v.manufacturer, 'model', v.model, 'modelYear', v.model_year,
+        'identifier', v.identifier, 'vin', v.vin, 'manufacturer', v.manufacturer, 'model', v.model, 'modelYear', v.model_year,
         'shipmentCases', COALESCE((SELECT jsonb_agg(jsonb_build_object(
           'identifier', sc.identifier, 'status', sc.status,
           'statusHistory', COALESCE((SELECT jsonb_agg(jsonb_build_object('occurredAt', h.occurred_at))

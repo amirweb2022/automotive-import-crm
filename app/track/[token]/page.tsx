@@ -33,6 +33,7 @@ export default async function CustomerTrackingPage({ params }: { params: Promise
                 <span className="shrink-0 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800">{shipmentStatusLabel(shipment.status)}</span>
               </div>
               <dl className="mt-5 grid gap-3 border-t border-slate-100 pt-4 text-sm">
+                <div className="flex flex-wrap justify-between gap-2"><dt className="text-slate-500">شماره شاسی</dt><dd className="max-w-full break-all whitespace-pre-wrap font-medium" dir="ltr">{vehicle.vin === null || vehicle.vin === "" ? "ثبت نشده" : vehicle.vin}</dd></div>
                 <div className="flex flex-wrap justify-between gap-2"><dt className="text-slate-500">آخرین به‌روزرسانی</dt><dd className="font-medium">{shipment.statusHistory[0]?.occurredAt.toLocaleDateString("fa-IR") ?? "—"}</dd></div>
                 <div className="flex flex-wrap justify-between gap-2"><dt className="text-slate-500">محل پارک</dt><dd className="font-medium">{shipment.parkingHistory[0]?.newValue ?? "محل پارک هنوز مشخص نشده است"}</dd></div>
               </dl>
