@@ -39,7 +39,7 @@ Destination filters use persisted destination on applicable carrier trips or per
 ## Delay rules
 
 - Arrival not confirmed after ETA: identify an ETA from the relevant shipment stage and compare only with actual arrival on the applicable voyage or carrier trip for that stage. Exclude null ETAs. If that applicable arrival is not recorded after ETA, report **"Arrival not confirmed after ETA"** without stating or implying the vehicle has not arrived. Ignore unrelated assignments and never fabricate dates.
-- Waiting for carrier: current `WAITING_FOR_CARRIER` case duration from the matching recorded status transition; alert threshold is 3 days; if timestamp is absent, show duration unavailable and do not backfill from case creation.
+- Ready for loading at Bandar Lengeh: current `READY_FOR_LOADING_AT_LENGEH` case duration from the matching recorded status transition; alert threshold is 3 days; if timestamp is absent, show duration unavailable and do not backfill from case creation. Retired `WAITING_FOR_CARRIER` records remain visible and filterable for compatibility.
 - Behind fence: current `ARRIVED_BEHIND_FENCE` duration from matching recorded status transition; alert threshold is 7 days; same missing-data behavior.
 - Clearance: use `ClearanceProcess.startedAt` to report actual company-clearance process duration; alert threshold is 14 days. If process/start timestamp is absent, show duration unavailable and do not backfill. These initial thresholds are specified constants; configurability is not in scope.
 - Responsible employee is clearance assignee when present; for status delays use the actor of the matching transition only as the transition actor, not as an assumed current owner. Shipment detail links use existing detail routes.

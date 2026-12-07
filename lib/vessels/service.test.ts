@@ -34,6 +34,7 @@ describe("vessel shipment status transaction",()=>{
     setup(1);client.query.mockReset().mockImplementation(async(sql:string)=>{if(sql.includes("FROM vessel_shipments"))return{rows:[{id:"vessel-1",identifier:"VES-1",status:"AT_SEA"}],rowCount:1};if(sql.includes("FROM \"vessel_shipment_case_assignments\""))return{rows:[{id:"case-1",status:"AT_SEA",lifecycle:"OPEN"}],rowCount:1};return{rows:[],rowCount:1};});
     await vesselService.changeStatus("vessel-1","ARRIVED_AT_BANDAR_LENGEH","employee-1");
     expect(client.query.mock.calls.some(([sql])=>String(sql).startsWith("UPDATE vessel_shipment_case_assignments"))).toBe(true);
+    expect(client.query.mock.calls.find(([sql])=>String(sql).startsWith("UPDATE shipment_cases"))?.[1]).toContain("QUEUED_FOR_UNLOADING");
   });
   it("rejects invalid vessel transitions without updating",async()=>{
     setup(0);await expect(vesselService.changeStatus("vessel-1","AT_SEA","employee-1")).rejects.toMatchObject({code:"INVALID_TRANSITION"} satisfies Partial<VesselError>);

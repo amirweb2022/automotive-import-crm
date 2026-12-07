@@ -170,11 +170,11 @@ export function TransportDetails({ kind, initial }: { kind: Kind; initial: Trans
       );
       const body = await readJsonResponse<{ data?: { items?: CaseSearchResult[] } }>(response);
       if (!response.ok) throw new Error(userFacingError(body, response.status));
-      const eligible = isVoyage ? "RECEIVED_IN_DUBAI" : "WAITING_FOR_CARRIER";
+      const eligible = isVoyage ? ["RECEIVED_IN_DUBAI"] : ["READY_FOR_LOADING_AT_LENGEH", "WAITING_FOR_CARRIER"];
       const currentIds = new Set([...assignments.map((a) => a.shipmentCaseId), ...selected.map(item => item.id)]);
       setMatches(
         (body?.data?.items ?? []).filter(
-          (c: CaseSearchResult) => c.lifecycle === "OPEN" && c.status === eligible && !currentIds.has(c.id),
+          (c: CaseSearchResult) => c.lifecycle === "OPEN" && eligible.includes(c.status) && !currentIds.has(c.id),
         ),
       );
     } catch (e) {
@@ -521,12 +521,14 @@ function CaseDetails({ data }: CaseDetailsProps) {
   const handover = data.handovers?.[0];
   const workflowStages = [
     ["RECEIVED_IN_DUBAI", "دریافت در دبی"], ["LOADED_ON_VESSEL", "بارگیری روی شناور"],
-    ["AT_SEA", "در مسیر دریایی"], ["UNLOADED_AT_LENGEH", "تخلیه در بندر لنگه"],
-    ["WAITING_FOR_CARRIER", "انتظار حمل زمینی"], ["IN_TRANSIT_TO_DESTINATION", "در مسیر مقصد"],
+    ["AT_SEA", "در مسیر دریایی"], ["QUEUED_FOR_UNLOADING", "در صف تخلیه از کشتی"],
+    ["UNLOADED_AT_LENGEH", "تخلیه شده در بندر لنگه"], ["READY_FOR_LOADING_AT_LENGEH", "آماده بارگیری از بندر لنگه"],
+    ["IN_TRANSIT_TO_DESTINATION", "در مسیر مقصد به مناطق آزاد"],
     ["ARRIVED_BEHIND_FENCE", "رسیده پشت فنس"],
     ...(data.clearanceResponsibility === "COMPANY" ? [["IN_CLEARANCE", "در حال ترخیص"], ["CLEARED", "ترخیص‌شده"]] : []),
   ] as const;
-  const currentStageIndex = workflowStages.findIndex(([status]) => status === data.status);
+  const currentStageStatus = data.status === "WAITING_FOR_CARRIER" ? "READY_FOR_LOADING_AT_LENGEH" : data.status;
+  const currentStageIndex = workflowStages.findIndex(([status]) => status === currentStageStatus);
   const latestParking = data.parkingHistory?.at(-1)?.newValue;
   const canCloseAfterHandover = data.status === "ARRIVED_BEHIND_FENCE" && data.clearanceResponsibility === "CUSTOMER" || data.status === "CLEARED" && data.clearanceResponsibility === "COMPANY" && Boolean(data.clearanceProcess?.completedAt);
   const canClose = data.status === "ARRIVED_BEHIND_FENCE" && data.clearanceResponsibility === "CUSTOMER" && Boolean(handover)

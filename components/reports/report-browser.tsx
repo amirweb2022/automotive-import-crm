@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { destinationLabel, portLabel, transportStatusLabels } from "@/lib/transport/presentation";
+import { legacyShipmentStatusCodes, shipmentStatusSequence } from "@/lib/transport/status-transition";
 import { userFacingError } from "@/lib/http/error-message";
 import { PublicRecordFilter } from "@/components/reports/public-record-filter";
 
@@ -74,7 +75,7 @@ export function ReportBrowser({ initialOverview }: { initialOverview?: Payload }
       <label className={fieldClass}>جست‌وجوی کشتی یا پارت<Input value={filters.q} onChange={event => updateFilter("q",event.target.value)}/></label>
       <label className={fieldClass}>نام کشتی<Input value={filters.vesselName} onChange={event => updateFilter("vesselName",event.target.value)}/></label>
       <label className={fieldClass}>پارت<Input dir="ltr" inputMode="numeric" value={filters.partNumber} onChange={event => updateFilter("partNumber",event.target.value)}/></label>
-      <label className={fieldClass}>وضعیت فعلی<select className={selectClass} value={filters.status} onChange={event => updateFilter("status", event.target.value)}><option value="">همه وضعیت‌ها</option>{Object.entries(transportStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      <label className={fieldClass}>وضعیت فعلی<select className={selectClass} value={filters.status} onChange={event => updateFilter("status", event.target.value)}><option value="">همه وضعیت‌ها</option>{[...shipmentStatusSequence, ...legacyShipmentStatusCodes].map(value => <option key={value} value={value}>{transportStatusLabels[value] ?? value}</option>)}</select></label>
       <label className={fieldClass}>چرخه پرونده<select className={selectClass} value={filters.lifecycle} onChange={event => updateFilter("lifecycle", event.target.value)}><option value="">همه پرونده‌ها</option><option value="OPEN">باز</option><option value="CLOSED">بسته</option></select></label>
       {report !== "overview" && <>
       <label className={fieldClass}>مقصد<Input value={filters.destination} onChange={event => updateFilter("destination", event.target.value)} /></label>

@@ -5,7 +5,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   const value = (await searchParams).shipmentCaseId;
   const caseId = typeof value === "string" ? value : undefined;
   const shipmentCase = caseId ? await transportService.getCase(caseId) : null;
-  const initialCaseSelection = shipmentCase?.lifecycle === "OPEN" && shipmentCase.status === "WAITING_FOR_CARRIER"
+  const initialCaseSelection = shipmentCase?.lifecycle === "OPEN" && ["READY_FOR_LOADING_AT_LENGEH", "WAITING_FOR_CARRIER"].includes(shipmentCase.status)
     ? [{ id: shipmentCase.id, identifier: shipmentCase.identifier, status: shipmentCase.status, lifecycle: shipmentCase.lifecycle, vehicle: { identifier: shipmentCase.vehicle.identifier, vin: shipmentCase.vehicle.vin, manufacturer: shipmentCase.vehicle.manufacturer, model: shipmentCase.vehicle.model } }]
     : [];
   return <CreateForm kind="trips" initialCaseSelection={initialCaseSelection} />;

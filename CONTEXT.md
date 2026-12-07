@@ -31,3 +31,6 @@ A vessel journey that may carry many shipment cases and receives a system-genera
 
 **Carrier trip**:
 A carrier movement for one destination with a manifest of shipment cases; capacity is counted in vehicles, one per case.
+
+**Operational status**:
+The ordered progress label for one ShipmentCase. The active catalog is distinct from case lifecycle and physical location. Retired status values may remain stored and readable for historical compatibility but cannot be selected for new updates.

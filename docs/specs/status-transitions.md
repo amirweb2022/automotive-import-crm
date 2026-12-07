@@ -1,76 +1,52 @@
 # Statuses and Transitions
 
-This specification follows the accepted boundaries in [ADR-P0-01](../decisions/ADR-P0-01-domain-boundaries.md). The PRD identifies workflow milestones but does not provide a complete approved status catalog.
+This specification follows the accepted boundaries in [ADR-P0-01](../decisions/ADR-P0-01-domain-boundaries.md) and the shipment-case model in [ADR-P7-01](../decisions/ADR-P7-01-single-vehicle-shipment-cases.md). ShipmentCase status is separate from case lifecycle, physical location, assignment, ETA, and vehicle status.
 
-Owner direction (4 December 2026): SMS interfaces and APIs are disabled, and status transitions do not enqueue customer notifications. This supersedes the SMS coupling text below; historical outbox data remains retained.
+## Canonical status catalog
 
-## Separate state concepts
+The application uses this ordered catalog for new updates, status choices, progress displays, and validation:
 
-- **ShipmentCase operational status** records progress through transport/clearance. It is not stored as Vehicle status.
-- **ShipmentCase lifecycle state** is `Open` or `Closed`. It is separate from operational status; closure follows document handover.
-- **Physical location** is the last-reported location of the vehicle. Destination, parking location, and ETA are not operational status by themselves. Location corrections do not independently change status.
-- A vehicle can exist without a case; it can have multiple historical cases and no more than one active case. Prior case histories remain preserved.
+1. `RECEIVED_IN_DUBAI` — «دریافت‌شده در دبی»
+2. `LOADED_ON_VESSEL` — «بارگیری روی شناور»
+3. `AT_SEA` — «در مسیر دریایی»
+4. `QUEUED_FOR_UNLOADING` — «در صف تخلیه از کشتی»
+5. `UNLOADED_AT_LENGEH` — «تخلیه شده در بندر لنگه»
+6. `READY_FOR_LOADING_AT_LENGEH` — «آماده بارگیری از بندر لنگه»
+7. `IN_TRANSIT_TO_DESTINATION` — «در مسیر مقصد به مناطق آزاد»
+8. `ARRIVED_BEHIND_FENCE` — «رسیده پشت فنس»
+9. `IN_CLEARANCE` — «در حال ترخیص»
+10. `CLEARED` — «ترخیص‌شده»
 
-## PRD-supported status milestones and branch
+`WAITING_FOR_CARRIER` («در انتظار حمل زمینی») is retired. It remains a PostgreSQL enum member and a recognized display/filter value only for compatibility with existing cases and history. It is rejected as a new status update. The 7 December 2026 Liara census found 0 current cases and 0 history rows using this value; no records were changed.
 
-The Phase 2 scope approves these canonical operational statuses:
+## Operational behavior
 
-`RECEIVED_IN_DUBAI`, `LOADED_ON_VESSEL`, `AT_SEA`, `UNLOADED_AT_LENGEH`, `WAITING_FOR_CARRIER`, `IN_TRANSIT_TO_DESTINATION`, `ARRIVED_BEHIND_FENCE`, `IN_CLEARANCE`, and `CLEARED`.
-
-For Phase 2, `IN_CLEARANCE` and `CLEARED` are defined for future use only; clearance operations are not implemented. Do not treat assignment, location, ETA, or metadata updates as status transitions.
-
-The explicit Phase 2 transition policy is linear and rejects skipping milestones:
-
-| Current | Next | Trigger |
-| --- | --- | --- |
-| `RECEIVED_IN_DUBAI` | `LOADED_ON_VESSEL` | Vessel assignment/loading confirmation |
-| `LOADED_ON_VESSEL` | `AT_SEA` | Recorded voyage departure |
-| `AT_SEA` | `UNLOADED_AT_LENGEH` | Recorded voyage arrival and unloading |
-| `UNLOADED_AT_LENGEH` | `WAITING_FOR_CARRIER` | Explicit staff status transition |
-| `WAITING_FOR_CARRIER` | `IN_TRANSIT_TO_DESTINATION` | Recorded carrier trip departure |
-| `IN_TRANSIT_TO_DESTINATION` | `ARRIVED_BEHIND_FENCE` | Authenticated employee confirms arrival |
-
-Each transition records prior/next status, employee actor, timestamp, and optional reason. SMS is not sent in Phase 2.
-
-The only named operational status values in the PRD are `In Clearance` and `Cleared`, on the company-clearance branch:
-
-| Transition | Guard / result |
-| --- | --- |
-| `In Clearance` -> `Cleared` | Company-managed clearance is complete. |
-
-Customer-managed clearance has no named clearance status in the PRD. For either branch, document handover precedes changing the case lifecycle state to `Closed`. `Closed` is not an operational status.
+- Authenticated staff may select any canonical status for an open case, including skipping statuses and moving backward. Individual and bulk updates append actor-attributed history. Clearance statuses retain their company-responsibility and process-completion guards; case lifecycle and active assignment integrity remain enforced.
+- Vessel departure advances assigned open cases to `AT_SEA`. Vessel arrival at Bandar Lengeh advances them to `QUEUED_FOR_UNLOADING`. Staff records unloading by setting `UNLOADED_AT_LENGEH`.
+- Staff may set `READY_FOR_LOADING_AT_LENGEH` after unloading. This status makes a case eligible for carrier-trip selection. Trip departure advances assigned cases to `IN_TRANSIT_TO_DESTINATION`; confirmed behind-fence arrival advances them to `ARRIVED_BEHIND_FENCE`.
+- Legacy `WAITING_FOR_CARRIER` cases, if any are introduced or restored, remain visible and eligible for carrier assignment and departure. Their next automatic carrier transition is `IN_TRANSIT_TO_DESTINATION`. Staff cannot select the retired value as a target.
+- Vehicle status history is append-only. Status updates do not close cases or create, remove, or rewrite transport assignments. Corrections retain actor, timestamp, and reason.
+- SMS is disabled. Status changes do not enqueue notifications; historical SMS records remain retained.
 
 ## Supported workflow constraints
 
-1. Voyage loading/departure is from Dubai toward Bandar Lengeh.
-2. An authorized employee confirms Bandar Lengeh arrival/unloading; no manager approval is required.
-3. A carrier trip may include multiple vehicles/cases but has one common destination.
+1. Voyage loading and departure are from Dubai toward Bandar Lengeh.
+2. An authorized employee confirms vessel arrival and unloading; vessel arrival marks the queue milestone, while unloading is a separate status update.
+3. A carrier trip may include multiple cases but has one common destination.
 4. An employee confirms destination arrival behind the customs fence without manager approval.
-5. Customer-clearance branch: document handover -> case lifecycle state `Closed`.
-6. Company-clearance branch: `In Clearance` -> `Cleared` -> document handover -> case lifecycle state `Closed`.
-7. Reassignment retains prior voyage/carrier assignment history and avoids conflicting concurrent active assignments.
+5. Customer-clearance branch: document handover -> case lifecycle `Closed`.
+6. Company-clearance branch: `In Clearance` -> `Cleared` -> document handover -> case lifecycle `Closed`.
+7. Reassignment retains prior voyage/carrier assignment history and avoids conflicting active assignments.
 8. Corrections must be traceable and must not silently rewrite event history.
 
-## Exceptions and transition policy gaps
+## Acceptance coverage
 
-The PRD calls out holds, destination changes, reassignment, cancellation and corrections, but does not specify a complete transition matrix or authorization policy.
+- `lib/transport/status-transition.test.ts`: catalog order, retired target rejection, and update schema.
+- `lib/vessels/service.test.ts` and `lib/transport/service.pg.test.ts`: vessel arrival, carrier selection/departure, bulk/individual updates, and history behavior.
+- `components/transport/transport-details.test.tsx`, `components/customers/customer-bulk-status.test.tsx`, report/export tests, and tracking tests: presentation, filtering, public status visibility, and exported labels.
 
-- Port hold/staging: hold is possible; status effect, release conditions and notification behavior are `OPEN DECISION`.
-- Destination change: allowed timing, actor, history representation and status/SMS effect are `OPEN DECISION`.
-- Cancellation: eligibility, resulting case lifecycle state, assignment effect and SMS handling are `OPEN DECISION`.
-- Correction: reason and auditability are required; whether a correction creates/reverses status and SMS behavior are `OPEN DECISION`.
-- Transport legs: Kish/Qeshm may include road and additional sea legs; leg-level status names and transfer events are `OPEN DECISION`.
-- **OPEN DECISION:** policy for optional additional/repeated route legs beyond the common Dubai-to-Lengeh-to-destination route, including which statuses represent transfers. Phase 2 records ordered legs but does not provide a route planner or clearance operations.
+## Open decisions
 
-## SMS behavior
-
-Under the current owner direction, status transitions never enqueue SMS. SMS APIs are disabled, and historical events are not replayed. Provider, recipient, and template decisions are outside the active scope while SMS remains disabled.
-
-## Manual transport milestone updates
-
-- Authenticated employees may change an open ShipmentCase status through the case detail control without a voyage, carrier trip, or active transport assignment.
-- The control presents the complete Persian status catalog, selects the persisted status, enables only the next status in the existing sequential transition map, and disables all other statuses.
-- `IN_CLEARANCE` and `CLEARED` remain exclusively controlled by the existing company-clearance process. Customer responsibility, clearance process existence/completion, and case lifecycle guards remain server-enforced.
-- Every accepted manual transition uses the transactional status transition service: update current status and create one attributed status history entry. It does not create an SMS outbox event under the current owner direction.
-- Manual transitions do not add status values or change transition order. Transport assignment presence is not a precondition for the transport milestone transitions.
-- Acceptance checks: next transition accepted without transport assignment; skipped/backward transition rejected; closed case rejected; clearance status cannot be changed through the manual endpoint; actor and status history commit atomically; no SMS event is created.
+- If a future Liara census finds open cases at `WAITING_FOR_CARRIER`, whether and when to map those cases to `READY_FOR_LOADING_AT_LENGEH` remains an `OPEN DECISION`. No automatic mapping is authorized.
+- Port holds/staging status effect and release conditions remain an `OPEN DECISION`.
+- Destination changes, cancellation, and optional/repeated route-leg status names and authorization remain `OPEN DECISION`.

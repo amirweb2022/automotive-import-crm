@@ -25,6 +25,8 @@ describe("reportQuerySchema", () => {
   it("rejects invalid page bounds and shipment statuses", () => {
     expect(reportQuerySchema.safeParse({ pageSize: 101 }).success).toBe(false);
     expect(reportQuerySchema.safeParse({ status: "NOT_A_STATUS" }).success).toBe(false);
+    expect(reportQuerySchema.safeParse({ status: "WAITING_FOR_CARRIER" }).success).toBe(true);
+    expect(reportQuerySchema.safeParse({ status: "QUEUED_FOR_UNLOADING" }).success).toBe(true);
   });
   it("normalizes part filters and accepts independent vessel filters",()=>{
     expect(reportQuerySchema.parse({vesselName:"Sea Star",partNumber:"۳۴",q:"۳۴"})).toMatchObject({vesselName:"Sea Star",partNumber:"34",q:"34"});

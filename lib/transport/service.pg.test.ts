@@ -12,7 +12,7 @@ const { client, db, state } = vi.hoisted(() => {
     batchRelationships: [{ vehicleId: "vehicle-1" }, { vehicleId: "vehicle-2" }, { vehicleId: "vehicle-3" }],
     batchCases: [
       { id: "case-1", vehicleId: "vehicle-1", status: "AT_SEA", lifecycle: "OPEN", clearanceResponsibility: "CUSTOMER" },
-      { id: "case-2", vehicleId: "vehicle-2", status: "WAITING_FOR_CARRIER", lifecycle: "OPEN", clearanceResponsibility: "CUSTOMER" },
+      { id: "case-2", vehicleId: "vehicle-2", status: "READY_FOR_LOADING_AT_LENGEH", lifecycle: "OPEN", clearanceResponsibility: "CUSTOMER" },
       { id: "case-3", vehicleId: "vehicle-3", status: "RECEIVED_IN_DUBAI", lifecycle: "OPEN", clearanceResponsibility: "CUSTOMER" },
     ],
   };
@@ -95,7 +95,7 @@ describe("transport PostgreSQL workflows", () => {
     state.batchRelationships = [{ vehicleId: "vehicle-1" }, { vehicleId: "vehicle-2" }, { vehicleId: "vehicle-3" }];
     state.batchCases = [
       { id: "case-1", vehicleId: "vehicle-1", status: "AT_SEA", lifecycle: "OPEN", clearanceResponsibility: "CUSTOMER" },
-      { id: "case-2", vehicleId: "vehicle-2", status: "WAITING_FOR_CARRIER", lifecycle: "OPEN", clearanceResponsibility: "CUSTOMER" },
+      { id: "case-2", vehicleId: "vehicle-2", status: "READY_FOR_LOADING_AT_LENGEH", lifecycle: "OPEN", clearanceResponsibility: "CUSTOMER" },
       { id: "case-3", vehicleId: "vehicle-3", status: "RECEIVED_IN_DUBAI", lifecycle: "OPEN", clearanceResponsibility: "CUSTOMER" },
     ];
   });
@@ -161,7 +161,7 @@ describe("transport PostgreSQL workflows", () => {
   });
 
   it("rejects handover before arrival without writes", async () => {
-    state.caseRow.status = "WAITING_FOR_CARRIER";
+    state.caseRow.status = "READY_FOR_LOADING_AT_LENGEH";
     await expect(transportService.recordHandover("case-1", { recipientName: "Recipient", handedOverAt: new Date() }, "employee-1"))
       .rejects.toMatchObject({ code: "NOT_ARRIVED" });
     expect(client.query).toHaveBeenLastCalledWith("ROLLBACK");

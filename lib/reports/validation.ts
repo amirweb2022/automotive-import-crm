@@ -2,6 +2,7 @@ import { z } from "zod";
 import { dateOnlyToDate, dateOnlyText } from "@/lib/date-only";
 import { optionalQuery } from "@/lib/optional-fields";
 import { normalizeSearchDigits } from "@/lib/vehicles/search";
+import { legacyShipmentStatusCodes, shipmentStatusSequence } from "@/lib/transport/status-transition";
 
 export const reportQuerySchema = z.object({
   report: z.enum(["overview", "shipments", "delays", "stages", "sea", "land", "clearance"]).default("overview"),
@@ -24,7 +25,7 @@ export const reportQuerySchema = z.object({
   stageCursor: z.string().trim().min(1).max(128).optional(),
   refreshKey: z.coerce.number().int().min(0).default(0),
 }).superRefine((value, context) => {
-  if (value.status && !["RECEIVED_IN_DUBAI", "LOADED_ON_VESSEL", "AT_SEA", "UNLOADED_AT_LENGEH", "WAITING_FOR_CARRIER", "IN_TRANSIT_TO_DESTINATION", "ARRIVED_BEHIND_FENCE", "IN_CLEARANCE", "CLEARED"].includes(value.status)) {
+  if (value.status && ![...shipmentStatusSequence, ...legacyShipmentStatusCodes].includes(value.status as typeof shipmentStatusSequence[number] | typeof legacyShipmentStatusCodes[number])) {
     context.addIssue({ code: "custom", path: ["status"], message: "Unknown shipment status" });
   }
   if (value.from && value.to) {

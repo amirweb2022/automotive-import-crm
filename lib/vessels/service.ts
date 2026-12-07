@@ -4,11 +4,11 @@ import type { PoolClient } from "pg";
 import { normalizePartNumber } from "./part";
 type VesselShipmentStatus = "PREPARING"|"LOADED_ON_VESSEL"|"AT_SEA"|"ARRIVED_AT_BANDAR_LENGEH";
 
-const targets: Record<VesselShipmentStatus, "LOADED_ON_VESSEL" | "AT_SEA" | "UNLOADED_AT_LENGEH" | null> = {
+const targets: Record<VesselShipmentStatus, "LOADED_ON_VESSEL" | "AT_SEA" | "QUEUED_FOR_UNLOADING" | null> = {
   PREPARING: null,
   LOADED_ON_VESSEL: "LOADED_ON_VESSEL",
   AT_SEA: "AT_SEA",
-  ARRIVED_AT_BANDAR_LENGEH: "UNLOADED_AT_LENGEH",
+  ARRIVED_AT_BANDAR_LENGEH: "QUEUED_FOR_UNLOADING",
 };
 const previous: Record<VesselShipmentStatus, VesselShipmentStatus | null> = {
   PREPARING: null,

@@ -10,7 +10,7 @@ import {
 } from "./analytics";
 import type { ReportQuery } from "./validation";
 
-const dueDays: Record<string, number> = { WAITING_FOR_CARRIER: 3, ARRIVED_BEHIND_FENCE: 7 };
+const dueDays: Record<string, number> = { READY_FOR_LOADING_AT_LENGEH: 3, WAITING_FOR_CARRIER: 3, ARRIVED_BEHIND_FENCE: 7 };
 const pageInfo = (total: number, page: number, pageSize: number) => {
   const totalPages = Math.ceil(total / pageSize);
   return {
@@ -221,6 +221,7 @@ export const reportsService = {
   },
   async getDelays(filters: ReportQuery, now = new Date()) {
     const delayStatuses = [
+      "READY_FOR_LOADING_AT_LENGEH",
       "WAITING_FOR_CARRIER",
       "ARRIVED_BEHIND_FENCE",
       "IN_TRANSIT_TO_DESTINATION",

@@ -7,7 +7,7 @@ import { CustomerBulkStatus } from "./customer-bulk-status";
 
 const vehicles = [
   { id: "vehicle-1", identifier: "VEH-1", vin: "001234", manufacturer: "Toyota", model: "Corolla", caseIdentifier: "CASE-1", status: "AT_SEA", eligible: true, vesselName: "MV Test", partNumber: "2" },
-  { id: "vehicle-2", identifier: "VEH-2", vin: "AB5678", manufacturer: "Kia", model: "Sportage", caseIdentifier: "CASE-2", status: "WAITING_FOR_CARRIER", eligible: true },
+  { id: "vehicle-2", identifier: "VEH-2", vin: "AB5678", manufacturer: "Kia", model: "Sportage", caseIdentifier: "CASE-2", status: "READY_FOR_LOADING_AT_LENGEH", eligible: true },
   { id: "vehicle-3", identifier: "VEH-3", vin: "", manufacturer: "Honda", model: "Civic", caseIdentifier: null, status: null, eligible: false },
 ];
 

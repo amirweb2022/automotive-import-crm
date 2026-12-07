@@ -2,6 +2,7 @@ import { newId, query, withTransaction } from "@/lib/db";
 import type { PoolClient } from "pg";
 import { nextTransportIdentifier } from "./identifiers";
 import { followingShipmentStatus } from "./status-transition";
+import type { PersistedShipmentStatusCode, ShipmentStatusCode } from "./status-transition";
 import type { CaseInput, CarrierInput, TripInput, VoyageInput } from "./validation";
 export class TransportError extends Error {
   constructor(
@@ -13,10 +14,7 @@ export class TransportError extends Error {
   }
 }
 type ClearanceResponsibility = "COMPANY" | "CUSTOMER";
-type ShipmentStatus =
-  | "RECEIVED_IN_DUBAI" | "LOADED_ON_VESSEL" | "AT_SEA" | "UNLOADED_AT_LENGEH"
-  | "WAITING_FOR_CARRIER" | "IN_TRANSIT_TO_DESTINATION" | "ARRIVED_BEHIND_FENCE"
-  | "IN_CLEARANCE" | "CLEARED";
+type ShipmentStatus = PersistedShipmentStatusCode;
 type VehicleOptionRow = { id: string; identifier: string; vin: string; manufacturer: string | null; model: string | null; modelYear?: number | null; vesselName?:string|null; partNumber?:string|null };
 type CaseOptionRow = { id: string; identifier: string; vehicleId: string; vehicleAssignedById: string; lifecycle: string; status: ShipmentStatus; estimatedArrivalAt: Date | null; portEntryAt: Date | null; clearanceResponsibility: ClearanceResponsibility | null; notes: string | null; closedAt: Date | null; closedById: string | null; closureReason: string | null; createdAt: Date; updatedAt: Date; vesselName:string|null;partNumber:string|null; vehicle: VehicleOptionRow };
 type VoyageListRow = { id:string;identifier:string;vesselName:string;originPort:string;destinationPort:string;estimatedDepartureAt:Date;actualDepartureAt:Date|null;estimatedArrivalAt:Date;actualArrivalAt:Date|null;notes:string|null;createdAt:Date;updatedAt:Date;vehicleCount:number;assignments:{id:string}[] };
@@ -59,7 +57,7 @@ async function pageQuery<T extends import("pg").QueryResultRow>(
 async function transitionBatchInTransaction(
   tx: PoolClient,
   ids: string[],
-  toStatus: ShipmentStatus,
+  toStatus: ShipmentStatusCode,
   actorId: string,
   reason?: string | null,
   allowAnyStatus = false,
@@ -152,7 +150,7 @@ export const transportService = {
   async setCustomerVehiclesStatus(
     customerId: string,
     vehicleIds: string[],
-    toStatus: ShipmentStatus,
+    toStatus: ShipmentStatusCode,
     actorId: string,
     reason?: string | null,
   ) {
@@ -369,7 +367,7 @@ export const transportService = {
   async transitionInTransaction(
     tx: PoolClient,
     id: string,
-    toStatus: ShipmentStatus,
+    toStatus: ShipmentStatusCode,
     actorId: string,
     reason?: string | null,
     allowAnyStatus = false,
@@ -429,7 +427,7 @@ export const transportService = {
   },
   async selectableTripCases(q: string, page: number, pageSize: number) {
     const values=q? [contains(q)]:[];
-    const where=`WHERE s.lifecycle='OPEN' AND s.status='WAITING_FOR_CARRIER' AND NOT EXISTS (SELECT 1 FROM transport_legs l WHERE l.shipment_case_id=s.id AND l.ended_at IS NULL)${q?` AND (s.identifier ILIKE $1 OR v.vin ILIKE $1 OR v.identifier ILIKE $1 OR vessel.vessel_name ILIKE $1 OR vessel.part_number ILIKE $1)`:``}`;
+    const where=`WHERE s.lifecycle='OPEN' AND s.status IN ('READY_FOR_LOADING_AT_LENGEH','WAITING_FOR_CARRIER') AND NOT EXISTS (SELECT 1 FROM transport_legs l WHERE l.shipment_case_id=s.id AND l.ended_at IS NULL)${q?` AND (s.identifier ILIKE $1 OR v.vin ILIKE $1 OR v.identifier ILIKE $1 OR vessel.vessel_name ILIKE $1 OR vessel.part_number ILIKE $1)`:``}`;
     const {items,total}=await pageQuery<CaseOptionRow>(`SELECT s.id,s.identifier,s.vehicle_id AS "vehicleId",s.vehicle_assigned_by_id AS "vehicleAssignedById",s.lifecycle,s.status,s.estimated_arrival_at AS "estimatedArrivalAt",s.port_entry_at AS "portEntryAt",s.clearance_responsibility AS "clearanceResponsibility",s.notes,s.closed_at AS "closedAt",s.closed_by_id AS "closedById",s.closure_reason AS "closureReason",s.created_at AS "createdAt",s.updated_at AS "updatedAt",vessel.vessel_name AS "vesselName",vessel.part_number AS "partNumber",${vehicleJson} AS vehicle`,`FROM shipment_cases s JOIN vehicles v ON v.id=s.vehicle_id ${caseVesselJoin} ${where}`,`s.updated_at DESC`,values,page,pageSize);
     return list(items,total,page,pageSize);
   },
@@ -455,19 +453,19 @@ export const transportService = {
       'transportLegs',COALESCE((SELECT jsonb_agg(to_jsonb(l)||jsonb_build_object('seaAssignment',CASE WHEN sa.id IS NULL THEN NULL ELSE to_jsonb(sa)||jsonb_build_object('voyage',to_jsonb(sv)) END,'roadAssignment',CASE WHEN ra.id IS NULL THEN NULL ELSE to_jsonb(ra)||jsonb_build_object('trip',to_jsonb(ct)||jsonb_build_object('carrier',to_jsonb(car))) END) ORDER BY l.sequence) FROM transport_legs l LEFT JOIN sea_voyage_case_assignments sa ON sa.id=l.sea_voyage_assignment_id LEFT JOIN sea_voyages sv ON sv.id=sa.voyage_id LEFT JOIN carrier_trip_case_assignments ra ON ra.id=l.carrier_trip_assignment_id LEFT JOIN carrier_trips ct ON ct.id=ra.trip_id LEFT JOIN carriers car ON car.id=ct.carrier_id WHERE l.shipment_case_id=s.id),'[]'::jsonb)
     ) AS result FROM shipment_cases s JOIN vehicles v ON v.id=s.vehicle_id WHERE s.id=$1`,[id]).then(result=>result.rows[0]?camelize(result.rows[0].result) as unknown as CaseDetail:null);
   },
-  async transition(id: string, toStatus: ShipmentStatus, actorId: string, reason?: string | null) {
+  async transition(id: string, toStatus: ShipmentStatusCode, actorId: string, reason?: string | null) {
     return withTransaction((tx) =>
       this.transitionInTransaction(tx, id, toStatus, actorId, reason),
     );
   },
-  async setStatus(id: string, toStatus: ShipmentStatus, actorId: string, reason?: string | null) {
+  async setStatus(id: string, toStatus: ShipmentStatusCode, actorId: string, reason?: string | null) {
     return withTransaction((tx) =>
       this.transitionInTransaction(tx, id, toStatus, actorId, reason, true),
     );
   },
   async transitionEligible(
     ids: string[],
-    toStatus: ShipmentStatus,
+    toStatus: ShipmentStatusCode,
     actorId: string,
     reason?: string | null,
   ) {
@@ -492,7 +490,7 @@ export const transportService = {
   },
   async setStatusEligible(
     ids: string[],
-    toStatus: ShipmentStatus,
+    toStatus: ShipmentStatusCode,
     actorId: string,
     reason?: string | null,
   ) {
@@ -677,9 +675,9 @@ export const transportService = {
         await transitionBatchInTransaction(
           tx,
           assignments.rows.map((a) => a.shipmentCaseId),
-          "UNLOADED_AT_LENGEH",
+          "QUEUED_FOR_UNLOADING",
           actorId,
-          "Arrival and unloading at Bandar Lengeh",
+          "Arrival at Bandar Lengeh; queued for unloading",
         );
         await tx.query(`UPDATE transport_legs SET ended_at=now() WHERE sea_voyage_assignment_id=ANY($1::text[]) AND ended_at IS NULL`,[assignments.rows.map(a=>a.id)]);
       }
@@ -759,7 +757,7 @@ export const transportService = {
         const locked = await tx.query(`SELECT id FROM shipment_cases WHERE id=ANY($1::text[]) ORDER BY id FOR UPDATE`,[ids]);
         if (locked.rowCount !== ids.length)
           throw new TransportError("INELIGIBLE_CASE", "All cases must be waiting for a carrier");
-        const cases = await tx.query<{id:string}>(`SELECT id FROM shipment_cases WHERE id=ANY($1::text[]) AND lifecycle='OPEN' AND status='WAITING_FOR_CARRIER'`,[ids]);
+        const cases = await tx.query<{id:string}>(`SELECT id FROM shipment_cases WHERE id=ANY($1::text[]) AND lifecycle='OPEN' AND status IN ('READY_FOR_LOADING_AT_LENGEH','WAITING_FOR_CARRIER')`,[ids]);
         if (cases.rowCount !== ids.length)
           throw new TransportError("INELIGIBLE_CASE", "All cases must be waiting for a carrier");
         if ((await tx.query(`SELECT 1 FROM transport_legs WHERE shipment_case_id=ANY($1::text[]) AND ended_at IS NULL LIMIT 1`,[ids])).rowCount)
@@ -786,7 +784,7 @@ export const transportService = {
           "INELIGIBLE_CASE",
           "All cases must be open and waiting for a carrier",
         );
-      const cases = await tx.query<{id:string}>(`SELECT id FROM shipment_cases WHERE id=ANY($1::text[]) AND lifecycle='OPEN' AND status='WAITING_FOR_CARRIER'`,[ids]);
+      const cases = await tx.query<{id:string}>(`SELECT id FROM shipment_cases WHERE id=ANY($1::text[]) AND lifecycle='OPEN' AND status IN ('READY_FOR_LOADING_AT_LENGEH','WAITING_FOR_CARRIER')`,[ids]);
       if (cases.rowCount !== ids.length)
         throw new TransportError(
           "INELIGIBLE_CASE",
@@ -823,7 +821,7 @@ export const transportService = {
       const locked = await tx.query(`SELECT id FROM shipment_cases WHERE id=ANY($1::text[]) ORDER BY id FOR UPDATE`,[ids]);
       if (locked.rowCount !== ids.length)
         throw new TransportError("INELIGIBLE_CASE", "All cases must be waiting for a carrier");
-      const cases = await tx.query<{id:string}>(`SELECT id FROM shipment_cases WHERE id=ANY($1::text[]) AND lifecycle='OPEN' AND status='WAITING_FOR_CARRIER'`,[ids]);
+      const cases = await tx.query<{id:string}>(`SELECT id FROM shipment_cases WHERE id=ANY($1::text[]) AND lifecycle='OPEN' AND status IN ('READY_FOR_LOADING_AT_LENGEH','WAITING_FOR_CARRIER')`,[ids]);
       if (cases.rowCount !== ids.length)
         throw new TransportError("INELIGIBLE_CASE", "All cases must be waiting for a carrier");
       const active = await tx.query(`SELECT 1 FROM transport_legs WHERE shipment_case_id=ANY($1::text[]) AND ended_at IS NULL LIMIT 1`,[ids]);

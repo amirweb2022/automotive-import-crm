@@ -26,7 +26,10 @@ describe("manual shipment status control", () => {
     const option = (label: string) => [...details.querySelectorAll("button")].find(button => button.textContent?.includes(label))!;
 
     expect(details.querySelector("summary")?.textContent).toContain("بارگیری روی شناور");
-    expect(details.querySelectorAll("button")).toHaveLength(9);
+    expect(details.querySelectorAll("button")).toHaveLength(10);
+    expect(details.textContent).toContain("در صف تخلیه از کشتی");
+    expect(details.textContent).toContain("آماده بارگیری از بندر لنگه");
+    expect(details.textContent).not.toContain("در انتظار حمل زمینی");
     expect(option("دریافت‌شده در دبی")).toBeEnabled();
     expect(option("بارگیری روی شناور")).toBeDisabled();
     expect(option("در مسیر دریایی")).toBeEnabled();
